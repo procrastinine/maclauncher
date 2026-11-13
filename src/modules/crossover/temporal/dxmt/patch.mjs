@@ -9,29 +9,31 @@ export function applyCameraOverlay(root) {
     fs.writeFileSync(name, source.replace(before, after));
   }
   replace('src/nvngx/nvngx.cpp', '#include <cmath>', `#include <cmath>
-#include "camera-transport.hpp"
-#include "streamline-transport.hpp"
+#include "streamline-capture.hpp"
 namespace {
 thread_local RSTemporalCamera mlCamera{};
-thread_local MLStreamlineResources mlStreamline{};
 thread_local MLStreamlineResourcesV2 mlStreamlineSnapshots{};
 }
-extern "C" __declspec(dllexport) int __cdecl MacLauncherSetTemporalCamera(const RSTemporalCamera *camera) {
+// The Streamline capture (streamline-capture.cpp) scopes these to the NGX evaluations of one slEvaluateFeature call.
+RSTemporalCamera ml_streamline::ExchangeCamera(const RSTemporalCamera *camera) {
+  const RSTemporalCamera previous = mlCamera;
   mlCamera = MLValidCamera(camera) ? *camera : RSTemporalCamera{};
-  return mlCamera.size != 0;
+  return previous;
 }
-extern "C" __declspec(dllexport) void __cdecl MacLauncherClearTemporalCamera() { mlCamera = {}; }
-extern "C" __declspec(dllexport) int __cdecl MacLauncherSetStreamlineResourcesV1(const MLStreamlineResources *value) {
-  mlStreamlineSnapshots={};
-  mlStreamline=value&&value->size==sizeof(*value)&&value->version==1&&value->epoch?*value:MLStreamlineResources{};
-  return mlStreamline.epoch!=0;
+void ml_streamline::RestoreCamera(const RSTemporalCamera &camera) { mlCamera = camera; }
+MLStreamlineResourcesV2 ml_streamline::ExchangeResources(const MLStreamlineResourcesV2 *value) {
+  const MLStreamlineResourcesV2 previous = mlStreamlineSnapshots;
+  mlStreamlineSnapshots = value && value->size == sizeof(*value) && value->version == 2 && value->epoch ? *value : MLStreamlineResourcesV2{};
+  return previous;
 }
-extern "C" __declspec(dllexport) void __cdecl MacLauncherClearStreamlineResourcesV1() { mlStreamline={};mlStreamlineSnapshots={}; }
-extern "C" __declspec(dllexport) int __cdecl MacLauncherSetStreamlineResourcesV2(const MLStreamlineResourcesV2 *value) {
-  mlStreamline={};mlStreamlineSnapshots=value&&value->size==sizeof(*value)&&value->version==2&&value->epoch?*value:MLStreamlineResourcesV2{};return mlStreamlineSnapshots.epoch!=0;
-}
-extern "C" __declspec(dllexport) void __cdecl MacLauncherClearStreamlineResourcesV2() { mlStreamline={};mlStreamlineSnapshots={}; }
-extern "C" __declspec(dllexport) uint32_t __cdecl MacLauncherStreamlineTagSnapshotsAPI() { return 1; }`);
+void ml_streamline::RestoreResources(const MLStreamlineResourcesV2 &value) { mlStreamlineSnapshots = value; }`);
+  // Each Direct3D 11 NGX Init installs the Streamline capture in the game's interposer.
+  for (const signature of [
+    'NVSDK_NGX_D3D11_Init_Ext(\n    unsigned long long id, const wchar_t *path, ID3D11Device *device, unsigned int sdk_version, const void *feature_info\n) {\n',
+    'NVSDK_NGX_D3D11_Init(\n    unsigned long long id, const wchar_t *path, ID3D11Device *device, const void *feature_info, unsigned int sdk_version\n) {\n',
+    'NVSDK_NGX_D3D11_Init_ProjectID(\n    const char *project, unsigned int engine_type, const char *engine_version, const wchar_t *path,\n    ID3D11Device *device, unsigned int sdk_version, const void *feature_info\n) {\n',
+    'NVSDK_NGX_D3D11_Init_with_ProjectID(\n    const char *project, unsigned int engine_type, const char *engine_version, const wchar_t *path,\n    ID3D11Device *device, const void *feature_info, unsigned int sdk_version\n) {\n'])
+    replace('src/nvngx/nvngx.cpp', signature, signature + '  ml_streamline::Hook();\n');
   replace('src/nvngx/nvngx.cpp', '    pCtxExt->TemporalUpscale(&desc);', `    // DLSS's bias-current-color mask is the scaler's reactive mask: 1 relies on the current frame. DXMT reads every
     // input at the origin, so a mask at another offset or smaller than the input, or a device without reactive
     // scaling, leaves it out.
@@ -69,7 +71,7 @@ extern "C" __declspec(dllexport) uint32_t __cdecl MacLauncherStreamlineTagSnapsh
           std::isfinite(delta) && delta > 0) camera.frameTimeMs = delta;
     }
     MLScopedContextCamera cameraScope(context, camera.size ? &camera : nullptr);
-    const void *mlActiveResources=mlStreamlineSnapshots.epoch?static_cast<const void*>(&mlStreamlineSnapshots):mlStreamline.epoch?static_cast<const void*>(&mlStreamline):nullptr;
+    const void *mlActiveResources=mlStreamlineSnapshots.epoch?static_cast<const void*>(&mlStreamlineSnapshots):nullptr;
     MLScopedStreamlineResources resourcesScope(context,mlActiveResources);
     pCtxExt->TemporalUpscale(&desc);`);
   replace('src/d3d11/d3d11_context_impl.cpp', '  void STDMETHODCALLTYPE TemporalUpscale(const MTL_TEMPORAL_UPSCALE_D3D11_DESC *pDesc) final {', `  void STDMETHODCALLTYPE TemporalUpscale(const MTL_TEMPORAL_UPSCALE_D3D11_DESC *pDesc) final {

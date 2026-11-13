@@ -5,8 +5,8 @@
 #include <cstring>
 #include <initializer_list>
 #include <sl_core_api.h>
-#include "camera.hpp"
-#include "resources.hpp"
+#include "../dxmt/streamline-camera.hpp"
+#include "../dxmt/streamline-resources.hpp"
 #include "exports.hpp"
 
 static_assert(offsetof(sl::Constants, motionVectorsJittered) == 450, "Streamline Constants ABI changed");

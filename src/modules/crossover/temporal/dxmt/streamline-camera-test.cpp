@@ -1,6 +1,6 @@
 #include <cassert>
 #include <iostream>
-#include "camera.hpp"
+#include "streamline-camera.hpp"
 static sl::Constants perspective(bool reversed = false, bool rightHanded = false, bool infinite = false) {
     sl::Constants c{};std::memset(&c.cameraViewToClip, 0, sizeof(c.cameraViewToClip));
     c.cameraNear = .1f;c.cameraFar = infinite ? INFINITY : 1000.f;c.cameraFOV = 1.1f;

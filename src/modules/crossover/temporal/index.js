@@ -29,7 +29,8 @@ function adapter(root, { verify = false, macOSVersion = systemVersionSync() } = 
       !/^[a-f0-9]{64}$/.test(record.base?.nativeSha256 || "") || !/^[a-f0-9]{64}$/.test(record.base?.thunkSha256 || "") ||
       FILES.some(file => !/^[a-f0-9]{64}$/.test(record.files?.[file]) || digest(path.join(directory, file), verify) !== record.files[file])) return null;
     const d3d12=record.temporalD3D12API===1&&/^[a-f0-9]{64}$/.test(record.files?.["x86_64-windows/d3d12.dll"]||"")&&digest(path.join(directory,"x86_64-windows/d3d12.dll"),verify)===record.files["x86_64-windows/d3d12.dll"];
-    return { directory, temporalD3D12API:d3d12?1:0,id: record.id, tableCount: record.tableCount, base: record.base, identity: crypto.createHash("sha256").update(JSON.stringify(record)).digest("hex"), files: record.files };
+    // streamlineCaptureAPI 1: the adapted NGX captures the game's Streamline camera and tags in its own interposer
+    return { directory, temporalD3D12API:d3d12?1:0,streamlineCapture:record.streamlineCaptureAPI===1?1:0,id: record.id, tableCount: record.tableCount, base: record.base, identity: crypto.createHash("sha256").update(JSON.stringify(record)).digest("hex"), files: record.files };
   } catch { return null; }
 }
 function payload(root, baseRoot, options = {}) {
@@ -106,19 +107,27 @@ function resolvePlan(entry, context = {}, { install, runtimeId = context.runtime
     if (!Detection.inside(match.sourceRoot, executable) || Detection.readWindowsExecutable(executable)?.executableArchitecture !== "x86_64") return null;
     root ||= require("../../shared/reshade").runtimeRoot(context.app);
     // In-game XeSS translation is a compatibility path, independent of the optional shared graph. The game's
-    // Streamline interposer is never replaced, since a game can verify its NVIDIA signature, so DLSS through
-    // Streamline reaches the adapted DXMT library's NGX without a camera.
-    const sources = libraries(match, executable).filter(sourcePath => libraryAdapter({ sourcePath }) === XeSS).flatMap(sourcePath => {
+    // Streamline interposer is never replaced, since a game can verify its NVIDIA signature; the adapted DXMT
+    // library's NGX captures the camera and tags of the game's Streamline calls in that interposer.
+    const found = libraries(match, executable);
+    const interposer = found.some(sourcePath => Streamline.interposer(sourcePath) && Streamline.dlssPlugin(sourcePath));
+    const sources = found.filter(sourcePath => libraryAdapter({ sourcePath }) === XeSS).flatMap(sourcePath => {
       const providerRoot = path.join(root, "temporal", "xess"), inspected = XeSS.inspect(sourcePath, providerRoot);
       return inspected.available ? [{ sourcePath, relativePath: path.relative(match.sourceRoot, sourcePath), sourceSha256: inspected.sourceSha256, adapter: "xess", providerRoot }] : [];
     });
     const directNgx=settings.dlss===true&&translator?.engine==="dxmt";
-    if (!sources.length&&!directNgx) return null;
+    if (!sources.length&&!directNgx&&!interposer) return null;
     // Automatic NGX forwarding uses the selected complete package's own
     // libraries. A matching Wine thunk and Unix ABI do not identify its PE build.
     if (settings.dlssOptional === true && translator?.sourceId === "maclauncher-dxmt" && !sources.length) return null;
-    const route = { depth: true, motionVectors: true, jitter: true, exposure: true, cameraProjection: false, methods: ["metalfx"] };
-    const inputs = { ...route, source: sources.length ? "xess" : "ngx", routes: sources.map(() => ({ source: "xess", ...route })) };
+    // The inputs of an adapter: a Streamline camera route when its NGX captures one (streamlineCaptureAPI 1).
+    const planInputs = dxmt => {
+      const hasProjection = interposer && dxmt?.streamlineCapture === 1, hasXeSS = sources.length > 0, input = { depth: true, motionVectors: true, jitter: true, exposure: true };
+      return { ...input, cameraProjection: hasProjection, source: hasProjection && hasXeSS ? "streamline+xess" : hasXeSS ? "xess" : hasProjection ? "streamline" : "ngx",
+        methods: [...(hasProjection ? ["fsr2", "fsr3"] : []), ...(hasXeSS || !hasProjection ? ["metalfx"] : [])],
+        routes: [...sources.map(() => ({ source: "xess", ...input, cameraProjection: false, methods: ["metalfx"] })), ...(hasProjection ? [{ source: "streamline", ...input, cameraProjection: true, methods: ["fsr2", "fsr3"] }] : [])] };
+    };
+    const useful = inputs => sources.length || directNgx || inputs.cameraProjection;
     let baseRoot, selectedSupport;
     if (translator && translator.engine !== "dxmt") return null;
     // The source's own DXMT is the base of the camera adapter's libraries.
@@ -133,6 +142,7 @@ function resolvePlan(entry, context = {}, { install, runtimeId = context.runtime
         return null;
       }
       if(roles.length===1&&roles[0]==="d3d12"&&dxmt.temporalD3D12API!==1)return null;
+      const inputs = planInputs(dxmt);if (!useful(inputs)) return null;
       return { dxmt, dxmtRoles:roles.length?roles:["d3d11"],baseRoot, sourceRoot: match.sourceRoot, libraries: sources, inputs, dependency: translator.managerId ? { managerId: translator.managerId, version: translator.runtimeVersion, sourcePath: translator.root } : null };
     }
     const manager = require("./support-manager").forRuntime(runtimeId), explicit = settings.graphicsBridgeVersion && settings.graphicsBridgeVersion !== "auto" ||
@@ -142,6 +152,7 @@ function resolvePlan(entry, context = {}, { install, runtimeId = context.runtime
       if (!selectedSupport) {
         const available = adapter(root, { verify, macOSVersion: host.macOSVersion }), { support: selectedManager, selected } = supportSelection(entry, { ...context, runtimeSettings: settings }, runtimeId, undefined, verify, available);
         const pin = selectedManager.core.catalog.find(row => row.version === selected.version);
+        const inputs = planInputs(available);if (!useful(inputs)) return null;
         if (allowDownload && available && !pin && selected.discoveryRequired) return {
           inputs: { ...inputs, requiresDownload: true }, requiresDownload: true,
           download: { managerId: selectedManager.id, version: null, discoveryRequired: true } };
@@ -152,6 +163,7 @@ function resolvePlan(entry, context = {}, { install, runtimeId = context.runtime
       baseRoot = selectedSupport.baseRoot;
     }
     const dxmt = payload(root, baseRoot, { verify, macOSVersion: host.macOSVersion });if (!dxmt) return null;
+    const inputs = planInputs(dxmt);if (!useful(inputs)) return null;
     return { dxmt, dxmtRoles:roles.length?roles:["d3d11"],baseRoot, dependency: selectedSupport?.dependency, sourceRoot: match.sourceRoot, libraries: sources,
       inputs };
   } catch { return null; }
@@ -259,7 +271,8 @@ function cameraRequirements(entry, context, { manager, root } = {}) {
   if (automatic) {
     const match = Detection.cachedWindowsExecutable(entry);
     const executable = match && (settings.executable ? path.resolve(match.sourceRoot, settings.executable) : match.windowsExecutablePath);
-    if (!match || !Detection.inside(match.sourceRoot, executable) || !libraries(match, executable).some(file => libraryAdapter({sourcePath: file}) === XeSS)) return [];
+    if (!match || !Detection.inside(match.sourceRoot, executable) || !libraries(match, executable).some(file => libraryAdapter({sourcePath: file}) === XeSS ||
+      libraryAdapter({sourcePath: file}) === Streamline && Streamline.interposer(file))) return [];
   }
   manager ||= Sources.get(runtimeId).manager();
   const selected = manager.resolveSelection(entry, context.settings, context.userDataDir, settings);

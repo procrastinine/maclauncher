@@ -6,8 +6,8 @@
 #include <vector>
 #include <dxgi1_4.h>
 #include <wrl/client.h>
-#include "../dxmt/streamline-snapshot.hpp"
-#include "snapshot-budget.hpp"
+#include "streamline-snapshot.hpp"
+#include "streamline-snapshot-budget.hpp"
 namespace maclauncher_streamline {
 using Microsoft::WRL::ComPtr;
 inline unsigned snapshotPixelBytes(DXGI_FORMAT f){switch(f){

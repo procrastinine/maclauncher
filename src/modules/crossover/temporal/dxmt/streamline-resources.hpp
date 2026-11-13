@@ -5,8 +5,8 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <sl_core_types.h>
-#include "../dxmt/streamline-transport.hpp"
-#include "snapshots.hpp"
+#include "streamline-transport.hpp"
+#include "streamline-snapshots.hpp"
 
 namespace maclauncher_streamline {
 using Microsoft::WRL::ComPtr;

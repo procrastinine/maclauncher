@@ -4,8 +4,8 @@
 #include <cstring>
 #include <initializer_list>
 #include <sl_core_types.h>
-#include "../../../shared/reshade/temporal/camera.h"
-#include "../../../shared/reshade/temporal/frame.h"
+#include "camera.h"
+#include "frame.h"
 
 namespace maclauncher_streamline {
 // Streamline's public matrices are unjittered, row-major view-to-clip matrices.

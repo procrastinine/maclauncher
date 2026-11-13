@@ -22,7 +22,7 @@ struct ML12Feature:DLSSFeature {
  ~ML12Feature(){if(history)provider->release(history);}
 };
 template<class T>T ml12Get(NVNGXParameter*p,const char*name,T fallback){T value{};return p->Get(name,&value)==NVNGX_RESULT_OK?value:fallback;}
-NVNGX_RESULT ml12Init(ID3D12Device*device){ML12Provider producer(device);if(!producer.module||!producer.supports(device))return NVNGX_RESULT_FEATURE_NOT_SUPPORTED;std::lock_guard guard(ml12InitMutex);ml12Initialized=device;return NVNGX_RESULT_OK;}
+NVNGX_RESULT ml12Init(ID3D12Device*device){ml_streamline::Hook();ML12Provider producer(device);if(!producer.module||!producer.supports(device))return NVNGX_RESULT_FEATURE_NOT_SUPPORTED;std::lock_guard guard(ml12InitMutex);ml12Initialized=device;return NVNGX_RESULT_OK;}
 }
 NVNGX_API NVNGX_RESULT NVSDK_NGX_D3D12_Init(unsigned long long,const wchar_t*,ID3D12Device*device,const void*,unsigned int){return ml12Init(device);}
 NVNGX_API NVNGX_RESULT NVSDK_NGX_D3D12_Init_Ext(unsigned long long,const wchar_t*,ID3D12Device*device,unsigned int,const void*){return ml12Init(device);}

@@ -182,6 +182,17 @@ test("DXMT temporal integration follows the automatic default after consent, req
   assert.equal(Temporal.rendererFile(direct,"x86_64-windows","d3d12.dll","stock"),path.join(dllRoot,"x86_64-windows/d3d12.dll"));
   assert.equal(Temporal.rendererFile({...direct,dxmtRoles:["d3d11"]},"x86_64-windows","d3d12.dll","stock"),"stock");
   record.temporalD3D12API=0;put(bridgeFile,JSON.stringify(record));assert.equal(Temporal.resolvePlan(entry,{},directOptions),null);
+  // An adapter whose NGX captures the Streamline camera in the game's own interposer (streamlineCaptureAPI 1) gives
+  // the interposer's game a camera route without placing any library.
+  record.streamlineCaptureAPI=1;put(bridgeFile,JSON.stringify(record));
+  assert.equal(Temporal.resolvePlan(entry,{},options),null,"an interposer without the DLSS plugin supplies no DXMT camera");
+  put(path.join(path.dirname(f.target),"sl.dlss.dll"),"Streamline DLSS plugin");
+  const captured=Temporal.resolvePlan(entry,{},options),cameraRoute={depth:true,motionVectors:true,jitter:true,exposure:true,cameraProjection:true,methods:["fsr2","fsr3"]};
+  assert.deepEqual(captured.inputs,{...cameraRoute,source:"streamline",routes:[{...cameraRoute,source:"streamline"}]});assert.deepEqual(captured.libraries,[]);
+  fs.writeFileSync(xess,pe(xessNames));
+  const both=Temporal.resolvePlan(entry,{},options);
+  assert.deepEqual(both.inputs.methods,["fsr2","fsr3","metalfx"]);assert.equal(both.inputs.source,"streamline+xess");assert.deepEqual(both.inputs.routes.map(row=>row.source),["xess","streamline"]);
+  delete record.streamlineCaptureAPI;put(bridgeFile,JSON.stringify(record));fs.unlinkSync(xess);
   fs.writeFileSync(xess,pe(xessNames));
 
 
