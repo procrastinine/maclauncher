@@ -2,7 +2,7 @@
 const Harness = require("./helpers/future-upstream.cjs");
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto");
-const Streamline = require("../src/modules/crossover/temporal/streamline"), PE = require("../src/modules/crossover/temporal/streamline/pe-exports");
+const PE = require("../src/modules/crossover/temporal/streamline/pe-exports");
 const { execFileSync } = require("node:child_process"), { peFixture } = require("./helpers/pe-fixture");
 const names = ["slEvaluateFeature", "slSetConstants", "slShutdown"];
 function pe(exports = names, marker = 1) {
@@ -63,79 +63,26 @@ function fixture(t) {
   function provider(marker = 2) { const file = path.join(providerRoot, "sl.interposer.dll");fs.writeFileSync(file, pe(names, marker));fs.writeFileSync(path.join(providerRoot, "provider.json"), JSON.stringify({ schema: 1, library: "sl.interposer.dll", sha256: sha(fs.readFileSync(file)), exports: PE.inspect(file) })); }
   provider();return { root, sourcePath, providerRoot, gameRoot, relativePath, target, provider };
 }
-test("Streamline selects a complete compatible export profile without relaxing ordinals", t => {
-  const f = fixture(t), primaryNames = [...names, "slSetTagForFrame"], primary = path.join(f.providerRoot, "sl.interposer.dll");
-  fs.writeFileSync(primary, pe(primaryNames, 4));
-  const directory = path.join(f.providerRoot, "compat/older");fs.mkdirSync(directory, {recursive: true});
-  const library = path.join(directory, "sl.interposer.dll");fs.writeFileSync(library, pe(names, 5));
-  const profile = {schema: 1, directory: "compat/older", library: "sl.interposer.dll", sha256: sha(fs.readFileSync(library)), exports: PE.inspect(library)};
-  const manifest = {schema: 1, library: "sl.interposer.dll", sha256: sha(fs.readFileSync(primary)), exports: PE.inspect(primary), profiles: [profile]};
-  const metadata = path.join(f.providerRoot, "provider.json");fs.writeFileSync(metadata, JSON.stringify(manifest));
-  assert.equal(Streamline.provider(f.providerRoot).library, fs.realpathSync(primary), "default helper selection keeps the primary profile");
-  const result = Streamline.prepare(f);assert.equal(result.available, true);assert.equal(result.provider.library, fs.realpathSync(library));
-  assert.equal(fs.readFileSync(f.target)[4095], 5);Streamline.restore(f);
-  manifest.profiles[0].exports = profile.exports.map(row => ({...row, ordinal: row.ordinal + 1}));
-  fs.writeFileSync(metadata, JSON.stringify(manifest));assert.equal(Streamline.inspect(f.sourcePath, f.providerRoot).available, false);
-  manifest.profiles[0] = {...profile, directory: "../outside"};
-  const outside = path.join(f.root, "outside");fs.mkdirSync(outside);fs.copyFileSync(library, path.join(outside, "sl.interposer.dll"));
-  fs.writeFileSync(metadata, JSON.stringify(manifest));assert.equal(Streamline.inspect(f.sourcePath, f.providerRoot).available, false);
-  fs.rmSync(directory, {recursive: true});fs.symlinkSync(outside, directory);manifest.profiles[0] = profile;
-  fs.writeFileSync(metadata, JSON.stringify(manifest));assert.equal(Streamline.inspect(f.sourcePath, f.providerRoot).available, false);
-});
-test("Streamline adapter replaces only the private leaf, keeps original DLL beside it, and restores without editing the source", t => {
-  const f = fixture(t), before = fs.readFileSync(f.sourcePath), result = Streamline.prepare(f);
-  assert.equal(result.available, true);assert.equal(result.cameraProjection, true);assert.deepEqual(result.methods, ["fsr2", "fsr3"]);
-  assert.equal(fs.lstatSync(f.target).isSymbolicLink(), false);assert.deepEqual(fs.readFileSync(f.sourcePath), before);
-  const backup = path.join(path.dirname(f.target), Streamline.ORIGINAL);assert.deepEqual(fs.readFileSync(backup), before);
-  const time = fs.statSync(f.target).mtimeMs;assert.equal(Streamline.prepare(f).prepared, true);assert.equal(fs.statSync(f.target).mtimeMs, time);
-  assert.equal(Streamline.restore(f), true);assert.deepEqual(fs.readFileSync(f.target), before);assert.equal(fs.existsSync(backup), false);assert.equal(Streamline.restore(f), false);
-});
-test("adapter upgrades and staged game updates preserve the correct supplied original", t => {
-  const f = fixture(t);Streamline.prepare(f);f.provider(3);assert.equal(Streamline.prepare(f).available, true);assert.equal(fs.readFileSync(f.target)[4095], 3);
-  fs.writeFileSync(f.sourcePath, pe(names, 4));fs.copyFileSync(f.sourcePath, f.target);
-  assert.equal(Streamline.prepare(f).available, true);assert.equal(Streamline.restore(f), true);assert.equal(fs.readFileSync(f.target)[4095], 4);assert.equal(fs.readFileSync(f.sourcePath)[4095], 4);
-});
-test("unknown or malformed Streamline interfaces leave the private game unchanged", t => {
-  const f = fixture(t);fs.writeFileSync(f.sourcePath, pe([...names, "slFutureAPI"]));const bytes = fs.readFileSync(f.sourcePath);
-  assert.equal(Streamline.prepare(f).available, false);assert.equal(fs.lstatSync(f.target).isSymbolicLink(), true);assert.deepEqual(fs.readFileSync(f.sourcePath), bytes);
-  for (const mutate of [b => b.writeUInt16LE(0x14c, 0x84), b => b.writeUInt32LE(0xffffffff, 0x21c), b => b.writeUInt32LE(0x1000, 0x250), b => b.writeUInt32LE(2, 0x218)]) {
-    const data = pe();mutate(data);fs.writeFileSync(f.sourcePath, data);assert.equal(PE.inspect(f.sourcePath), null);
-  }
-});
-test("private DLL changes, backup collisions, and directory symlinks are never overwritten", t => {
-  const f = fixture(t);Streamline.prepare(f);fs.writeFileSync(f.target, "another mod");assert.equal(Streamline.prepare(f).available, false);assert.throws(() => Streamline.restore(f), /changed/);assert.equal(fs.readFileSync(f.target, "utf8"), "another mod");
-  fs.rmSync(path.join(f.gameRoot, "plugins"), { recursive: true });fs.mkdirSync(path.join(f.root, "outside"));fs.symlinkSync(path.join(f.root, "outside"), path.join(f.gameRoot, "plugins"));
-  assert.equal(Streamline.prepare(f).available, false);assert.deepEqual(fs.readdirSync(path.join(f.root, "outside")), []);
-});
-test("corrupt payloads and interrupted preparations do not install a partial adapter", t => {
-  const f = fixture(t);fs.appendFileSync(path.join(f.providerRoot, "sl.interposer.dll"), "changed");assert.equal(Streamline.prepare(f).available, false);assert.equal(fs.lstatSync(f.target).isSymbolicLink(), true);
-  f.provider();let checks = 0;assert.throws(() => Streamline.prepare({ ...f, signal: { throwIfAborted() { if (++checks === 2) throw Error("cancelled"); } } }), /cancelled/);
-  assert.equal(fs.lstatSync(f.target).isSymbolicLink(), true);assert.deepEqual(fs.readdirSync(path.dirname(f.target)), ["sl.interposer.dll"]);
-});
-test("camera rollback attempts every owned DLL and blocks fallback only when restoration remains unsafe", async t => {
-  const f = fixture(t), Temporal = require("../src/modules/crossover/temporal"), originalRestore = Streamline.restore;
-  const relatives = ["sl.interposer.dll", "plugins/sl.interposer.dll", "Streamline/sl.interposer.dll"];
-  for (const relative of relatives) {const file = path.join(f.gameRoot, relative);fs.mkdirSync(path.dirname(file), {recursive: true});if (!fs.existsSync(file)) fs.writeFileSync(file, pe());}
-  const plan = {providerRoot: f.providerRoot, libraries: relatives.map(relativePath => ({sourcePath: f.sourcePath, relativePath}))};
+test("camera rollback attempts every owned DLL and blocks fallback only when restoration remains unsafe", t => {
+  const f = fixture(t), Temporal = require("../src/modules/crossover/temporal"), XeSS = require("../src/modules/crossover/temporal/xess");
+  const relatives = ["libxess_dx11.dll", "plugins/libxess_dx11.dll", "XeSS/libxess_dx11.dll"];
+  for (const relative of relatives) {const file = path.join(f.gameRoot, relative);fs.mkdirSync(path.dirname(file), {recursive: true});fs.writeFileSync(file, "original " + relative);}
+  const plan = {providerRoot: f.providerRoot, libraries: relatives.map(relativePath => ({sourcePath: path.join(f.gameRoot, relativePath), relativePath}))};
   const copyFailure = new Error("copy failed"), restoreFailure = new Error("restore permission denied"), calls = [];let preparationFailure = copyFailure;
-  const originalPrepare = Streamline.prepare;
-  t.mock.method(Streamline, "prepare", options => {const result = originalPrepare(options);if (options.relativePath === relatives[2]) throw preparationFailure;return result;});
-  t.mock.method(Streamline, "restore", options => {calls.push(options.relativePath);if (options.relativePath === relatives[0]) throw restoreFailure;return originalRestore(options);});
+  t.mock.method(XeSS, "prepare", options => {if (options.relativePath === relatives[2]) throw preparationFailure;return {available: true};});
+  t.mock.method(XeSS, "restore", options => {calls.push(options.relativePath);if (options.relativePath === relatives[0]) throw restoreFailure;return true;});
   assert.throws(() => Temporal.prepareGame(plan, f.gameRoot), error => error.code === "STREAMLINE_RESTORE_FAILED" && error.cause === copyFailure && error.errors[0] === restoreFailure);
-  assert.deepEqual(calls, relatives);assert.equal(fs.readFileSync(path.join(f.gameRoot, relatives[0]))[4095], 2, "an unrestored owned proxy remains visible to recovery");
-  assert.equal(fs.readFileSync(path.join(f.gameRoot, relatives[1]))[4095], 1, "later DLL restoration runs after the earlier failure");
-  assert.equal(fs.readFileSync(path.join(f.gameRoot, relatives[2]))[4095], 1, "the DLL whose preparation failed after replacement is restored too");
+  assert.deepEqual(calls, relatives, "later DLL restoration runs after the earlier failure, and the DLL whose preparation failed is restored too");
   const cancelled = Object.assign(new Error("cancelled"), {code: "ABORT_ERR"});preparationFailure = cancelled;calls.length = 0;
   assert.throws(() => Temporal.prepareGame(plan, f.gameRoot), error => error.code === "STREAMLINE_RESTORE_FAILED" && error.name === "AbortError" && error.cause === cancelled);
   assert.deepEqual(calls, relatives);
   const exe = path.join(f.gameRoot, "game.exe"), bytes = pe();bytes.writeUInt16LE(2, 0x96);fs.writeFileSync(exe, bytes);
   const entry = {runtimeData: {crossover: {sourceRoot: f.gameRoot, windowsExecutablePath: exe, executableArchitecture: "x86_64", detectionComplete: true}}};
-  calls.length = 0;assert.throws(() => Temporal.restoreGame(entry, {logger: {warn: () => {throw Error("logger failed");}}}, f.gameRoot), {code: "STREAMLINE_RESTORE_FAILED"});assert.deepEqual(calls, relatives);
-  Streamline.restore.mock.mockImplementation(originalRestore);
-  fs.writeFileSync(path.join(f.gameRoot, relatives[0]), "separately modified DLL");fs.writeFileSync(path.join(f.gameRoot, Streamline.ORIGINAL), "changed backup");
+  calls.length = 0;assert.throws(() => Temporal.restoreGame(entry, {logger: {warn: () => {throw Error("logger failed");}}}, f.gameRoot), {code: "STREAMLINE_RESTORE_FAILED"});
+  assert.deepEqual(calls, relatives, "restoration covers the XeSS libraries and leaves the game's Streamline interposer to the game");
+  XeSS.restore.mock.mockImplementation(options => {calls.push(options.relativePath);throw Object.assign(Error("The private XeSS library changed."), {code: "XESS_LIBRARY_CHANGED"});});
   for (const warn of [() => {throw Error("logger failed");}, () => Promise.reject(Error("logger rejected"))]) assert.doesNotThrow(() => Temporal.restoreGame(entry, {logger: {warn}}, f.gameRoot));
-  assert.equal(fs.readFileSync(path.join(f.gameRoot, relatives[0]), "utf8"), "separately modified DLL", "a changed mod is never replaced by an owned backup");
-  assert.deepEqual(fs.readFileSync(f.sourcePath), pe());await new Promise(setImmediate);
+  assert.equal(fs.readlinkSync(f.target), f.sourcePath, "the game's Streamline interposer is never touched");
 });
 test("DXMT temporal integration follows the automatic default after consent, requires matched DXMT, x64 and the selected renderer, and keeps the Streamline interposer", async t => {
   const f = fixture(t), Temporal = require("../src/modules/crossover/temporal"), graphicsRoot = path.join(f.root, "graphics");
@@ -510,7 +457,7 @@ test("the Vulkan DLSS route takes the camera from the game's own Streamline inte
   const folder = await Steps.launchFolder(entry, context, { source: { id: "crossover", label: "CrossOver" }, directory, originalRoot: f.gameRoot,
     executable: exe, executableArchitecture: "x86_64" });
   assert.equal(folder.view, null);assert.equal(folder.gameRoot, f.gameRoot);assert.equal(folder.executablePath, exe);
-  assert.deepEqual(fs.readFileSync(f.target), original);assert.equal(fs.existsSync(path.join(f.gameRoot, "plugins", Streamline.ORIGINAL)), false);
+  assert.deepEqual(fs.readFileSync(f.target), original);assert.equal(fs.existsSync(path.join(f.gameRoot, "plugins", "maclauncher_streamline_original.dll")), false);
   assert.deepEqual(fs.readdirSync(directory), []);
   // A Streamline plugin or an interposer without the application API has no camera to capture.
   fs.writeFileSync(f.target, pe(names));

@@ -21,7 +21,6 @@
 #include "isf-node.hpp"
 #include "temporal-plan.hpp"
 #include "temporal-camera.h"
-extern "C" __attribute__((visibility("hidden"))) void rsTemporalCameraFrameBoundary();
 #include "frame-capture.hpp"
 #include "presentation-capture-policy.hpp"
 #include "capture-file.hpp"
@@ -1250,7 +1249,6 @@ void registerPresentation(id<MTLCommandBuffer> commands,id<MTLDrawable> drawable
     CAMetalLayer *layer=((id<CAMetalDrawable>)drawable).layer;
     if(macfx::ownsPresentation(layer))return;
     if(macfx::callerCopyObservation())macfx::observeCallerPresentation(commands,((id<CAMetalDrawable>)drawable).texture);
-    rsTemporalCameraFrameBoundary();
     if(!layerPresentationDemand(layer)){observeBypassedLayer(layer);return;}
     if(!acceptsNativeLayer(layer)){noteMetalDecision(reinterpret_cast<uintptr_t>((__bridge void*)layer),"present-owner-missing");return;}
     if(!claimNativePresentation(drawable)){noteMetalDecision(reinterpret_cast<uintptr_t>((__bridge void*)layer),"present-already-claimed");return;}

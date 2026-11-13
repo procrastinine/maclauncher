@@ -441,19 +441,19 @@ test("inactive shared graphics still inspect automatic XeSS compatibility withou
 
 test("camera preparation rolls back before ordinary Play, while cancellation and spawn failures remain original", async t => {
   const directory = fixture(t), entry = game(directory), install = installation(directory), dependencies = adapters(install);
-  const Temporal = require("../src/modules/crossover/temporal"), Streamline = require("../src/modules/crossover/temporal/streamline"), crypto = require("node:crypto");
-  const originals = ["sl.interposer.dll", "plugins/sl.interposer.dll"];
+  const Temporal = require("../src/modules/crossover/temporal"), XeSS = require("../src/modules/crossover/temporal/xess"), crypto = require("node:crypto");
+  const originals = ["libxess_dx11.dll", "plugins/libxess_dx11.dll"];
   for (const relative of originals) { const file = path.join(entry.gamePath, relative);fs.mkdirSync(path.dirname(file), {recursive: true});fs.writeFileSync(file, "original " + relative); }
   entry.graphics = {temporalMethod: "fsr2"};const saved = structuredClone(entry.graphics), settings = {graphicsBackend: "dxmt", synchronization: "msync", windowsVersion: "win7", dllOverrides: ["winhttp=b"]};
   entry.translatorEnvironment = {sikarugir: {CUSTOM: "retained"}};
-  const plan = {inputs: {cameraProjection: true, source: "streamline", methods: ["fsr2"]}, libraries: originals.map(relativePath => ({relativePath, sourcePath: path.join(entry.gamePath, relativePath)}))};
+  const plan = {inputs: {cameraProjection: false, source: "xess", methods: ["metalfx"]}, libraries: originals.map(relativePath => ({relativePath, sourcePath: path.join(entry.gamePath, relativePath)}))};
   t.mock.method(Temporal, "resolvePlan", () => plan);
   let failure = new Error("Private camera DLL copy failed"), cancel;
-  t.mock.method(Streamline, "prepare", options => {
+  t.mock.method(XeSS, "prepare", options => {
     if (options.relativePath === originals[1]) { if (cancel) {cancel.abort();options.signal.throwIfAborted();}throw failure; }
     const target = path.join(options.gameRoot, options.relativePath), parent = path.dirname(target), original = fs.readFileSync(options.sourcePath), proxy = Buffer.from("owned camera proxy");
     const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-    fs.writeFileSync(path.join(parent, Streamline.ORIGINAL), original);fs.writeFileSync(path.join(parent, Streamline.RECORD), JSON.stringify({schema: 1, sourceSha256: sha(original), proxySha256: sha(proxy)}));fs.unlinkSync(target);fs.writeFileSync(target, proxy);
+    fs.writeFileSync(path.join(parent, XeSS.ORIGINAL), original);fs.writeFileSync(path.join(parent, XeSS.RECORD), JSON.stringify({schema: 1, sourceSha256: sha(original), proxySha256: sha(proxy)}));fs.unlinkSync(target);fs.writeFileSync(target, proxy);
     return {available: true};
   });
   const provider = Provider.createProvider({platform: "darwin", manager: dependencies.manager, launchDependencies: dependencies});
@@ -471,16 +471,16 @@ test("camera preparation rolls back before ordinary Play, while cancellation and
     const options = dependencies.graphicsCalls.at(-1);assert.equal(options.cameraBridge, null);assert.equal(options.settings.graphicsBackend, "dxmt");assert.equal(options.settings.windowsVersion, "win7");
     assert.deepEqual(entry.runtimeData.sikarugir.graphicsInputs, {architecture: "x86_64"});assert.deepEqual(entry.graphics, saved);assert.equal(settings.dlss, undefined);
     for (const relative of originals) assert.equal(fs.readFileSync(path.join(entry.runtimeData.sikarugir.gameRoot, relative), "utf8"), "original " + relative);
-    assert.equal(fs.existsSync(path.join(entry.runtimeData.sikarugir.gameRoot, Streamline.ORIGINAL)), false);
+    assert.equal(fs.existsSync(path.join(entry.runtimeData.sikarugir.gameRoot, XeSS.ORIGINAL)), false);
   }
   assert.equal(spawns, sinks.length);assert.match(warnings[0][1], /Private camera DLL copy failed/);
-  const originalRestore = Streamline.restore;
-  Streamline.restore = () => {throw Error("controlled optional rollback denied");};
+  const originalRestore = XeSS.restore;
+  XeSS.restore = () => {throw Error("controlled optional rollback denied");};
   try {
     const child = await provider.launchRuntime("sikarugir", entry, context(sinks[0]));child.emit("close", 0, null);
     for (const relative of originals) assert.equal(fs.readFileSync(path.join(entry.runtimeData.sikarugir.gameRoot, relative), "utf8"), "original " + relative);
     assert.match(warnings.at(-1)[1], /original temporal libraries could not be restored/);
-  } finally {Streamline.restore = originalRestore;}
+  } finally {XeSS.restore = originalRestore;}
   spawnFailure = new Error("original Wine spawn failure");await assert.rejects(provider.launchRuntime("sikarugir", entry, context(sinks[1])), error => error === spawnFailure);spawnFailure = null;
   const beforeCancellation = spawns;
   for (const marker of [{name: "AbortError"}, {code: "ABORT_ERR"}]) {
@@ -489,7 +489,7 @@ test("camera preparation rolls back before ordinary Play, while cancellation and
   }
   cancel = new AbortController();await assert.rejects(provider.launchRuntime("sikarugir", entry, context(sinks[1])), error => error === cancel.signal.reason);
   assert.equal(spawns, beforeCancellation, "cancellation never reaches Wine spawn");
-  assert.equal(fs.existsSync(path.join(entry.runtimeData.sikarugir.gameRoot, Streamline.ORIGINAL)), false, "cancellation also retires the completed private swap");
+  assert.equal(fs.existsSync(path.join(entry.runtimeData.sikarugir.gameRoot, XeSS.ORIGINAL)), false, "cancellation also retires the completed private swap");
   await new Promise(setImmediate); // A rejected warning promise is handled independently.
 });
 

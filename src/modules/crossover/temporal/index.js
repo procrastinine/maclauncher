@@ -4,7 +4,7 @@ const Detection = require("../detect"), Streamline = require("./streamline"), Xe
 function libraryAdapter(library) {
   const name = path.basename(library?.relativePath || library?.sourcePath || "").toLowerCase();
   if (library?.adapter === "fidelityfx" || FidelityFX.backendOf(name)) return FidelityFX;
-  return library?.adapter === "xess" || name === "libxess_dx11.dll" ? XeSS : Streamline;
+  return library?.adapter === "xess" || name === "libxess_dx11.dll" ? XeSS : null;
 }
 const { systemVersionSync } = require("../../shared/runtime/bundled-native");
 const Host = require("../../shared/runtime/host-capabilities");
@@ -191,7 +191,7 @@ function resolveVulkanCameraPlan(entry, context = {}, { settings = context.runti
     const match = Detection.cachedWindowsExecutable(entry);if (!match) return null;
     const executable = settings.executable ? path.resolve(match.sourceRoot, settings.executable) : match.windowsExecutablePath;
     if (!Detection.inside(match.sourceRoot, executable)) return null;
-    const interposers = libraries(match, executable).filter(sourcePath => libraryAdapter({ sourcePath }) === Streamline && Streamline.interposer(sourcePath));
+    const interposers = libraries(match, executable).filter(Streamline.interposer);
     if (interposers.some(sourcePath => Streamline.dlssPlugin(sourcePath))) {
       const route = { source: "streamline", depth: true, motionVectors: true, jitter: true, exposure: true, cameraProjection: true, methods: ["fsr2", "fsr3"] };
       return { kind: "vulkan-camera", sourceRoot: match.sourceRoot, inputs: { ...route, routes: [route] } };
@@ -220,7 +220,7 @@ function restoreLibraries(libraries, gameRoot, cause, logger) {
     catch (error) {
       // A separately changed mod is no longer our proxy. Preserve its bytes;
       // failure to restore an owned proxy must prevent the renderer fallback.
-      if (["STREAMLINE_LIBRARY_CHANGED", "XESS_LIBRARY_CHANGED", "FIDELITYFX_LIBRARY_CHANGED"].includes(error?.code)) warnGraphics(logger, "The temporal game adapter was not restored: " + error.message);
+      if (["XESS_LIBRARY_CHANGED", "FIDELITYFX_LIBRARY_CHANGED"].includes(error?.code)) warnGraphics(logger, "The temporal game adapter was not restored: " + error.message);
       else failures.push(error);
     }
   }
@@ -250,7 +250,7 @@ function prepareGame(plan, gameRoot, signal) {
 function restoreGame(entry, context, gameRoot, settings = context.runtimeSettings || {}) {
   const match = Detection.cachedWindowsExecutable(entry);if (!match) return;
   const executable = settings.executable ? path.resolve(match.sourceRoot, settings.executable) : match.windowsExecutablePath;
-  restoreLibraries(libraries(match, executable).map(source => ({ relativePath: path.relative(match.sourceRoot, source) })), gameRoot, undefined, context.logger);
+  restoreLibraries(libraries(match, executable).map(source => ({ relativePath: path.relative(match.sourceRoot, source) })).filter(libraryAdapter), gameRoot, undefined, context.logger);
 }
 function environment(plan, dllRoot) { return plan?.dxmt ? { MACLAUNCHER_DXMT_BASE_LIBRARY: path.join(dllRoot, "x86_64-unix/maclauncher-dxmt-original.so") } : {}; }
 function rendererFiles(plan){
@@ -272,7 +272,7 @@ function cameraRequirements(entry, context, { manager, root } = {}) {
     const match = Detection.cachedWindowsExecutable(entry);
     const executable = match && (settings.executable ? path.resolve(match.sourceRoot, settings.executable) : match.windowsExecutablePath);
     if (!match || !Detection.inside(match.sourceRoot, executable) || !libraries(match, executable).some(file => libraryAdapter({sourcePath: file}) === XeSS ||
-      libraryAdapter({sourcePath: file}) === Streamline && Streamline.interposer(file))) return [];
+      (Streamline.interposer(file) && Streamline.dlssPlugin(file)))) return [];
   }
   manager ||= Sources.get(runtimeId).manager();
   const selected = manager.resolveSelection(entry, context.settings, context.userDataDir, settings);

@@ -1,6 +1,6 @@
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const Writable = require("../../shared/writable-input");
-const warn = require("../../shared/graphics-warning"), Streamline = require("./streamline");
+const warn = require("../../shared/graphics-warning");
 const adapterFor = row => require("./index").libraryAdapter(row);
 const stamp = stat => stat && [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs, stat.mode];
 const within = (root, file) => file === root || file.startsWith(root + path.sep);
@@ -144,7 +144,7 @@ function prepared(view, plan) {
     const value = adapterFor(row).ownership({gameRoot: view.gameRoot, relativePath: row.relativePath});
     if (!value) throw Error("The prepared camera library cannot be verified.");
     const identity = file => {const info = stat(file);return [info.dev, info.ino];};
-    return {adapter: row.adapter || (adapterFor(row) === Streamline ? "streamline" : path.basename(row.relativePath).toLowerCase() === "libxess_dx11.dll" ? "xess" : "fidelityfx"), relativePath: row.relativePath, sourcePath: row.sourcePath, sourceSha256: value.sourceSha256, proxySha256: value.proxySha256,
+    return {adapter: row.adapter || (path.basename(row.relativePath).toLowerCase() === "libxess_dx11.dll" ? "xess" : "fidelityfx"), relativePath: row.relativePath, sourcePath: row.sourcePath, sourceSha256: value.sourceSha256, proxySha256: value.proxySha256,
       recordSha256: digest(value.record), proxyIdentity: identity(value.target), backupIdentity: identity(value.original), recordIdentity: identity(value.record)};
   });save(view.directory, view.file, view.record);
 }

@@ -65,10 +65,9 @@ bool validCamera(const RSTemporalCamera *c,bool allowFrameOnly=false){
 // sees a pending trigger also writes its depth and motion texels beside the
 // capture prefix. The trace only reads: the capture request stays with its
 // ordinary consumer.
-constexpr unsigned intakeTraceFrames=120,intakeTriggerFrames=8,cameraTraceCalls=120;
+constexpr unsigned intakeTraceFrames=120,intakeTriggerFrames=8;
 struct IntakeTrace {std::mutex mutex;unsigned remaining=intakeTraceFrames;bool triggerSeen=false;};
 IntakeTrace&intakeTrace(){static IntakeTrace value;return value;}
-std::atomic<unsigned> cameraTraceRemaining{cameraTraceCalls};
 bool intakeFrameTraced(bool&dump){
     dump=false;const auto&config=macfx::nativeConfig();if(!config.diagnostics.enabled)return false;
     // A screenshot belongs to the process that presents the final image.
@@ -183,51 +182,6 @@ void reportIntakeStatus(const RSTemporalFrame&f,const RSTemporalResult*r,int cod
     macfx::nativeLog(text);
 }
 void forgetIntakeStatus(const void*owner){if(!owner)return;std::lock_guard lock(intakeStatusMutex);intakeStatuses.erase(owner);}
-void reportNextScaleCamera(const RSTemporalCamera*c,int status){
-    if(!macfx::nativeConfig().diagnostics.enabled)return;
-    unsigned remaining=cameraTraceRemaining.load(std::memory_order_relaxed);
-    do{if(!remaining)return;}while(!cameraTraceRemaining.compare_exchange_weak(remaining,remaining-1,std::memory_order_relaxed));
-    if(!c||c->size!=sizeof(*c)){macfx::nativeLog("Temporal camera next-scale invalid record status="+std::to_string(status));return;}
-    char text[256];
-    snprintf(text,sizeof(text),"Temporal camera next-scale frame=%llu viewport=%llu flags=0x%x(%s) near=%g far=%g fov=%.4f dt=%.3fms status=%d",
-        (unsigned long long)c->frameId,(unsigned long long)c->viewportId,c->flags,intakeFlags(c->flags).c_str(),c->nearPlane,c->farPlane,c->verticalFov,c->frameTimeMs,status);
-    macfx::nativeLog(text);
-}
-// A last-resort process-scoped camera for a renderer without native resource interop.
-// State 2 prevents a later registration/viewport from replacing a consumed or
-// ambiguous camera before the producer's next presentation boundary.
-std::mutex pendingCameraMutex;
-std::atomic<unsigned> pendingCameraState{0};
-uint64_t lastPendingCameraFrame=0;
-RSTemporalCamera pendingCamera{};
-extern "C" void rsClearTemporalCameraForNextScale(){
-    if(!pendingCameraState.load(std::memory_order_acquire))return;
-    std::lock_guard<std::mutex> lock(pendingCameraMutex);
-    pendingCamera={};pendingCameraState.store(2,std::memory_order_release);
-}
-extern "C" __attribute__((visibility("hidden"))) void rsTemporalCameraFrameBoundary(){
-    if(!pendingCameraState.load(std::memory_order_acquire))return;
-    std::lock_guard<std::mutex> lock(pendingCameraMutex);
-    pendingCamera={};pendingCameraState.store(0,std::memory_order_release);
-}
-int setNextScaleCamera(const RSTemporalCamera* camera){
-    if(!validCamera(camera)){rsClearTemporalCameraForNextScale();return RS_TEMPORAL_INVALID;}
-    std::lock_guard<std::mutex> lock(pendingCameraMutex);
-    if(camera->frameId<=lastPendingCameraFrame){pendingCamera={};pendingCameraState.store(2,std::memory_order_release);return RS_TEMPORAL_INVALID;}
-    if(pendingCameraState.load(std::memory_order_relaxed)){
-        pendingCamera={};pendingCameraState.store(2,std::memory_order_release);return RS_TEMPORAL_BUSY;
-    }
-    pendingCamera=*camera;pendingCameraState.store(1,std::memory_order_release);return RS_TEMPORAL_OK;
-}
-extern "C" int rsSetTemporalCameraForNextScale(const RSTemporalCamera* camera){
-    const int status=setNextScaleCamera(camera);reportNextScaleCamera(camera,status);return status;
-}
-bool takePendingCamera(RSTemporalCamera& camera){
-    if(pendingCameraState.load(std::memory_order_acquire)!=1)return false;
-    std::lock_guard<std::mutex> lock(pendingCameraMutex);
-    if(pendingCameraState.load(std::memory_order_relaxed)!=1)return false;
-    camera=pendingCamera;lastPendingCameraFrame=camera.frameId;pendingCamera={};pendingCameraState.store(2,std::memory_order_release);return true;
-}
 
 struct CameraTextures {
     void *owner=nullptr;
@@ -664,7 +618,6 @@ extern "C" __attribute__((visibility("default"))) int rsCreateRecordedSceneConsu
         [](void*value,uint64_t frame,uint32_t completion,const RSTemporalResult*){auto owner=static_cast<RecordedSceneOwner*>(value);if(completion!=RS_VULKAN_SCENE_GPU_COMPLETED&&owner->latest.load(std::memory_order_acquire)==frame)owner->reset.store(true,std::memory_order_release);}};return 1;}catch(...){return 0;}
 }
 extern "C" void rsReleaseTemporalOwner(void *key){
-    if(key)rsClearTemporalCameraForNextScale();
     forgetIntakeStatus(key);
     rsReleaseTemporalSceneMatrices(key);rsReleaseTemporalSceneAovs(key);
     macfx::releaseTemporalSceneContinuations(key);
@@ -812,7 +765,6 @@ void reportTemporalCommandErrors(id<MTLCommandBuffer> commands){
 void encodeTemporal(id scaler,SEL selector,id commands){
     MLTemporalOwner *state=objc_getAssociatedObject(scaler,&association);const auto original=state?state->original:originalEncode(scaler);if(!original)return;
     if(internalScaler||!state){invokeOriginal(scaler,selector,commands,original,false);return;}
-    RSTemporalCamera pending{};const bool hasPending=takePendingCamera(pending);
     if(state->imageKind){encodeMetal4Image(scaler,selector,commands,original,state);return;}
     if(state->denoised){encodeDenoisedTemporal(scaler,selector,commands,original,state);return;}
     const auto controls=macfx::temporalControls();const auto method=controls.method;
@@ -828,7 +780,6 @@ void encodeTemporal(id scaler,SEL selector,id commands){
     RSTemporalCamera textureCamera{};
     const bool hasTextureCamera=textureCameraCount.load(std::memory_order_acquire)&&takeTextureCamera(s.colorTexture,s.depthTexture,s.motionTexture,textureCamera);
     if(!hasCamera&&hasTextureCamera){camera=textureCamera;hasCamera=true;cameraOrigin="textures";}
-    if(!hasCamera&&hasPending){camera=pending;hasCamera=true;cameraOrigin="next-scale";}
     if(method!=state->lastMethod){rsReleaseTemporalOwner((__bridge void*)state);state->reset=state->originalReset=true;state->failedShape=0;state->reported=false;state->lastMethod=method;}
     ++state->frame;const double now=CACurrentMediaTime(),delta=state->previousTime?now-state->previousTime:1./60;state->previousTime=now;
     RSTemporalFrame f{};f.size=sizeof(f);f.version=1;f.owner=(__bridge void*)state;f.commandBuffer=(__bridge void*)commands;

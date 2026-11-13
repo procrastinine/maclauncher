@@ -863,7 +863,8 @@ test("CrossOver loader failure disables only optional camera adaptation before a
     fs.writeFileSync(path.join(bottle, 'cxbottle.conf'), '[Bottle]\n');fs.writeFileSync(path.join(bottle, 'system.reg'), 'registry');return {stdout: '', stderr: ''};};
   const original = await Launch.prepareLaunch(entry, context, {run}), Temporal = require('../src/modules/crossover/temporal');
   const oldGameRoot = await require("./helpers/crossover-0.5.1-fixtures").stageGameFiles(game, original.directory);
-  const Streamline = require('../src/modules/crossover/temporal/streamline'), crypto = require('node:crypto');
+  // The private backup and record that launchers before 0.7.1 left beside their proxy.
+  const Streamline = {ORIGINAL: 'maclauncher_streamline_original.dll', RECORD: '.maclauncher-streamline.json'}, crypto = require('node:crypto');
   const sha = value => crypto.createHash('sha256').update(value).digest('hex');
   fs.writeFileSync(path.join(oldGameRoot, Streamline.ORIGINAL), 'original Streamline');
   fs.writeFileSync(path.join(oldGameRoot, 'sl.interposer.dll'), 'old owned proxy');
