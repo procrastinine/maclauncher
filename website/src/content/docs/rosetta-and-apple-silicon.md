@@ -33,7 +33,7 @@ The table shows which choices already have a route off Rosetta and which still u
 | Windows games and x86 Windows libraries | FEX translates x86 and x64 code. CrossArch is available for x64 code. Compatible ARM64X libraries can run their ARM code directly | Available with Apple Silicon Wine |
 | The Steam bridge's Intel Wine library | The Steam client bridge includes an Apple Silicon `lsteamclient.so` | Available |
 | MacLauncher's WineVulkan scene connection | The arm64 WineVulkan Scene build for MetalSharp Wine 11.20 | Available |
-| Intel Wine helpers for DXMT DLSS forwarding, Streamline camera forwarding and the XeSS GPU host | These particular helper routes use Intel Wine | Rosetta required |
+| Intel Wine helpers for DXMT DLSS forwarding and the XeSS GPU host | These particular helper routes use Intel Wine | Rosetta required |
 | Intel DXMT in upstream releases and Sikarugir Templates | **MacLauncher DXMT** has ARM64X Windows libraries and a native Metal renderer for MetalSharp Wine | Available |
 | D3DMetal | DXVK and vkd3d-proton are alternative translators in Apple Silicon Wine | D3DMetal uses Intel Wine |
 | AnyPS5 converted games | AnyPS5 FEX runs the game inside an Apple Silicon host with native PS5 system libraries | MCLv14 is available on macOS 26 or later |

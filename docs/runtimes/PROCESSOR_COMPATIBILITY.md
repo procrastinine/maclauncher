@@ -69,7 +69,6 @@ The shared graphics layer loads into each game's process and contains both slice
 | FSR 4 model tools (`dxc`) | Universal | Native | Not needed |
 | Software OpenGL helper for GameMaker | Universal | Native, or the Intel slice inside an Intel process | Not needed |
 | DXMT integration for DLSS forwarding, MacLauncher's `winemetal.so` | Intel | Rosetta, inside an Intel Wine | None |
-| Streamline camera forwarding, a Wine Unix library | Intel | Rosetta, inside an Intel Wine | None |
 | XeSS GPU compute host, a Wine Unix library | Intel | Rosetta, inside an Intel Wine | None |
 | Wine scene transport, MacLauncher's WineVulkan scene module | Separate Apple Silicon and Intel builds | The Intel build uses Rosetta in Intel Wine. The Apple Silicon build runs natively in MetalSharp Wine 11.20 | WineVulkan Scene 11.20-MCLv3 arm64 |
 

@@ -30,7 +30,7 @@ How the data reaches MacLauncher's graphics pipeline depends on the game's trans
 
 | Game's translator | How the frame data reaches MacLauncher |
 | --- | --- |
-| DXMT, for Direct3D 11 | The adapter passes the frame through DXMT's own MetalFX support. |
+| DXMT, for Direct3D 11 and supported Direct3D 12 configurations | The matching DXMT adapter forwards the game's DLSS frame into temporal processing. |
 | vkd3d-proton, for Direct3D 12 | The adapter describes each frame's images through Vulkan to MacLauncher KosmicKrisp or to a MoltenVK build that accepts such frames. |
 | DXVK, for Direct3D 11 | DXVK's Vulkan interop provides the matching images and GPU queue, and the frame then takes the same path as with vkd3d-proton. |
 | D3DMetal | D3DMetal's MetalFX call supplies the frame textures and temporal inputs. |
