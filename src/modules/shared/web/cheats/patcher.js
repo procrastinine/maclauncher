@@ -139,12 +139,10 @@ function buildBootstrapSource(options = {}) {
       }
     }
 
+    // The log sits beside MacLauncher's cheat file, never in the game's folder.
     var logPath = null;
     try {
       if (fs && cheatsFilePath) logPath = String(cheatsFilePath) + ".tools-bootstrap.log";
-      else if (fs && path && typeof process === "object" && process && typeof process.cwd === "function") {
-        logPath = path.join(process.cwd(), "maclauncher-tools-bootstrap.log");
-      }
     } catch (e) {
       logPath = null;
     }
@@ -477,6 +475,42 @@ function readBundledCheatsAsset(relPath) {
   return readText(p);
 }
 
+function readTextIfFile(p) {
+  try {
+    return existsFile(p) ? readText(p) : null;
+  } catch {
+    return null;
+  }
+}
+
+function bootstrapOverride(text) {
+  const match = /var TOOLS_BUTTON_OVERRIDE = (null|true|false);/.exec(String(text || ""));
+  if (!match) return undefined;
+  return match[1] === "null" ? null : match[1] === "true";
+}
+
+// A copy from another MacLauncher version keeps that version's panel, so each
+// copied file is compared by content with what Patch writes now.
+function findOutdatedFiles(layout) {
+  const outdated = [];
+  for (const [filePath, relPath] of [
+    [layout.runtimePath, "runtime.js"],
+    [layout.cheatsPath, "cheats.js"],
+    [layout.schemaPath, "schema.json"]
+  ]) {
+    const text = readTextIfFile(filePath);
+    if (text !== null && text !== readBundledCheatsAsset(relPath)) outdated.push(relPath);
+  }
+  const bootstrap = readTextIfFile(layout.bootstrapPath);
+  if (bootstrap !== null) {
+    const override = bootstrapOverride(bootstrap);
+    if (override === undefined || bootstrap !== buildBootstrapSource({ toolsButtonVisible: override })) {
+      outdated.push(path.basename(layout.bootstrapPath));
+    }
+  }
+  return outdated;
+}
+
 function isMainJsPatched(text) {
   const t = String(text || "");
   return t.includes(PATCH_START) || t.includes(PATCH_LINE);
@@ -503,11 +537,17 @@ function patchMainJsMV(text) {
   return { changed: out !== t, text: out };
 }
 
+// Every MacLauncher version inserts the MV hook as whole lines after
+// PluginManager.setup($plugins); and the MZ hook as one whole line before
+// "js/plugins.js". Removing exactly those lines, each with its own line break
+// and nothing after it, restores the original main.js byte for byte.
+const MV_HOOK_RE = /^[ \t]*\/\/ maclauncher:cheats-patch:start[^\r\n]*(?:\r?\n)[\s\S]*?^[ \t]*\/\/ maclauncher:cheats-patch:end[^\S\r\n]*(?:\r?\n|$)/gm;
+const MZ_HOOK_RE = /^[ \t]*["']js\/plugins\/MacLauncher_Tools\.js["'][ \t]*,?[ \t]*\/\/ maclauncher:cheats-patch[^\S\r\n]*(?:\r?\n|$)/gm;
+
 function unpatchMainJsMV(text) {
   const t = String(text || "");
   if (!t.includes(PATCH_START)) return { changed: false, text: t };
-  const re = /^[ \t]*\/\/ maclauncher:cheats-patch:start[\s\S]*?^[ \t]*\/\/ maclauncher:cheats-patch:end\s*(\r?\n)?/m;
-  const out = t.replace(re, "");
+  const out = t.replace(MV_HOOK_RE, "");
   return { changed: out !== t, text: out };
 }
 
@@ -529,9 +569,21 @@ function patchMainJsMZ(text) {
 function unpatchMainJsMZ(text) {
   const t = String(text || "");
   if (!t.includes(PATCH_LINE)) return { changed: false, text: t };
-  const re = /^[ \t]*["']js\/plugins\/MacLauncher_Tools\.js["']\s*,?\s*\/\/ maclauncher:cheats-patch\s*(\r?\n)?/m;
-  const out = t.replace(re, "");
+  const out = t.replace(MZ_HOOK_RE, "");
   return { changed: out !== t, text: out };
+}
+
+// Removes either hook, whatever engine the game was detected as when patched.
+function unpatchMainJs(text) {
+  const mv = unpatchMainJsMV(text);
+  const mz = unpatchMainJsMZ(mv.text);
+  return { changed: mv.changed || mz.changed, text: mz.text };
+}
+
+// The files a Tools patch adds have had the same names and folder in every
+// MacLauncher version, so they identify a patch whatever their contents.
+function toolsFilePaths(layout) {
+  return [layout.runtimePath, layout.cheatsPath, layout.schemaPath, layout.patchMetaPath];
 }
 
 function getPatchStatus(detected) {
@@ -562,9 +614,14 @@ function getPatchStatus(detected) {
     maclauncherRuntimeExists &&
     maclauncherCheatsExists &&
     maclauncherSchemaExists;
+  // Any part of a patch from any version counts, so leftovers read as Partial
+  // and Unpatch can remove them.
+  const anyPart = mainPatched || bootstrapExists || toolsFilePaths(layout).some(existsFile);
 
-  const patched = Boolean(mainPatched && filesOk);
-  const partial = Boolean((mainPatched && !filesOk) || (!mainPatched && filesOk));
+  const outdatedFiles = mainPatched && filesOk ? findOutdatedFiles(layout) : [];
+  const outdated = outdatedFiles.length > 0;
+  const patched = Boolean(mainPatched && filesOk && !outdated);
+  const partial = Boolean(anyPart && !patched);
 
   return {
     engine,
@@ -572,6 +629,10 @@ function getPatchStatus(detected) {
     pluginsDir: layout.pluginsDir,
     patched,
     partial,
+    outdated,
+    warnings: outdated
+      ? ["The game's Tools files come from a different MacLauncher version. Patch replaces them with this version's files."]
+      : [],
     details: {
       mainJsExists,
       mainPatched,
@@ -580,7 +641,8 @@ function getPatchStatus(detected) {
       maclauncherDirExists,
       maclauncherRuntimeExists,
       maclauncherCheatsExists,
-      maclauncherSchemaExists
+      maclauncherSchemaExists,
+      outdatedFiles
     }
   };
 }
@@ -597,8 +659,13 @@ function patchGame(detected, { appVersion = null, toolsButtonVisible = null } = 
     engine === "mv" ? patchMainJsMV(mainRaw) : patchMainJsMZ(mainRaw);
   if (patchedMain.changed) layout.writeText(layout.mainJsPath, patchedMain.text);
 
-  ensureDir(layout.pluginsDir);
-  ensureDir(layout.maclauncherDir);
+  // Folders this patch creates are recorded so Unpatch removes them again.
+  const previousMeta = safeParseJson(readTextIfFile(layout.patchMetaPath));
+  const createdDirs = new Set(Array.isArray(previousMeta?.createdDirs) ? previousMeta.createdDirs : []);
+  for (const [dir, name] of [[layout.pluginsDir, "plugins"], [layout.maclauncherDir, "maclauncher"]]) {
+    if (!existsDir(dir)) createdDirs.add(name);
+    ensureDir(dir);
+  }
 
   layout.writeText(layout.bootstrapPath, buildBootstrapSource({ toolsButtonVisible }));
   layout.writeText(layout.runtimePath, readBundledCheatsAsset("runtime.js"));
@@ -610,7 +677,8 @@ function patchGame(detected, { appVersion = null, toolsButtonVisible = null } = 
       {
         patchedBy: "maclauncher",
         patchedAt: Date.now(),
-        appVersion: typeof appVersion === "string" && appVersion ? appVersion : null
+        appVersion: typeof appVersion === "string" && appVersion ? appVersion : null,
+        createdDirs: [...createdDirs].sort()
       },
       null,
       2
@@ -620,49 +688,33 @@ function patchGame(detected, { appVersion = null, toolsButtonVisible = null } = 
   return getPatchStatus(detected);
 }
 
+// Removes a patch from any MacLauncher version by its hook markers, file names
+// and folder. Other files in the folder, such as the records of plugins that
+// MacLauncher installed, stay.
 function unpatchGame(detected) {
   const engine = detected?.engine;
   if (engine !== "mv" && engine !== "mz") throw new Error(`Unsupported engine: ${String(engine || "unknown")}`);
 
   const layout = layoutForGame(detected);
   if (existsFile(layout.mainJsPath)) {
-    const mainRaw = readText(layout.mainJsPath);
-    const unpatchedMain =
-      engine === "mv" ? unpatchMainJsMV(mainRaw) : unpatchMainJsMZ(mainRaw);
+    const unpatchedMain = unpatchMainJs(readText(layout.mainJsPath));
     if (unpatchedMain.changed) layout.writeText(layout.mainJsPath, unpatchedMain.text);
   }
 
-  if (existsFile(layout.bootstrapPath)) {
-    try {
-      const bootstrapRaw = readText(layout.bootstrapPath);
-      if (bootstrapRaw.includes(BOOTSTRAP_MARKER)) fs.rmSync(layout.bootstrapPath, { force: true });
-    } catch {}
+  const meta = safeParseJson(readTextIfFile(layout.patchMetaPath));
+  const createdDirs = Array.isArray(meta?.createdDirs) ? meta.createdDirs : [];
+
+  for (const p of [layout.bootstrapPath, ...toolsFilePaths(layout)]) {
+    if (existsFile(p)) fs.rmSync(p, { force: true });
   }
 
-  let canRemoveMaclauncherDir = false;
-  if (existsFile(layout.patchMetaPath)) {
-    try {
-      const meta = safeParseJson(readText(layout.patchMetaPath));
-      canRemoveMaclauncherDir = meta?.patchedBy === "maclauncher";
-    } catch {}
-  }
-
-  if (canRemoveMaclauncherDir && existsDir(layout.maclauncherDir)) {
-    try {
-      fs.rmSync(layout.maclauncherDir, { recursive: true, force: true });
-    } catch {}
-  } else {
-    for (const p of [layout.runtimePath, layout.cheatsPath, layout.schemaPath, layout.patchMetaPath]) {
-      try {
-        if (existsFile(p)) fs.rmSync(p, { force: true });
-      } catch {}
-    }
-    try {
-      if (existsDir(layout.maclauncherDir) && fs.readdirSync(layout.maclauncherDir).length === 0) {
-        fs.rmdirSync(layout.maclauncherDir);
-      }
-    } catch {}
-  }
+  const removeIfEmpty = dir => {
+    if (existsDir(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+  };
+  // Earlier versions recorded no folders; the maclauncher folder is theirs when
+  // nothing else is left in it.
+  removeIfEmpty(layout.maclauncherDir);
+  if (createdDirs.includes("plugins")) removeIfEmpty(layout.pluginsDir);
 
   return getPatchStatus(detected);
 }

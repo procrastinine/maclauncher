@@ -2,6 +2,9 @@
 const surfaceTags = new Set(["IMG", "VIDEO", "AUDIO", "IFRAME", "OBJECT", "EMBED", "SVG",
   "BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"]);
 const ignoredTags = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"]);
+// MacLauncher's own in-game overlays, such as the MV/MZ Tools gear, are not
+// part of the game's page.
+const launcherOverlayIds = ["maclauncher-tools"];
 
 function hasPublisherWindowSize(manifest) {
   return [manifest?.window?.width, manifest?.window?.height].some(value =>
@@ -35,8 +38,12 @@ function initialCanvasFit(document, manifest, minSize = 200) {
   const outside = rect => rect.width > 0 && rect.height > 0 &&
     (rect.left < bounds.left - 2 || rect.top < bounds.top - 2 || rect.right > bounds.right + 2 || rect.bottom > bounds.bottom + 2);
 
+  const overlays = launcherOverlayIds.map(id => document.getElementById?.(id)).filter(Boolean);
+  const inOverlay = element => overlays.some(overlay => overlay === element || overlay.contains(element));
+
   for (const element of document.querySelectorAll("*")) {
-    if (element === canvas || canvas.contains(element) || ignoredTags.has(element.tagName) || !visible(element)) continue;
+    if (element === canvas || canvas.contains(element) || ignoredTags.has(element.tagName) || inOverlay(element) ||
+      !visible(element)) continue;
     const style = styleFor(element);
     const isSurface = surfaceTags.has(element.tagName) || element.tabIndex >= 0 || element.isContentEditable ||
       (style.backgroundImage && style.backgroundImage !== "none");

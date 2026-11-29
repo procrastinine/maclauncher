@@ -200,7 +200,7 @@ When the selected runtime has a runtime manager, version controls follow:
 
 The Patches section applies and removes the patches that a module offers for the game. **Libraries** appears when a module patches the game's library versions, as MV does for the PixiJS 5 patch set. It shows the patch status (Not patched, Patched or Partial) with any warnings, a Patch or Unpatch toggle, Refresh, and per-library version overrides stored in `moduleData.libVersions`.
 
-When the module declares `supports.cheatsPatcher`, **Tools** shows the status of the in-game Tools injection, again with a Patch or Unpatch toggle and Refresh.
+When the module declares `supports.cheatsPatcher`, **Tools** shows the status of the in-game Tools injection, again with a Patch or Unpatch toggle and Refresh. A patch from any MacLauncher version is recognized by its hook markers, file names and folder. Tools files that differ in content from the running version's files read as Partial with a warning, and the row then offers Patch, which replaces them, beside Unpatch, which removes the patch and restores the game's original files.
 
 ### Tools
 
@@ -474,9 +474,9 @@ The live-variable editor changes the variables of a running game, in a dedicated
 
 ### Cheats
 
-The Cheats modal adjusts the cheat values that a module defines for its games, and it is available only when the module declares `supports.cheats`. Its fields, numbers and toggles, come from the module's cheat schema, alongside an enable toggle and a reset to defaults. Changes save automatically and apply at once if the game is running. When the module exposes the setting, a per-game option hides the in-game Tools button, and modules that define cheat patches add cheat add-on actions.
+The Cheats modal adjusts the cheat values that a module defines for its games, and it is available only when the module declares `supports.cheats`. Its fields, numbers and toggles, come from the module's cheat schema, alongside an enable toggle and a reset to defaults. Changes save automatically and apply at once if the game is running. When the module exposes the setting, a per-game option hides the in-game Tools gear, and modules that define cheat patches add cheat add-on actions. The gear sits in the top-right corner of the game window, appears on mouse movement and fades when the mouse is idle. It opens the Tools panel as a dropdown beneath it, which Escape, a second gear click or a click outside closes; a click outside does not reach the game. Cmd-Shift-T or Ctrl-Shift-T and the **Tools** menu items open and close the panel with or without the gear. [Cheats](../tools/CHEATS.md#in-game-tools-overlay) describes the panel.
 
-The Tools button choice is saved and shown at once. If the Tools overlay is patched into the game's files, the patch is then updated for the new choice. Should that update fail, the modal shows the error, and the game's setting and the modal's checkbox return to the last choice whose patch succeeded.
+The Tools gear choice is saved and shown at once. If the Tools overlay is patched into the game's files, the patch is then updated for the new choice. Should that update fail, the modal shows the error, and the game's setting and the modal's checkbox return to the last choice whose patch succeeded.
 
 ## Error handling
 

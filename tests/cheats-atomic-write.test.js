@@ -59,23 +59,25 @@ test("standalone cheat assets embed the shared writer without app paths or newer
   assert.equal(fs.existsSync(path.join(root,"atomic-file.js")),false);
 });
 
-test("Electron's existing fallback writer atomically publishes cheats without truncating a previous file",t=>{
+test("Electron logs a failed cheat runtime install and runs the game without a fallback panel or writer",t=>{
   const root=temporary(t),file=path.join(root,"cheats.json");fs.writeFileSync(file,'{"enabled":false,"speed":1}');const before=fs.readFileSync(file);
   t.mock.timers.enable({apis:["setTimeout","setInterval"]});
   const previous={window:globalThis.window,document:globalThis.document,module:globalThis.module,exports:globalThis.exports};
   t.after(()=>{for(const [key,value]of Object.entries(previous))if(value===undefined)delete globalThis[key];else globalThis[key]=value;});
   globalThis.window=new EventTarget();window.StorageManager={__maclauncher_patched:true,isLocalMode(){return true;},save(){},localFileDirectoryPath(){return root;}};
   globalThis.document={body:null,readyState:"loading",getElementById(){return null;},currentScript:null};
-  t.mock.method(Runtime,"installCheatsRuntime",()=>{throw Error("Fixture uses the existing fallback");});
-  t.mock.method(console,"error",()=>{});
-  const rename=fs.renameSync,mock=t.mock.method(fs,"renameSync",(from,to)=>{
-    if(to===file){assert.notEqual(from,to);assert.deepEqual(fs.readFileSync(to),before);throw Object.assign(Error("fixture rename failure"),{code:"EIO"});}
-    return rename(from,to);
-  });
-  const adapter=require("../src/modules/shared/mvmz/rpgmaker-electron").createRpgmakerElectronRuntime({engineId:"mv"});
-  const context={config:{gameDir:root,contentRootDir:root,indexHtml:path.join(root,"index.html"),cheatsFilePath:file,cheats:{enabled:true,speed:3}},webFrame:{executeJavaScript:()=>Promise.resolve()}};
-  adapter.install(context);assert.deepEqual(fs.readFileSync(file),before);
-  mock.mock.restore();adapter.install(context);assert.equal(JSON.parse(fs.readFileSync(file)).speed,3);
+  const failure=Error("fixture install failure");
+  t.mock.method(Runtime,"installCheatsRuntime",()=>{throw failure;});
+  const logged=t.mock.method(console,"error",()=>{});
+  const scripts=[],adapter=require("../src/modules/shared/mvmz/rpgmaker-electron").createRpgmakerElectronRuntime({engineId:"mv"});
+  const context={config:{gameDir:root,contentRootDir:root,indexHtml:path.join(root,"index.html"),cheatsFilePath:file,cheats:{enabled:true,speed:3}},
+    webFrame:{executeJavaScript:script=>{scripts.push(script);return Promise.resolve();}}};
+  assert.doesNotThrow(()=>adapter.install(context));
+  assert.ok(logged.mock.calls.some(call=>call.arguments.includes(failure)),"the install failure is logged");
+  assert.equal(scripts.length,1,"the game's own patches still run");
+  t.mock.timers.tick(5000);
+  assert.deepEqual(fs.readFileSync(file),before,"no fallback writer touches the cheat file");
+  assert.equal(window.rmmz_cheats,undefined,"no fallback cheat state is installed");
 });
 
 test("existing NW and explicit plugin asset paths receive the standalone atomic writer without a new file",t=>{

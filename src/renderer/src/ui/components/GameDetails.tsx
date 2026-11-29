@@ -925,6 +925,13 @@ export const GameDetails = memo(function GameDetails({
                 >
                   <RefreshIcon />
                 </button>
+                {/* Tools files from another version can be replaced or removed. */}
+                {cheatsStatus?.outdated && (
+                  <button className="btn small" disabled={cheatsPatchBusy || Boolean(filesUnavailable)}
+                    onClick={() => onPatchCheatsIntoGame(g.gamePath)} title={filesUnavailable}>
+                    Patch
+                  </button>
+                )}
                 <ToggleActionButton
                   active={cheatsPatched}
                   enableLabel="Patch"

@@ -30,6 +30,7 @@ function page(children) {
     body, documentElement: body, readyState: "complete",
     defaultView: { getComputedStyle: node => node.style },
     querySelectorAll: selector => all().filter(node => selector === "*" || node.tagName === selector.toUpperCase()),
+    getElementById: id => all().find(node => node.id === id) || null,
     createRange() { let node; return { selectNodeContents(value) { node = value; }, getClientRects: () => node.rects, detach() {} }; }
   };
 }
@@ -66,6 +67,18 @@ test("visible text, media and interactive controls beyond the canvas preserve th
     element("div", rect(0, 630, 100, 40), { tabIndex: 0 }),
     element("div", rect(0, 630, 100, 40), { style: { backgroundImage: "url(panel.png)" } })
   ]) assert.equal(initialCanvasFit(page([canvas(), extra])), null, extra.tagName);
+});
+
+test("MacLauncher's Tools gear and panel outside the canvas do not block fit", () => {
+  const surface = canvas();
+  const tools = element("div", rect(0, 0, 1100, 700), { children: [
+    element("button", rect(1070, 6, 24, 24), { tabIndex: -1 }),
+    element("div", rect(734, 36, 360, 490), { text: "MacLauncher Tools", textBounds: rect(746, 46, 140, 16) })
+  ] });
+  tools.id = "maclauncher-tools";
+  assert.deepEqual(initialCanvasFit(page([surface, tools])), { canvas: surface, width: 816, height: 624 });
+  tools.id = "game-tools";
+  assert.equal(initialCanvasFit(page([surface, tools])), null, "the same controls from the game keep the page viewport");
 });
 
 test("invisible content does not block fit but explicitly visible descendants still do", () => {

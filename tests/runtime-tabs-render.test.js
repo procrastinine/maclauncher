@@ -1699,3 +1699,29 @@ test('shader names read as text in line with their columns, and a help button ne
   assert.match(css, /\.filterLibraryFormat \{ display: block; padding: 3px calc\(var\(--control-padding-x\) \+ 1px\) 0;/);
   assert.match(css, /\.filterLibraryTable:has\(\.filterLibraryNameControl\) thead th:first-child \{ padding-left: calc\(var\(--control-padding-x\) \+ 1px\); \}/);
 });
+
+test('an outdated Tools patch reads Partial and offers both Patch, which replaces the copy, and Unpatch', () => {
+  const registry = require('../src/modules/registry');
+  const moduleInfo = registry.getModuleInfo('mz');
+  const state = require('./library-layout-fixture').createLibraryFixture();
+  state.modules = [moduleInfo];
+  state.moduleSettings = { mz: {} };
+  const game = { ...state.recents[0], moduleId: 'mz', runtimeId: 'nwjs', nativeAppPath: null,
+    moduleRuntimeSupport: moduleInfo.runtime.supported, moduleSupports: moduleInfo.supports,
+    gamePath: '/Games/Title/index.html', moduleData: {}, runtimeData: {} };
+  const toolsRow = cheatsStatus => {
+    const markup = renderToStaticMarkup(React.createElement(GameDetails, { g: game, state, moduleInfo,
+      actions: {}, cheatsStatus, libsStatus: null, runtimeStatusEntry: null, cheatsPatchBusy: false, libsPatchBusy: false,
+      moduleActionResults: {}, moduleActionBusy: {}, moduleActionError: null }));
+    const row = markup.match(/>Tools patch<\/div>([\s\S]*?)(?=<div class="detailRow|<h3|$)/)?.[1];
+    assert.ok(row, 'the Tools patch row is shown');
+    return row;
+  };
+  const outdated = toolsRow({ patched: false, partial: true, outdated: true, warnings: ['Patch replaces them.'] });
+  assert.match(outdated, />Partial</);
+  assert.match(outdated, /<button class="btn small">Patch<\/button><button class="btn small danger">Unpatch<\/button>/);
+  const incomplete = toolsRow({ patched: false, partial: true, outdated: false, warnings: [] });
+  assert.match(incomplete, />Unpatch<\/button>/, 'leftovers of a patch can be removed');
+  assert.doesNotMatch(incomplete, />Patch<\/button>/);
+  assert.match(toolsRow({ patched: true, partial: false, outdated: false }), />Unpatch<\/button>/);
+});

@@ -4,13 +4,17 @@ Cheats are available for RPG Maker MV and MZ, RPG Maker XP/VX/VX Ace and Ren'Py 
 
 ## Cheats window
 
-The **Cheats** window groups the game type's number and toggle fields by category, with an enable toggle and a reset to defaults. Changes are saved automatically and apply at once when the game is running. Where the game type has an in-game Tools overlay, a per-game option hides its Tools button. That choice is also saved at once, and if the overlay is already patched into the game's files, the patch is updated to match. Should that update fail, the window shows the error, and the game keeps the last choice that its files were patched with.
+The **Cheats** window groups the game type's number and toggle fields by category, with an enable toggle and a reset to defaults. Changes are saved automatically and apply at once when the game is running. Where the game type has an in-game Tools overlay, a per-game option hides its Tools gear. That choice is also saved at once, and if the overlay is already patched into the game's files, the patch is updated to match. Should that update fail, the window shows the error, and the game keeps the last choice that its files were patched with.
 
 For Ren'Py, the window holds only the [cheat add-ons](#renpy-cheat-add-ons), without cheat fields or save and reset buttons.
 
 ## In-game Tools overlay
 
-RPG Maker MV and MZ games have an in-game Tools overlay, a panel that Ctrl-Shift-T or Cmd-Shift-T shows and hides. It contains:
+RPG Maker MV and MZ games have an in-game Tools overlay. A 24 px translucent gear in the top-right corner of the game window opens it. The gear appears when the mouse moves, stays while the pointer rests near the top of the window, and otherwise fades about 2 seconds after the mouse stops. The **Show Tools button** setting, or the per-game option in the Cheats window, hides the gear.
+
+The panel drops down under the gear, about 360 px wide (at most 92% of the window width) and at most 70% of the window height, and its contents scroll inside it. It opens and closes at once, without a transition. Ctrl-Shift-T or Cmd-Shift-T and the **Tools** menu's Toggle, Open and Close items show and hide it, including while the gear is hidden. Escape, a second click on the gear or a click outside the panel closes it. A click outside only closes the panel and does not reach the game.
+
+The panel has seven tabs: Quick, Toggles, Actions, Inventory, Teleport, Vars/Switches and Actors. It contains:
 
 - an enable toggle and the cheat fields
 - debug and status information
@@ -18,7 +22,7 @@ RPG Maker MV and MZ games have an in-game Tools overlay, a panel that Ctrl-Shift
 - searchable Inventory, Teleport and Vars/Switches pages
 - message skipping, held with one or more selectable keys
 
-While results update, a search field keeps its focus and the page stays in place. Long inventory, map, variable and switch lists load in batches, with **Show more** and **Show all** controls. Holding the hotkey or composing text does not toggle the panel repeatedly. When the overlay is rebuilt, the previous panel's global listeners and timers are released, and when the cheat file is read while partly written, the next poll reads it again.
+While results update, a search field keeps its focus and the page stays in place. Long inventory, map, variable and switch lists load in batches, with **Show more** and **Show all** controls. Holding the hotkey or composing text does not toggle the panel repeatedly. When the overlay is rebuilt, the previous panel's global listeners and timers are released, and when the cheat file is read while partly written, the next poll reads it again. When the overlay cannot be installed, the error is logged and the game runs without cheats or the overlay.
 
 ### NW.js patching
 
@@ -28,7 +32,9 @@ On NW.js, the launcher can add the overlay to the game with a patch. Its status 
 - adds its files under `js/plugins/maclauncher/`
 - injects the bootstrap code into `js/main.js`
 
-The patch state is recorded in a `patch.json` file in the `maclauncher` plugin folder. Patching again changes nothing, and **Unpatch** reverses the patch.
+The patch state, including any folder the patch created, is recorded in a `patch.json` file in the `maclauncher` plugin folder. Patches from every MacLauncher version use the same `js/main.js` hook markers, file names and folder, and the status recognizes them by those. A complete patch whose files match the running MacLauncher version reads **Patched**. When the contents differ, as after a MacLauncher update, the row reads **Partial** with a warning and offers both **Patch**, which replaces the files, and **Unpatch**. Any other part of a patch left on its own, such as the hook without its files, also reads **Partial**. Patching a game whose files already match changes nothing.
+
+**Unpatch** removes a patch from any version: the hook lines in `js/main.js`, the bootstrap, the runtime, cheat and schema copies, `patch.json`, and the `maclauncher` folder once nothing else is in it. `js/main.js` is restored byte for byte. Records of plugins installed from the **Plugins** group stay in the `maclauncher` folder, and a `js/plugins` folder that the patch created is removed.
 
 ## RPG Maker XP/VX/VX Ace cheat menu
 

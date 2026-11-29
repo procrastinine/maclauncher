@@ -76,63 +76,6 @@
   try { logLine(`docURL=${String(document?.URL || "")}`); } catch {}
   try { logLine(`docEqWinDoc=${String(Boolean(window && document && window.document === document))}`); } catch {}
 
-  const isTypingElementActive = () => {
-    try {
-      const el = document.activeElement;
-      if (!(el instanceof Element)) return false;
-      const tag = String(el.tagName || "").toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return true;
-      if (el.isContentEditable) return true;
-    } catch {}
-    return false;
-  };
-
-  const stopHotkey = e => {
-    try {
-      e.preventDefault();
-      e.stopImmediatePropagation?.();
-      e.stopPropagation();
-    } catch {}
-  };
-
-  const requestToolsToggle = () => {
-    try {
-      const root = document.getElementById("maclauncher-tools");
-      if (root) {
-        const open = root.classList.contains("open");
-        const handle = root.querySelector(".handle");
-        const closeBtn = root.querySelector(".close");
-        if (open) closeBtn?.dispatchEvent?.(new MouseEvent("click", { bubbles: true }));
-        else handle?.dispatchEvent?.(new MouseEvent("click", { bubbles: true }));
-        return;
-      }
-    } catch {}
-
-    try {
-      window.__maclauncher_toolsPendingOpen = !window.__maclauncher_toolsPendingOpen;
-    } catch {}
-    try {
-      window.dispatchEvent(new Event("maclauncher:toggleTools"));
-    } catch {}
-  };
-
-  try {
-    window.addEventListener(
-      "keydown",
-      e => {
-        const key = String(e.key || "");
-        const isTyping = isTypingElementActive();
-        if (isTyping) return;
-        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        const code = String(e.code || "");
-        if (key !== "1" && code !== "Digit1" && code !== "Numpad1" && e.keyCode !== 49 && e.keyCode !== 97) return;
-        stopHotkey(e);
-        requestToolsToggle();
-      },
-      true
-    );
-  } catch {}
-
   try {
     const path = require("path");
 

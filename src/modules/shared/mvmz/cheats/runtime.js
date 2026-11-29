@@ -1060,399 +1060,6 @@ function installCheatsRuntime(options) {
     }, 1000);
   }
 
-  function startInGameToolsUi() {
-    try {
-      if (window.__maclauncher_toolsUiStarted) return;
-      window.__maclauncher_toolsUiStarted = true;
-    } catch {}
-
-    const TOGGLES = [
-      ["instantText", "Instant text"],
-      ["messageSkip", "Skip messages"],
-      ["messageSkipHoldControl", "Skip hold key: Control/Alt"],
-      ["messageSkipHoldShift", "Skip hold key: Shift"],
-      ["messageSkipHoldOk", "Skip hold key: Enter/Space/Z"],
-      ["messageSkipHoldEscape", "Skip hold key: Escape/X"],
-      ["messageSkipHoldPageUp", "Skip hold key: PageUp/Q"],
-      ["messageSkipHoldPageDown", "Skip hold key: PageDown/W"],
-      ["messageSkipHoldDebug", "Skip hold key: F9 (Debug)"],
-      ["noClip", "No clip"],
-      ["noEncounter", "No encounters"],
-      ["godMode", "God mode"],
-      ["oneHitKill", "One-hit kill"],
-      ["alwaysHit", "Always hit"],
-      ["alwaysCrit", "Always crit"],
-      ["immuneStates", "Immune to states"],
-      ["infiniteItems", "Infinite items"],
-      ["infiniteCosts", "No skill costs"],
-      ["alwaysDash", "Always dash"],
-      ["alwaysEscape", "Always escape"],
-      ["noGameOver", "No game over"],
-      ["fastEvents", "Fast events"],
-      ["showAllShop", "Show all shop items"],
-      ["freeShop", "Free shop"],
-      ["lockMoveSpeed", "Lock move speed"]
-    ];
-
-    const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
-
-    const stop = e => {
-      try {
-        e.stopPropagation();
-      } catch {}
-    };
-
-    const run = () => {
-      try {
-        if (!document?.body) return;
-        if (document.getElementById("maclauncher-tools")) return;
-
-        const style = document.createElement("style");
-        style.id = "maclauncher-tools-style";
-        style.textContent = `
-#maclauncher-tools{position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;font-size:12px;line-height:1.25;color:#e6e9ef}
-#maclauncher-tools *{box-sizing:border-box}
-#maclauncher-tools button,#maclauncher-tools input,#maclauncher-tools select{font:inherit;color:inherit}
-#maclauncher-tools button{appearance:none;-webkit-appearance:none}
-#maclauncher-tools button:focus-visible,#maclauncher-tools input:focus-visible,#maclauncher-tools select:focus-visible{outline:2px solid rgba(122,162,255,.55);outline-offset:2px}
-#maclauncher-tools .handle{position:absolute;top:50%;right:0;transform:translateY(-50%);pointer-events:auto;writing-mode:vertical-rl;text-orientation:mixed;background:rgba(15,23,36,.92);border:1px solid rgba(255,255,255,.18);border-right:0;border-radius:12px 0 0 12px;padding:10px 8px;font-size:12px;letter-spacing:.2px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;line-height:1}
-#maclauncher-tools .handle:hover{background:rgba(15,23,36,.98)}
-#maclauncher-tools.open .handle{display:none}
-#maclauncher-tools.hide-handle .handle{display:none}
-#maclauncher-tools .panel{position:absolute;top:0;right:0;width:340px;height:100%;pointer-events:auto;transform:translateX(100%);transition:transform 160ms ease;background:rgba(15,23,36,.94);border-left:1px solid rgba(255,255,255,.12);backdrop-filter:blur(12px);box-shadow:-18px 0 50px rgba(0,0,0,.35);display:flex;flex-direction:column}
-#maclauncher-tools.open .panel{transform:translateX(0)}
-#maclauncher-tools .header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 12px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(17,28,45,.9)}
-#maclauncher-tools .title{font-weight:650;font-size:13px;letter-spacing:.2px}
-#maclauncher-tools .subtitle{margin-top:2px;font-size:11px;color:rgba(230,233,239,.72)}
-#maclauncher-tools .close{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#e6e9ef;border-radius:10px;padding:0 10px;height:30px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1}
-#maclauncher-tools .close:hover{background:rgba(255,255,255,.07)}
-#maclauncher-tools .body{padding:12px;overflow:auto;display:flex;flex-direction:column;gap:12px}
-#maclauncher-tools .section{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.02);border-radius:12px;padding:10px 10px}
-#maclauncher-tools .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
-#maclauncher-tools .label{font-size:12px;color:rgba(230,233,239,.8)}
-#maclauncher-tools .value{font-size:12px;color:rgba(230,233,239,.85)}
-#maclauncher-tools .range{width:100%}
-#maclauncher-tools .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-top:10px}
-#maclauncher-tools .check{display:flex;gap:8px;align-items:center;font-size:12px;color:rgba(230,233,239,.88);user-select:none}
-#maclauncher-tools input[type="checkbox"]{accent-color:#7aa2ff}
-#maclauncher-tools .btnRow{display:flex;gap:8px;flex-wrap:wrap}
-#maclauncher-tools .btn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#e6e9ef;border-radius:10px;padding:7px 10px;font-size:12px;cursor:pointer}
-#maclauncher-tools .btn:hover{background:rgba(255,255,255,.07)}
-`;
-        document.head.appendChild(style);
-
-        const root = document.createElement("div");
-        root.id = "maclauncher-tools";
-        if (!toolsButtonVisible) root.classList.add("hide-handle");
-        root.innerHTML = `
-  <button class="handle" type="button" aria-label="Open tools">Tools</button>
-  <div class="panel" role="dialog" aria-modal="false">
-    <div class="header">
-      <div>
-        <div class="title">MacLauncher Tools</div>
-        <div class="subtitle">⇧⌘T to toggle</div>
-      </div>
-      <button class="close" type="button" aria-label="Close" title="Close">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-          <path
-            fill="currentColor"
-            d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.7 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29 10.59 10.6 16.89 4.29z"
-          />
-        </svg>
-      </button>
-    </div>
-    <div class="body">
-      <div class="section">
-        <label class="check">
-          <input id="mcg-enabled" type="checkbox" />
-          <span>Enable cheats</span>
-        </label>
-      </div>
-
-      <div class="section">
-        <div class="row">
-          <div class="label">Game speed</div>
-          <div class="value"><span id="mcg-speed-val">1.0</span>x</div>
-        </div>
-        <input class="range" id="mcg-speed" type="range" min="1" max="10" step="0.5" />
-
-        <div style="height:10px"></div>
-
-        <div class="row">
-          <div class="label">Move speed</div>
-          <div class="value"><span id="mcg-move-val">4.0</span></div>
-        </div>
-        <input class="range" id="mcg-move" type="range" min="1" max="10" step="0.5" />
-
-        <div style="height:10px"></div>
-
-        <div class="row">
-          <div class="label">Damage mult</div>
-          <div class="value"><span id="mcg-dmg-val">1.0</span>x</div>
-        </div>
-        <input class="range" id="mcg-dmg" type="range" min="0" max="50" step="0.5" />
-
-        <div style="height:10px"></div>
-
-        <div class="row">
-          <div class="label">EXP mult</div>
-          <div class="value"><span id="mcg-exp-val">1.0</span>x</div>
-        </div>
-        <input class="range" id="mcg-exp" type="range" min="0" max="50" step="0.5" />
-      </div>
-
-      <div class="section">
-        <div class="label">Toggles</div>
-        <div class="grid" id="mcg-toggles"></div>
-      </div>
-
-      <div class="btnRow">
-        <button class="btn" id="mcg-reset" type="button">Reset</button>
-      </div>
-    </div>
-  </div>
-`;
-        document.body.appendChild(root);
-
-        const panel = root.querySelector(".panel");
-        const handle = root.querySelector(".handle");
-        const closeBtn = root.querySelector(".close");
-        const togglesEl = root.querySelector("#mcg-toggles");
-
-        const elEnabled = root.querySelector("#mcg-enabled");
-        const elSpeed = root.querySelector("#mcg-speed");
-        const elSpeedVal = root.querySelector("#mcg-speed-val");
-        const elMove = root.querySelector("#mcg-move");
-        const elMoveVal = root.querySelector("#mcg-move-val");
-        const elDmg = root.querySelector("#mcg-dmg");
-        const elDmgVal = root.querySelector("#mcg-dmg-val");
-        const elExp = root.querySelector("#mcg-exp");
-        const elExpVal = root.querySelector("#mcg-exp-val");
-        const elReset = root.querySelector("#mcg-reset");
-
-        if (
-          !panel ||
-          !handle ||
-          !closeBtn ||
-          !togglesEl ||
-          !isInputElement(elEnabled) ||
-          !isInputElement(elSpeed) ||
-          !elSpeedVal ||
-          !isInputElement(elMove) ||
-          !elMoveVal ||
-          !isInputElement(elDmg) ||
-          !elDmgVal ||
-          !isInputElement(elExp) ||
-          !elExpVal ||
-          !elReset
-        ) {
-          return;
-        }
-
-        for (const [key, label] of TOGGLES) {
-          const wrap = document.createElement("label");
-          wrap.className = "check";
-          wrap.innerHTML = `<input type="checkbox" data-key="${key}" /> <span>${label}</span>`;
-          togglesEl.appendChild(wrap);
-        }
-
-        const toggleUi = open => {
-          root.classList.toggle("open", Boolean(open));
-        };
-
-        const syncFromState = () => {
-          const c = getCheatsState();
-
-          elEnabled.checked = Boolean(c.enabled);
-
-          const speedRaw = Number(c.speed);
-          const speed = clamp(Number.isFinite(speedRaw) ? speedRaw : 1, 1, 10);
-          elSpeed.value = String(speed);
-          elSpeedVal.textContent = speed.toFixed(1);
-
-          const moveRaw = Number(c.moveSpeed);
-          const move = clamp(Number.isFinite(moveRaw) ? moveRaw : 4, 1, 10);
-          elMove.value = String(move);
-          elMoveVal.textContent = move.toFixed(1);
-
-          const dmgRaw = Number(c.dmgMult);
-          const dmg = clamp(Number.isFinite(dmgRaw) ? dmgRaw : 1, 0, 50);
-          elDmg.value = String(dmg);
-          elDmgVal.textContent = dmg.toFixed(1);
-
-          const expRaw = Number(c.expMult);
-          const exp = clamp(Number.isFinite(expRaw) ? expRaw : 1, 0, 50);
-          elExp.value = String(exp);
-          elExpVal.textContent = exp.toFixed(1);
-
-          togglesEl.querySelectorAll('input[type="checkbox"][data-key]').forEach(inp => {
-            const k = inp.getAttribute("data-key");
-            if (!k) return;
-            inp.checked = Boolean(c[k]);
-          });
-        };
-
-        const applyEnabled = enabled => {
-          const c = getCheatsState();
-          c.enabled = Boolean(enabled);
-          scheduleCheatsFileWrite();
-        };
-
-        const applySpeed = value => {
-          const c = getCheatsState();
-          const parsed = Number(value);
-          const v = clamp(Number.isFinite(parsed) ? parsed : 1, 1, 10);
-          c.speed = v;
-          elSpeedVal.textContent = v.toFixed(1);
-          scheduleCheatsFileWrite();
-        };
-
-        const applyMoveSpeed = value => {
-          const c = getCheatsState();
-          const parsed = Number(value);
-          const v = clamp(Number.isFinite(parsed) ? parsed : 4, 1, 10);
-          c.moveSpeed = v;
-          elMoveVal.textContent = v.toFixed(1);
-          scheduleCheatsFileWrite();
-        };
-
-        const applyDmg = value => {
-          const c = getCheatsState();
-          const parsed = Number(value);
-          const v = clamp(Number.isFinite(parsed) ? parsed : 1, 0, 50);
-          c.dmgMult = v;
-          elDmgVal.textContent = v.toFixed(1);
-          scheduleCheatsFileWrite();
-        };
-
-        const applyExp = value => {
-          const c = getCheatsState();
-          const parsed = Number(value);
-          const v = clamp(Number.isFinite(parsed) ? parsed : 1, 0, 50);
-          c.expMult = v;
-          elExpVal.textContent = v.toFixed(1);
-          scheduleCheatsFileWrite();
-        };
-
-        handle.addEventListener("click", e => {
-          stop(e);
-          toggleUi(true);
-          syncFromState();
-        });
-
-        closeBtn.addEventListener("click", e => {
-          stop(e);
-          toggleUi(false);
-        });
-
-        elEnabled.addEventListener("change", e => {
-          stop(e);
-          applyEnabled(elEnabled.checked);
-        });
-        elSpeed.addEventListener("input", e => {
-          stop(e);
-          applySpeed(elSpeed.value);
-        });
-        elMove.addEventListener("input", e => {
-          stop(e);
-          applyMoveSpeed(elMove.value);
-        });
-        elDmg.addEventListener("input", e => {
-          stop(e);
-          applyDmg(elDmg.value);
-        });
-        elExp.addEventListener("input", e => {
-          stop(e);
-          applyExp(elExp.value);
-        });
-
-        togglesEl.addEventListener("change", e => {
-          stop(e);
-          const target = e.target;
-          if (!isInputElement(target)) return;
-          const key = target.getAttribute("data-key");
-          if (!key) return;
-          const c = getCheatsState();
-          c[key] = target.checked;
-          scheduleCheatsFileWrite();
-        });
-
-        elReset.addEventListener("click", e => {
-          stop(e);
-          try {
-            const c = getCheatsState();
-            for (const k of Object.keys(DEFAULT_CHEATS)) c[k] = DEFAULT_CHEATS[k];
-          } catch {}
-          syncFromState();
-          scheduleCheatsFileWrite();
-        });
-
-        root.addEventListener("mousedown", stop);
-        root.addEventListener("mouseup", stop);
-        root.addEventListener("click", stop);
-        root.addEventListener("wheel", stop, { passive: false });
-        root.addEventListener("keydown", stop);
-        root.addEventListener("keyup", stop);
-        root.addEventListener("keypress", stop);
-
-        window.addEventListener(
-          "keydown",
-          e => {
-            const key = String(e.key || "").toLowerCase();
-            const mod = e.ctrlKey || e.metaKey;
-            if (!mod || !e.shiftKey || key !== "t") return;
-            try {
-              e.preventDefault();
-              e.stopPropagation();
-            } catch {}
-            const open = !root.classList.contains("open");
-            toggleUi(open);
-            if (open) syncFromState();
-          },
-          true
-        );
-
-        window.addEventListener("maclauncher:cheatsUpdated", syncFromState);
-        syncFromState();
-      } catch (e) {
-        console.error("[MacLauncher] Failed to init tools UI:", e);
-      }
-    };
-
-    const ensureUi = () => {
-      try {
-        if (!document?.body) return;
-        if (document.getElementById("maclauncher-tools")) return;
-        run();
-      } catch {}
-    };
-
-    try {
-      if (!window.__maclauncher_toolsUiV2KeepAlive) {
-        window.__maclauncher_toolsUiV2KeepAlive = setInterval(ensureUi, 750);
-      }
-    } catch {}
-
-    try {
-      if (document.readyState === "loading") {
-        window.addEventListener("DOMContentLoaded", run, { once: true });
-      } else {
-        run();
-      }
-    } catch {
-      try {
-        run();
-      } catch {}
-    }
-
-    try {
-      setTimeout(ensureUi, 0);
-      setTimeout(ensureUi, 250);
-      setTimeout(ensureUi, 1000);
-      setTimeout(ensureUi, 2500);
-    } catch {}
-  }
-
   function startInGameToolsUiV2() {
     logRuntime("toolsUiV2 start");
     let alreadyStarted = false;
@@ -1559,17 +1166,6 @@ function installCheatsRuntime(options) {
       }
     } catch {}
 
-    const isTypingElementActive = () => {
-      try {
-        const el = document.activeElement;
-        if (!isElementNode(el)) return false;
-        const tag = String(el.tagName || "").toLowerCase();
-        if (tag === "input" || tag === "textarea" || tag === "select") return true;
-        if (el.isContentEditable) return true;
-      } catch {}
-      return false;
-    };
-
     const stopHotkey = e => {
       try {
         e.preventDefault();
@@ -1635,21 +1231,11 @@ function installCheatsRuntime(options) {
         window.addEventListener(
           "keydown",
           e => {
-            const key = String(e.key || "");
-            const keyLower = key.toLowerCase();
+            const keyLower = String(e.key || "").toLowerCase();
             if (e.repeat || e.isComposing) return;
-            const isTyping = isTypingElementActive();
 
             const mod = e.ctrlKey || e.metaKey;
             if (mod && e.shiftKey && keyLower === "t") {
-              stopHotkey(e);
-              try {
-                window.__maclauncher_toolsUiV2RequestToggle?.();
-              } catch {}
-              return;
-            }
-
-            if (!isTyping && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && key === "1") {
               stopHotkey(e);
               try {
                 window.__maclauncher_toolsUiV2RequestToggle?.();
@@ -1736,13 +1322,18 @@ function installCheatsRuntime(options) {
 #maclauncher-tools button,#maclauncher-tools input,#maclauncher-tools select{font:inherit;color:inherit}
 #maclauncher-tools button{appearance:none;-webkit-appearance:none}
 #maclauncher-tools button:focus-visible,#maclauncher-tools input:focus-visible,#maclauncher-tools select:focus-visible{outline:2px solid rgba(122,162,255,.55);outline-offset:2px}
-#maclauncher-tools .handle{position:absolute;top:50%;right:0;transform:translateY(-50%);pointer-events:auto;writing-mode:vertical-rl;text-orientation:mixed;background:rgba(15,23,36,.92);border:1px solid rgba(255,255,255,.18);border-right:0;border-radius:12px 0 0 12px;padding:10px 8px;font-size:12px;letter-spacing:.2px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;line-height:1}
-#maclauncher-tools .handle:hover{background:rgba(15,23,36,.98)}
-#maclauncher-tools.open .handle{display:none}
-#maclauncher-tools.hide-handle .handle{display:none}
-#maclauncher-tools .panel{position:absolute;top:0;right:0;width:380px;max-width:92vw;height:100%;pointer-events:auto;transform:translateX(100%);transition:transform 160ms ease;background:rgba(15,23,36,.94);border-left:1px solid rgba(255,255,255,.12);backdrop-filter:blur(12px);box-shadow:-18px 0 50px rgba(0,0,0,.35);display:flex;flex-direction:column}
-#maclauncher-tools.open .panel{transform:translateX(0)}
-#maclauncher-tools .header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 12px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(17,28,45,.9)}
+#maclauncher-tools .scrim{position:absolute;inset:0;display:none;pointer-events:auto;cursor:default;background:transparent}
+#maclauncher-tools.open .scrim,#maclauncher-tools.dismissing .scrim{display:block}
+#maclauncher-tools .gear{position:absolute;top:6px;right:6px;width:24px;height:24px;padding:0;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(15,23,36,.5);color:rgba(230,233,239,.86);cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity 220ms ease,visibility 0s linear 220ms}
+#maclauncher-tools .gear svg{display:block;flex:0 0 auto}
+#maclauncher-tools.gear-awake .gear,#maclauncher-tools.open .gear{opacity:1;visibility:visible;transition:opacity 120ms ease,visibility 0s}
+#maclauncher-tools .gear:hover{background:rgba(15,23,36,.85);color:#fff}
+#maclauncher-tools.open .gear{background:rgba(15,23,36,.94);border-color:rgba(122,162,255,.6);color:#fff}
+#maclauncher-tools.hide-gear .gear{display:none}
+#maclauncher-tools .panel{position:absolute;top:36px;right:6px;width:360px;max-width:min(92vw,calc(100vw - 12px));height:min(70vh,calc(100vh - 42px));pointer-events:auto;cursor:auto;background:rgba(15,23,36,.95);border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.45);display:none;flex-direction:column}
+#maclauncher-tools.open .panel{display:flex}
+#maclauncher-tools .header,#maclauncher-tools .toolbar,#maclauncher-tools .tabStrip{flex:0 0 auto}
+#maclauncher-tools .header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(17,28,45,.9)}
 #maclauncher-tools .title{font-weight:650;font-size:13px;letter-spacing:.2px}
 #maclauncher-tools .subtitle{margin-top:2px;font-size:11px;color:rgba(230,233,239,.72)}
 #maclauncher-tools .close{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#e6e9ef;border-radius:10px;padding:0 10px;height:30px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1}
@@ -1761,7 +1352,10 @@ function installCheatsRuntime(options) {
 #maclauncher-tools .tab{border:1px solid transparent;background:transparent;color:rgba(230,233,239,.82);border-radius:10px 10px 0 0;padding:0 10px;height:30px;font-size:12px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:1;margin-bottom:-1px}
 #maclauncher-tools .tab:hover{background:rgba(255,255,255,.06)}
 #maclauncher-tools .tab.active{border-color:rgba(255,255,255,.2);border-bottom-color:rgba(15,23,36,.94);background:rgba(255,255,255,.06);color:#e6e9ef}
-#maclauncher-tools .body{padding:12px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+#maclauncher-tools .body{flex:1 1 auto;min-height:0;padding:12px;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.24) transparent}
+#maclauncher-tools .body::-webkit-scrollbar{width:10px}
+#maclauncher-tools .body::-webkit-scrollbar-track{background:transparent}
+#maclauncher-tools .body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);background-clip:padding-box;border:3px solid transparent;border-radius:10px}
 #maclauncher-tools .section{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.02);border-radius:12px;padding:10px 10px;display:flex;flex-direction:column;gap:10px}
 #maclauncher-tools .sectionTitle{font-size:12px;font-weight:650;color:rgba(230,233,239,.88);margin:0}
 #maclauncher-tools .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -1795,14 +1389,25 @@ function installCheatsRuntime(options) {
 
         const root = document.createElement("div");
         root.id = "maclauncher-tools";
-        if (!toolsButtonVisible) root.classList.add("hide-handle");
+        if (!toolsButtonVisible) root.classList.add("hide-gear");
+        // The gear stays out of the tab order: in a game, Tab followed by an OK
+        // key would otherwise open the panel. Cmd/Ctrl-Shift-T is the keyboard route.
         root.innerHTML = `
-	  <button class="handle" type="button" aria-label="Open tools">Tools</button>
-	  <div class="panel" role="dialog" aria-label="MacLauncher tools">
+	  <div class="scrim" aria-hidden="true"></div>
+	  <button class="gear" type="button" tabindex="-1" aria-label="Tools" title="Tools (Ctrl/Cmd + Shift + T)" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcg-panel">
+	    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+	      <path
+	        fill="currentColor"
+	        fill-rule="evenodd"
+	        d="M9.91 4.69L10.19 1.76A10.4 10.4 0 0 1 13.81 1.76L14.09 4.69A7.6 7.6 0 0 1 15.68 5.35L17.97 3.48A10.4 10.4 0 0 1 20.52 6.03L18.65 8.32A7.6 7.6 0 0 1 19.31 9.91L22.24 10.19A10.4 10.4 0 0 1 22.24 13.81L19.31 14.09A7.6 7.6 0 0 1 18.65 15.68L20.52 17.97A10.4 10.4 0 0 1 17.97 20.52L15.68 18.65A7.6 7.6 0 0 1 14.09 19.31L13.81 22.24A10.4 10.4 0 0 1 10.19 22.24L9.91 19.31A7.6 7.6 0 0 1 8.32 18.65L6.03 20.52A10.4 10.4 0 0 1 3.48 17.97L5.35 15.68A7.6 7.6 0 0 1 4.69 14.09L1.76 13.81A10.4 10.4 0 0 1 1.76 10.19L4.69 9.91A7.6 7.6 0 0 1 5.35 8.32L3.48 6.03A10.4 10.4 0 0 1 6.03 3.48L8.32 5.35A7.6 7.6 0 0 1 9.91 4.69ZM12 8.7A3.3 3.3 0 1 0 12 15.3A3.3 3.3 0 1 0 12 8.7Z"
+	      />
+	    </svg>
+	  </button>
+	  <div class="panel" id="mcg-panel" role="dialog" aria-label="MacLauncher tools">
     <div class="header">
       <div>
         <div class="title">MacLauncher Tools</div>
-        <div class="subtitle">1 · Ctrl/Cmd + Shift + T</div>
+        <div class="subtitle">Ctrl/Cmd + Shift + T</div>
       </div>
       <button class="close" type="button" aria-label="Close" title="Close">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
@@ -1836,7 +1441,8 @@ function installCheatsRuntime(options) {
         document.body.appendChild(root);
         logRuntime("toolsUiV2 run: appended #maclauncher-tools");
 
-        const handle = root.querySelector(".handle");
+        const scrim = root.querySelector(".scrim");
+        const gear = root.querySelector(".gear");
         const closeBtn = root.querySelector(".close");
         const tabLeftBtn = root.querySelector("#mcg-tab-left");
         const tabRightBtn = root.querySelector("#mcg-tab-right");
@@ -1848,7 +1454,8 @@ function installCheatsRuntime(options) {
         const toastInnerEl = root.querySelector("#mcg-toast-inner");
 
         if (
-          !isButtonElement(handle) ||
+          !scrim ||
+          !isButtonElement(gear) ||
           !isButtonElement(closeBtn) ||
           !isButtonElement(tabLeftBtn) ||
           !isButtonElement(tabRightBtn) ||
@@ -1861,8 +1468,8 @@ function installCheatsRuntime(options) {
         ) {
           logRuntime(
             "toolsUiV2 run: missing expected elements; aborting init " +
-              " handle=" +
-              describeEl(handle) +
+              " gear=" +
+              describeEl(gear) +
               " close=" +
               describeEl(closeBtn) +
               " left=" +
@@ -1935,30 +1542,28 @@ function installCheatsRuntime(options) {
 
         const isOpen = () => root.classList.contains("open");
 
-        const setOpen = open => {
-          logRuntime("toolsUiV2 setOpen=" + String(Boolean(open)));
-          root.classList.toggle("open", Boolean(open));
+        // A focused panel control would otherwise take the game's OK key
+        // (Enter or Space) after the panel closes.
+        const releaseFocus = () => {
           try {
-            const panel = root.querySelector(".panel");
-            const cs =
-              panel && typeof window.getComputedStyle === "function" ? window.getComputedStyle(panel) : null;
-            logRuntime(
-              "toolsUiV2 panelStyle " +
-                "display=" +
-                String(cs?.display || "") +
-                " visibility=" +
-                String(cs?.visibility || "") +
-                " opacity=" +
-                String(cs?.opacity || "") +
-                " transform=" +
-                String(cs?.transform || "") +
-                " pointerEvents=" +
-                String(cs?.pointerEvents || "") +
-                " zIndex=" +
-                String(cs?.zIndex || "")
-            );
+            const active = document.activeElement;
+            if (isElementNode(active) && root.contains(active)) active.blur?.();
           } catch {}
-          if (!open) {
+        };
+
+        const setOpen = open => {
+          const next = Boolean(open);
+          logRuntime("toolsUiV2 setOpen=" + String(next));
+          root.classList.toggle("open", next);
+          try {
+            gear.setAttribute("aria-expanded", String(next));
+          } catch {}
+          try {
+            // Once mounted, the panel's own state answers Escape and menu requests.
+            window.__maclauncher_toolsPendingOpen = false;
+          } catch {}
+          if (!next) {
+            releaseFocus();
             if (liveTimer) clearInterval(liveTimer);
             liveTimer = null;
             return;
@@ -1967,6 +1572,8 @@ function installCheatsRuntime(options) {
           ui.globalSearch = "";
           searchEl.value = "";
           render();
+          // Closed, the panel has no layout, so measure the tab strip now.
+          updateTabNavState();
           if (!liveTimer) {
             liveTimer = setInterval(() => {
               if (!isOpen()) return;
@@ -3546,11 +3153,97 @@ function installCheatsRuntime(options) {
           restoreFocusState(focusState);
         };
 
-        handle.addEventListener("click", e => {
-          stop(e);
-          logRuntime("toolsUiV2 handle click");
-          setOpen(true);
+        // Clicking the gear leaves focus with the game.
+        gear.addEventListener("mousedown", e => {
+          try {
+            e.preventDefault();
+          } catch {}
         });
+        gear.addEventListener("click", e => {
+          stop(e);
+          logRuntime("toolsUiV2 gear click");
+          setOpen(!isOpen());
+        });
+
+        // A press outside the open panel lands on the scrim, which closes the
+        // panel and keeps the whole press, release and click away from the game.
+        let dismissTimer = null;
+        const endDismiss = () => {
+          if (dismissTimer) clearTimeout(dismissTimer);
+          dismissTimer = null;
+          root.classList.remove("dismissing");
+        };
+        const endDismissAfterClick = () => {
+          if (!root.classList.contains("dismissing") || dismissTimer) return;
+          // The click that follows a release is dispatched in the same task.
+          dismissTimer = setTimeout(endDismiss, 0);
+        };
+        const dismissFromScrim = e => {
+          try {
+            e.preventDefault();
+          } catch {}
+          stop(e);
+          if (!isOpen()) return;
+          logRuntime("toolsUiV2 outside press");
+          root.classList.add("dismissing");
+          setOpen(false);
+        };
+        scrim.addEventListener("mousedown", dismissFromScrim);
+        scrim.addEventListener("touchstart", dismissFromScrim, { passive: false });
+        scrim.addEventListener("mouseup", endDismissAfterClick);
+        scrim.addEventListener("touchend", endDismissAfterClick);
+        scrim.addEventListener("touchcancel", endDismissAfterClick);
+        scrim.addEventListener("mousemove", e => {
+          if (!isOpen() && !(Number(e.buttons) > 0)) endDismissAfterClick();
+        });
+        scrim.addEventListener("contextmenu", e => {
+          try {
+            e.preventDefault();
+          } catch {}
+        });
+        window.addEventListener("blur", endDismiss);
+
+        // The gear wakes on mouse movement and fades after a short idle time,
+        // staying while the pointer rests near the top of the window. One timer
+        // at a time: movement only records its time and position.
+        const GEAR_IDLE_MS = 2000;
+        const GEAR_TOP_BAND_PX = 56;
+        let gearAwake = false;
+        let gearTimer = null;
+        let lastPointerMove = 0;
+        let pointerNearTop = false;
+        const setGearAwake = awake => {
+          if (gearAwake === awake) return;
+          gearAwake = awake;
+          root.classList.toggle("gear-awake", awake);
+        };
+        const checkGearIdle = () => {
+          gearTimer = null;
+          const idle = Date.now() - lastPointerMove;
+          if (idle < GEAR_IDLE_MS) {
+            gearTimer = setTimeout(checkGearIdle, GEAR_IDLE_MS - idle);
+            return;
+          }
+          if (!pointerNearTop) setGearAwake(false);
+        };
+        const scheduleGearIdle = () => {
+          if (!gearTimer) gearTimer = setTimeout(checkGearIdle, GEAR_IDLE_MS);
+        };
+        const onPointerMove = e => {
+          lastPointerMove = Date.now();
+          pointerNearTop = Number(e.clientY) <= GEAR_TOP_BAND_PX;
+          setGearAwake(true);
+          scheduleGearIdle();
+        };
+        const onPointerOut = e => {
+          if (e.relatedTarget) return;
+          pointerNearTop = false;
+          if (gearAwake) scheduleGearIdle();
+        };
+        if (toolsButtonVisible) {
+          window.addEventListener("mousemove", onPointerMove, { capture: true, passive: true });
+          window.addEventListener("mouseout", onPointerOut, { capture: true, passive: true });
+        }
 
         closeBtn.addEventListener("click", e => {
           stop(e);
@@ -3570,22 +3263,43 @@ function installCheatsRuntime(options) {
           render();
         });
 
-        root.addEventListener("mousedown", stop);
-        root.addEventListener("mouseup", stop);
-        root.addEventListener("click", stop);
+        // Input on the gear, the panel or the scrim stays with the panel.
+        for (const type of [
+          "mousedown",
+          "mouseup",
+          "click",
+          "dblclick",
+          "contextmenu",
+          "mousemove",
+          "pointerdown",
+          "pointerup",
+          "pointermove",
+          "touchstart",
+          "touchmove",
+          "touchend",
+          "keydown",
+          "keyup",
+          "keypress"
+        ]) {
+          root.addEventListener(type, stop, { passive: true });
+        }
         root.addEventListener("wheel", stop, { passive: false });
-        root.addEventListener("keydown", stop);
-        root.addEventListener("keyup", stop);
-        root.addEventListener("keypress", stop);
 
         window.addEventListener("maclauncher:cheatsUpdated", syncCheatControls);
         disposeMountedUi = () => {
           window.removeEventListener("maclauncher:cheatsUpdated", syncCheatControls);
           window.removeEventListener("resize", updateTabNavState);
+          window.removeEventListener("blur", endDismiss);
+          window.removeEventListener("mousemove", onPointerMove, { capture: true });
+          window.removeEventListener("mouseout", onPointerOut, { capture: true });
           if (liveTimer) clearInterval(liveTimer);
           if (toastTimer) clearTimeout(toastTimer);
+          if (gearTimer) clearTimeout(gearTimer);
+          if (dismissTimer) clearTimeout(dismissTimer);
           liveTimer = null;
           toastTimer = null;
+          gearTimer = null;
+          dismissTimer = null;
         };
 
         render();

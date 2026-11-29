@@ -568,7 +568,8 @@ function createBackendOperations({ userDataDir, appInfo = {}, registry = Modules
       if (action === "unpatch") return patcher.unpatchGame(entry);
       if (action === "updateVisibility") {
         const status = await patcher.getPatchStatus(entry);
-        if (!status?.patched) return false;
+        // An outdated copy is replaced along with the new choice.
+        if (!status?.patched && !status?.outdated) return false;
         await patcher.unpatchGame(entry);
       }
       return patcher.patchGame(entry, family === "libs" ? { selections, appVersion: appInfo.version || null, context: context(launcher.loadSettings()) } : {

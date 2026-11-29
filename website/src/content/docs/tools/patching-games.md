@@ -42,13 +42,13 @@ To go back, press **Unpatch**, which restores every `.maclauncher-old` backup an
 
 ## RPG Maker MV and MZ: the Tools overlay on NW.js
 
-MV and MZ games get an in-game Tools overlay, with cheats, inventory, teleport, variable and switch pages, opened with Ctrl-Shift-T or Cmd-Shift-T. When a game runs on NW.js, the desktop web runtime that MV and MZ games ship with, the overlay has to be added to the game's own scripts by a patch. The **Tools patch** row takes care of that.
+MV and MZ games get an in-game Tools overlay, with cheats, inventory, teleport, variable and switch pages. It drops down from a small gear in the top-right corner of the game window, and Ctrl-Shift-T or Cmd-Shift-T opens it too. When a game runs on NW.js, the desktop web runtime that MV and MZ games ship with, the overlay has to be added to the game's own scripts by a patch. The **Tools patch** row takes care of that.
 
 1. Choose an NW.js runtime for the game, then find **Tools patch** under **Patches** in its inspector.
 2. Press **Patch** and confirm. MacLauncher adds a small plugin that loads the overlay, `js/plugins/MacLauncher_Tools.js`, puts the overlay's files under `js/plugins/maclauncher/`, and adds the loader to the game's `js/main.js`.
-3. Start the game and press Ctrl-Shift-T or Cmd-Shift-T.
+3. Start the game, move the mouse and click the gear in the top-right corner, or press Ctrl-Shift-T or Cmd-Shift-T.
 
-A `patch.json` file in `js/plugins/maclauncher/` records what the patch did. Patching twice therefore changes nothing, and **Unpatch** puts `js/main.js` back and removes the added files. [Saves and cheats](/maclauncher/tools/saves-and-cheats/) describes what the overlay can do.
+A `patch.json` file in `js/plugins/maclauncher/` records what the patch did. **Unpatch** puts `js/main.js` back exactly as it was and removes the added files, for a patch made by any MacLauncher version. Patching a game whose overlay is current changes nothing. When a MacLauncher update brings a newer overlay, the row reads **Partial** and offers **Patch**, which replaces the game's copy with the new one, as well as **Unpatch**. [Saves and cheats](/maclauncher/tools/saves-and-cheats/) describes what the overlay can do.
 
 ## RPG Maker MV and MZ: plugins
 
