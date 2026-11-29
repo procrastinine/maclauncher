@@ -9,6 +9,8 @@ const { PROMPT_CHANNEL } = require("../preload/hosted-browser");
 
 const EXTERNAL_PROTOCOLS = ["http:", "https:", "mailto:", "file:"];
 const CLIPBOARD_FORMATS = { "text/plain": "text", "text/html": "html", "text/rtf": "rtf", "image/png": "png", "image/jpeg": "jpeg" };
+// Longest wait for a reply that depends on an asynchronous call, such as the clipboard.
+const ASYNC_REPLY_MS = 5000;
 // Host window events that NW.js windows emit under their NW.js names.
 const FORWARDED_WINDOW_EVENTS = [["maximize", "maximize"], ["unmaximize", "unmaximize"], ["minimize", "minimize"],
   ["restore", "restore"], ["enter-full-screen", "enter-fullscreen"], ["leave-full-screen", "leave-fullscreen"]];
@@ -551,22 +553,63 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
     ipcListeners.clear();
   }
 
-  function readClipboard(type, raw) {
-    const clipboard = electron.clipboard;
-    if (!clipboard) return null;
-    const name = String(type || "text");
-    if (name === "text") return clipboard.readText();
-    if (name === "html") return clipboard.readHTML();
-    if (name === "rtf") return clipboard.readRTF();
-    if (name !== "png" && name !== "jpeg") return null;
-    const image = clipboard.readImage();
-    if (!image || image.isEmpty()) return null;
-    const base64 = Buffer.from(name === "png" ? image.toPNG() : image.toJPEG(90)).toString("base64");
+  // Electron 44 replaced the synchronous clipboard helpers (readHTML, readRTF, readImage,
+  // availableFormats, write({ text, html, rtf, image })) with promises modeled on the W3C
+  // Clipboard API: read() and write() of ClipboardItems keyed by MIME type. Earlier Electron
+  // versions keep the helpers, so both forms are supported.
+  const CLIPBOARD_MIME = { text: "text/plain", html: "text/html", rtf: "text/rtf", png: "image/png", jpeg: "image/jpeg" };
+  const legacyClipboard = clipboard => typeof clipboard?.readHTML === "function" && typeof clipboard?.readImage === "function";
+  const imageData = (name, bytes, raw) => {
+    const base64 = Buffer.from(bytes).toString("base64");
     return raw === true ? base64 : `data:image/${name};base64,${base64}`;
+  };
+
+  async function clipboardItems(clipboard) {
+    const items = await clipboard.read();
+    return Array.isArray(items) ? items : [];
   }
 
-  function writeClipboard(items) {
+  async function readClipboard(type, raw) {
     const { clipboard, nativeImage } = electron;
+    if (!clipboard) return null;
+    const name = String(type || "text");
+    if (!CLIPBOARD_MIME[name]) return null;
+    if (legacyClipboard(clipboard)) {
+      if (name === "text") return clipboard.readText();
+      if (name === "html") return clipboard.readHTML();
+      if (name === "rtf") return clipboard.readRTF();
+      const image = clipboard.readImage();
+      if (!image || image.isEmpty()) return null;
+      return imageData(name, name === "png" ? image.toPNG() : image.toJPEG(90), raw);
+    }
+    if (name === "text" && typeof clipboard.readText === "function") return String((await clipboard.readText()) ?? "");
+    const items = await clipboardItems(clipboard);
+    const pick = mimes => {
+      for (const mime of mimes) {
+        const item = items.find(entry => Array.isArray(entry?.types) && entry.types.includes(mime));
+        if (item) return { item, mime };
+      }
+      return null;
+    };
+    if (name === "text" || name === "html" || name === "rtf") {
+      const found = pick([CLIPBOARD_MIME[name]]);
+      if (!found) return name === "text" ? "" : null;
+      const value = await found.item.getType(found.mime);
+      return typeof value === "string" ? value : await value.text();
+    }
+    // An image is read in either format and converted to the one requested.
+    const found = pick(name === "png" ? ["image/png", "image/jpeg"] : ["image/jpeg", "image/png"]);
+    if (!found) return null;
+    const blob = await found.item.getType(found.mime);
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    if (found.mime === CLIPBOARD_MIME[name]) return imageData(name, bytes, raw);
+    const image = nativeImage?.createFromBuffer?.(bytes);
+    if (!image || image.isEmpty()) return null;
+    return imageData(name, name === "png" ? image.toPNG() : image.toJPEG(90), raw);
+  }
+
+  async function writeClipboard(items) {
+    const { clipboard, nativeImage, ClipboardItem } = electron;
     if (!clipboard || !Array.isArray(items)) return false;
     const data = {};
     for (const item of items.slice(0, 8)) {
@@ -581,8 +624,32 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
       }
     }
     if (!Object.keys(data).length) return false;
-    clipboard.write(data);
+    if (legacyClipboard(clipboard)) {
+      clipboard.write(data);
+      return true;
+    }
+    if (typeof ClipboardItem !== "function") return false;
+    // Only these MIME types are written, from text and decoded image bytes, never from
+    // keys supplied by the page.
+    const entry = {};
+    if (data.text !== undefined) entry["text/plain"] = data.text;
+    if (data.html !== undefined) entry["text/html"] = data.html;
+    if (data.rtf !== undefined) entry["text/rtf"] = data.rtf;
+    if (data.image) entry["image/png"] = new Blob([data.image.toPNG()], { type: "image/png" });
+    await clipboard.write([new ClipboardItem(entry)]);
     return true;
+  }
+
+  async function clipboardTypes() {
+    const { clipboard } = electron;
+    if (!clipboard) return [];
+    const formats = legacyClipboard(clipboard)
+      ? clipboard.availableFormats?.() || []
+      : (await clipboardItems(clipboard)).flatMap(item => Array.isArray(item?.types) ? item.types : []);
+    const types = new Set(formats.map(format => CLIPBOARD_FORMATS[format]).filter(Boolean));
+    // NW.js reports both image formats for an image on the clipboard.
+    if (types.has("png") || types.has("jpeg")) { types.add("png"); types.add("jpeg"); }
+    return [...types];
   }
 
   function displays() {
@@ -672,12 +739,15 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
         shell?.showItemInFolder?.(file);
         return true;
       },
+      "maclauncher:clipboard:clear": () => { electron.clipboard?.clear?.(); return true; },
+      "maclauncher:screen:getAll": () => displays()
+    };
+    // Replies that depend on an asynchronous clipboard call. The page waits for them, as for
+    // NW.js's synchronous Clipboard methods, for at most a few seconds.
+    const asyncActions = {
       "maclauncher:clipboard:read": (_win, type, raw) => readClipboard(type, raw),
       "maclauncher:clipboard:write": (_win, items) => writeClipboard(items),
-      "maclauncher:clipboard:clear": () => { electron.clipboard?.clear?.(); return true; },
-      "maclauncher:clipboard:availableTypes": () => [...new Set((electron.clipboard?.availableFormats?.() || [])
-        .map(format => CLIPBOARD_FORMATS[format]).filter(Boolean))],
-      "maclauncher:screen:getAll": () => displays()
+      "maclauncher:clipboard:availableTypes": () => clipboardTypes()
     };
     for (const [channel, action] of Object.entries(actions)) {
       const listener = (event, ...args) => {
@@ -692,6 +762,29 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
           }
         }
         try { event.returnValue = result; } catch {}
+      };
+      ipcMain.on(channel, listener);
+      ipcListeners.set(channel, listener);
+    }
+    for (const [channel, action] of Object.entries(asyncActions)) {
+      const listener = (event, ...args) => {
+        const win = senderWindow(event);
+        let replied = false;
+        const reply = value => {
+          if (replied) return;
+          replied = true;
+          clearTimeout(timer);
+          try { event.returnValue = value === undefined ? null : value; } catch {}
+        };
+        const timer = setTimeout(() => {
+          logger.warn?.(`[ipc] ${channel} took longer than ${ASYNC_REPLY_MS} ms`);
+          reply(null);
+        }, ASYNC_REPLY_MS);
+        if (!win) { reply(null); return; }
+        Promise.resolve().then(() => action(win, ...args)).then(reply, error => {
+          logger.warn?.(`[ipc] ${channel} failed`, String(error?.message || error));
+          reply(null);
+        });
       };
       ipcMain.on(channel, listener);
       ipcListeners.set(channel, listener);

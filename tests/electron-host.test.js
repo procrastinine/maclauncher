@@ -873,6 +873,70 @@ test("NW.js close requests go to the page while it listens; close(true), navigat
   assert.equal(third.win.isDestroyed(), true);
 });
 
+test("NW.js clipboard requests use Electron's promise clipboard of ClipboardItems from Electron 44", { skip: denied('loopback') }, async t => {
+  const f = fixture(t);
+  // Electron 44 and later: no readHTML, readRTF, readImage or availableFormats.
+  let entries = [];
+  class ClipboardItem {
+    constructor(items) { this.items = items; this.types = Object.keys(items); }
+    async getType(type) {
+      if (!this.types.includes(type)) throw new Error("missing " + type);
+      const value = await this.items[type];
+      return typeof value === "string" ? new Blob([value], { type }) : value;
+    }
+  }
+  const writes = [];
+  f.electron.ClipboardItem = ClipboardItem;
+  f.electron.clipboard = {
+    readText: async () => { const item = entries.find(entry => entry.types.includes("text/plain")); return item ? await (await item.getType("text/plain")).text() : ""; },
+    writeText: async text => { entries = [new ClipboardItem({ "text/plain": text })]; },
+    read: async () => entries,
+    write: async items => { writes.push(items); entries = items; },
+    has: async mime => entries.some(entry => entry.types.includes(mime)),
+    clear: () => { entries = []; }
+  };
+  f.host.installIpc();
+  const { win } = await f.host.createGameWindow(f.entry, { runtimeSettings: { enableProtections: false } });
+  const request = async (channel, ...args) => {
+    const event = { sender: win.webContents };
+    f.electron.ipcMain.emit(channel, event, ...args);
+    for (let i = 0; i < 10 && !Object.hasOwn(event, "returnValue"); i++) await settle();
+    return event.returnValue;
+  };
+  entries = [new ClipboardItem({ "text/plain": "copied", "text/html": "<b>x</b>", "text/rtf": "{\\rtf1 x}" })];
+  assert.equal(await request("maclauncher:clipboard:read", "text"), "copied");
+  assert.equal(await request("maclauncher:clipboard:read", "html"), "<b>x</b>");
+  assert.equal(await request("maclauncher:clipboard:read", "rtf"), "{\\rtf1 x}");
+  assert.equal(await request("maclauncher:clipboard:read", "png"), null);
+  assert.deepEqual(await request("maclauncher:clipboard:availableTypes"), ["text", "html", "rtf"]);
+
+  assert.equal(await request("maclauncher:clipboard:write", [{ type: "text", data: "hello" }, { type: "html", data: "<i>h</i>" },
+    { type: "png", data: "data:image/png;base64,AA==" }]), true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].length, 1, "one ClipboardItem holds every format, written at once");
+  assert.ok(writes[0][0] instanceof ClipboardItem);
+  assert.deepEqual(writes[0][0].types, ["text/plain", "text/html", "image/png"]);
+  assert.equal(await request("maclauncher:clipboard:read", "text"), "hello");
+  const png = Buffer.from("png:data:image/png;base64,AA==");
+  assert.equal(await request("maclauncher:clipboard:read", "png", true), png.toString("base64"));
+  assert.equal(await request("maclauncher:clipboard:read", "png"), "data:image/png;base64," + png.toString("base64"));
+  assert.match(await request("maclauncher:clipboard:read", "jpeg"), /^data:image\/jpeg;base64,/, "a PNG on the clipboard is converted for a JPEG request");
+  assert.deepEqual(await request("maclauncher:clipboard:availableTypes"), ["text", "html", "png", "jpeg"]);
+  assert.equal(await request("maclauncher:clipboard:write", [{ type: "unknown", data: "x" }]), false);
+  assert.equal(writes.length, 1, "nothing is written for formats outside the list");
+
+  // A clipboard call that never settles releases the page with null.
+  const pending = { sender: win.webContents };
+  f.electron.clipboard.read = () => new Promise(() => {});
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  f.electron.ipcMain.emit("maclauncher:clipboard:read", pending, "html");
+  await settle();
+  assert.equal(Object.hasOwn(pending, "returnValue"), false);
+  t.mock.timers.tick(5000);
+  assert.equal(pending.returnValue, null);
+  t.mock.timers.reset();
+});
+
 test("NW.js window, shell, clipboard and screen requests reach only the owned game window", { skip: denied('loopback') }, async t => {
   const f = fixture(t);
   f.host.installIpc();
@@ -896,17 +960,24 @@ test("NW.js window, shell, clipboard and screen requests reach only the owned ga
     ["minimumSize", 320, 240], ["flash", true], ["progress", -1]]);
   assert.deepEqual(f.badges, ["2"]);
 
+  // Clipboard replies wait for the clipboard call before the page continues.
+  const requestLater = async (channel, ...args) => {
+    const event = { sender: win.webContents };
+    f.electron.ipcMain.emit(channel, event, ...args);
+    for (let i = 0; i < 5 && !Object.hasOwn(event, "returnValue"); i++) await settle();
+    return event.returnValue;
+  };
   f.clipboardData.text = "copied";
   f.clipboardData.html = "<b>x</b>";
-  assert.equal(request("maclauncher:clipboard:read", "text"), "copied");
-  assert.equal(request("maclauncher:clipboard:read", "html"), "<b>x</b>");
-  assert.equal(request("maclauncher:clipboard:read", "png"), null);
-  assert.deepEqual(request("maclauncher:clipboard:availableTypes"), ["text", "html"]);
-  assert.equal(request("maclauncher:clipboard:write", [{ type: "text", data: "hello" }, { type: "png", data: "data:image/png;base64,AA==" }]), true);
+  assert.equal(await requestLater("maclauncher:clipboard:read", "text"), "copied");
+  assert.equal(await requestLater("maclauncher:clipboard:read", "html"), "<b>x</b>");
+  assert.equal(await requestLater("maclauncher:clipboard:read", "png"), null);
+  assert.deepEqual(await requestLater("maclauncher:clipboard:availableTypes"), ["text", "html"]);
+  assert.equal(await requestLater("maclauncher:clipboard:write", [{ type: "text", data: "hello" }, { type: "png", data: "data:image/png;base64,AA==" }]), true);
   assert.equal(f.clipboardData.text, "hello");
-  assert.equal(request("maclauncher:clipboard:read", "png", true), Buffer.from("png:data:image/png;base64,AA==").toString("base64"));
-  assert.match(request("maclauncher:clipboard:read", "jpeg"), /^data:image\/jpeg;base64,/);
-  assert.equal(request("maclauncher:clipboard:write", [{ type: "unknown", data: "x" }]), false);
+  assert.equal(await requestLater("maclauncher:clipboard:read", "png", true), Buffer.from("png:data:image/png;base64,AA==").toString("base64"));
+  assert.match(await requestLater("maclauncher:clipboard:read", "jpeg"), /^data:image\/jpeg;base64,/);
+  assert.equal(await requestLater("maclauncher:clipboard:write", [{ type: "unknown", data: "x" }]), false);
   assert.equal(request("maclauncher:clipboard:clear"), true);
   assert.equal(f.clipboardData.text, "");
   assert.deepEqual(request("maclauncher:screen:getAll"), [{ id: 7, bounds: { x: 0, y: 0, width: 1512, height: 982 },
