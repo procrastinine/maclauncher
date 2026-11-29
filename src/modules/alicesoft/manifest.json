@@ -334,6 +334,7 @@
       {
         "id": "revealSourceExport",
         "label": "Reveal export",
+        "icon": "folder",
         "kind": "secondary",
         "disabledWhen": [
           {

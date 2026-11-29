@@ -292,6 +292,7 @@
       {
         "id": "revealScript",
         "label": "Reveal source",
+        "icon": "folder",
         "kind": "secondary"
       }
     ],

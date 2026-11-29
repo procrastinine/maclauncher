@@ -182,7 +182,7 @@
           { "key": "failed", "label": "Unrecovered" },
           { "key": "message", "label": "Details" }
         ] },
-      { "id": "revealSource", "label": "Reveal source", "kind": "secondary",
+      { "id": "revealSource", "label": "Reveal source", "icon": "folder", "kind": "secondary",
         "hiddenWhen": [{ "key": "moduleData.sourceExportDir", "falsy": true }] }
     ],
     "actionGroups": [{ "id": "source", "label": "Source", "actions": ["exportSource", "revealSource"] }]

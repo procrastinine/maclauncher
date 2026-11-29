@@ -196,6 +196,7 @@
       {
         "id": "revealAssets",
         "label": "Reveal assets",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [
           {
@@ -243,6 +244,7 @@
       {
         "id": "revealDecompiled",
         "label": "Reveal source",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [
           {

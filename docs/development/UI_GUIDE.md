@@ -204,7 +204,7 @@ When the module declares `supports.cheatsPatcher`, **Tools** shows the status of
 
 ### Tools
 
-The Tools section runs a module's actions on the game, such as extraction, decompilation and builds, arranged in the ordered groups of the module's `ui.actionGroups`. Each action is primary, secondary or danger, and entry data can hide or disable it. A group shows its main action first as an ordinary button and puts supporting actions in **More…**, unless it sets `inlineActions` to show related actions together. [UI field and action schema](MODULES.md#ui-field-and-action-schema) describes the full rules.
+The Tools section runs a module's actions on the game, such as extraction, decompilation and builds, arranged in the ordered groups of the module's `ui.actionGroups`. Each action is primary, secondary or danger, and entry data can hide or disable it. A group shows all of its actions on its row, with worded actions first. Reload, reveal and remove-output actions follow as icon-only buttons (circular arrow, folder and trash can) whose tooltip and accessible name carry the action's text. [UI field and action schema](MODULES.md#ui-field-and-action-schema) describes the full rules.
 
 While an action runs, it shows a busy state, and when it finishes its result appears below the buttons without another click. A module can limit a result to one concise field, and passive result fields stay in the group's collapsed **Details** disclosure. **Reveal** buttons in results use the interface font, and printed paths stay monospaced.
 
@@ -259,7 +259,7 @@ A shader's declared output geometry decides which resize category it joins, alth
 
 #### Output and live changes
 
-An **Output** disclosure, with the same summary text size as **More tools** and **Detection**, holds motion clarity, tone mapping, frame pacing, adaptive quality and comparison, and it opens automatically when any of them is set. Automatic motion clarity follows a selected subframe shader and reads **Automatic (Off)** while no shader is enabled. **Status details** lists the processing that the running game reports.
+An **Output** disclosure, with the same summary text size as **Advanced** tool groups and **Detection**, holds motion clarity, tone mapping, frame pacing, adaptive quality and comparison, and it opens automatically when any of them is set. Automatic motion clarity follows a selected subframe shader and reads **Automatic (Off)** while no shader is enabled. **Status details** lists the processing that the running game reports.
 
 Through the shared graphics layer, a running game accepts live changes to providers, filters, parameters, order and sizes while keeping its original window and native fullscreen behavior. Whether a change to the game's render size or to the native player applies live depends on what that renderer or player supports. When scene inputs are missing, the affected row waits, and compatible rows that do not depend on it keep running.
 

@@ -53,7 +53,7 @@
         { "key": "outputDir", "label": "Output folder", "format": "path" }, { "key": "fileCount", "label": "Assets" }
       ] },
       { "id": "fvp-reveal-assets", "label": "Show assets", "kind": "secondary", "icon": "folder", "disabledWhen": [{ "key": "moduleData.assetExportDir", "falsy": true }] },
-      { "id": "fvp-remove-assets", "label": "Remove extracted assets", "kind": "danger", "disabledWhen": [{ "key": "moduleData.assetExportDir", "falsy": true }] },
+      { "id": "fvp-remove-assets", "label": "Remove extracted assets", "icon": "trash", "kind": "danger", "disabledWhen": [{ "key": "moduleData.assetExportDir", "falsy": true }] },
       { "id": "inspectGame", "label": "Inspect game data", "kind": "secondary", "resultFields": [
         { "key": "title", "label": "Title" }, { "key": "scriptName", "label": "Script" }, { "key": "resolution", "label": "Resolution" },
         { "key": "syscallCount", "label": "Script functions" }, { "key": "archiveCount", "label": "Resource archives" }, { "key": "compatibility", "label": "Compatibility" }

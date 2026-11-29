@@ -62,7 +62,7 @@
         { "key": "outputRoot", "label": "Export", "format": "path" }, { "key": "functionCount", "label": "Functions" }, { "key": "toolVersion", "label": "Rizin / Ghidra" }, { "key": "exportWarning", "label": "Pseudocode" }
       ] },
       { "id": "chooseKeys", "label": "Choose prod.keys…", "kind": "secondary", "hiddenWhen": [{ "key": "moduleData.keysRequired", "falsy": true }] },
-      { "id": "revealExport", "label": "Show export", "kind": "secondary", "disabledWhen": [{ "key": "moduleData.nativeInspectionRoot", "falsy": true }] }
+      { "id": "revealExport", "label": "Show export", "icon": "folder", "kind": "secondary", "disabledWhen": [{ "key": "moduleData.nativeInspectionRoot", "falsy": true }] }
     ]
   },
   "acknowledgments": [{ "label": "nxnative (MIT)", "url": "https://github.com/seedds/nxnative" }]

@@ -66,7 +66,7 @@
         { "key": "exportRoot", "label": "Export folder", "format": "path" }, { "key": "fileCount", "label": "Exported files" },
         { "key": "textCount", "label": "Text entries" }, { "key": "encoding", "label": "Text encoding" }
       ] },
-      { "id": "revealExport", "label": "Reveal export", "kind": "secondary", "disabledWhen": [{ "key": "moduleData.exportRoot", "falsy": true }] },
+      { "id": "revealExport", "label": "Reveal export", "icon": "folder", "kind": "secondary", "disabledWhen": [{ "key": "moduleData.exportRoot", "falsy": true }] },
       { "id": "inspectProject", "label": "Inspect project", "kind": "secondary", "resultFields": [
         { "key": "database", "label": "Database" }, { "key": "mapTree", "label": "Map tree" },
         { "key": "mapCount", "label": "Maps" }, { "key": "hasDynRpg", "label": "DynRPG plug-ins", "format": "boolean" }, { "key": "compatibility", "label": "Compatibility" }

@@ -130,6 +130,7 @@
       {
         "id": "revealProject",
         "label": "Reveal project JSON",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [{ "key": "moduleData.projectExportRoot", "falsy": true }]
       },
@@ -179,6 +180,7 @@
       {
         "id": "revealAssets",
         "label": "Reveal assets",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [
           {
@@ -190,6 +192,7 @@
       {
         "id": "removeAssets",
         "label": "Remove asset export",
+        "icon": "trash",
         "kind": "secondary",
         "hiddenWhen": [
           {
@@ -201,18 +204,25 @@
     ],
     "actionGroups": [
       {
-        "id": "assets",
-        "label": "Asset tools",
+        "id": "project",
+        "label": "Project data",
         "actions": [
           "exportProjectJson",
-          "revealProject",
+          "revealProject"
+        ],
+        "note": "WolfTL exports map, event and database data as JSON."
+      },
+      {
+        "id": "assets",
+        "label": "Assets",
+        "actions": [
           "listArchive",
           "extractAssets",
           "extractAdvancedAssets",
           "revealAssets",
           "removeAssets"
         ],
-        "note": "Archive tools export assets; WolfTL exports map, event and database data. Extended WOLF Pro extraction uses UberWolf in a private Windows environment."
+        "note": "Archive tools export assets. Extended WOLF Pro extraction uses UberWolf in a private Windows environment."
       }
     ]
   },

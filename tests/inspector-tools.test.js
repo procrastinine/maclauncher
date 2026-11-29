@@ -32,23 +32,28 @@ test('all shipped inspector actions resolve to implemented tools and reachable g
     assert.ok(Godot.ui.actions.some(action=>action.id===id),`Godot ${id}`);
   for(const id of ['mv','mz']) assert.equal(registry.getModule(id).save.structured.inspectAction,'inspectStructuredSave');
 });
-test('tool groups keep primary work visible with supporting actions in More and results outside it', () => {
-  const actions=[{id:'export',label:'Export source',kind:'primary'},
-    {id:'refresh',label:'Refresh status',autoRun:true,icon:'refresh',iconOnly:true},
-    {id:'reveal',label:'Reveal source',disabledWhen:[{key:'moduleData.ready',falsy:true}]}];
+test('tool groups show every action inline, with icon actions as labelled icon-only buttons after worded ones', () => {
+  const actions=[{id:'refresh',label:'Refresh status',autoRun:true,icon:'refresh'},
+    {id:'export',label:'Export source',kind:'primary'},
+    {id:'reveal',label:'Reveal source',icon:'folder',disabledWhen:[{key:'moduleData.ready',falsy:true}]},
+    {id:'list',label:'List files'},
+    {id:'remove',label:'Remove export',kind:'danger',icon:'trash'}];
   const markup=renderToStaticMarkup(React.createElement(ui.ModuleTools,{
     game:{gamePath:'/game',moduleData:{ready:false}},groups:[{id:'source',label:'Source',actions:actions.map(a=>a.id)}],
     actions,busy:{},results:{export:{path:'/Exports/source'}},onAction(){},onRevealPath(){}
   }));
-  assert.match(markup, /aria-label="Export source"/);
-  // The leading tool action uses the ordinary button weight; primary styling belongs to Play.
-  assert.match(markup, /<button type="button" class="btn small"[^>]*aria-label="Export source"/);
-  assert.doesNotMatch(markup, /class="[^"]*\bprimary\b/);
-  assert.match(markup, /aria-label="More source actions"[^>]*aria-expanded="false"/);
-  const menu=markup.match(/<div[^>]*popover="auto" class="moduleToolMenuItems">[\s\S]*?<\/div>/)[0];
-  assert.doesNotMatch(menu,/aria-label="Export source"/);
-  assert.match(menu,/aria-label="Refresh status"[^>]*>[^<]*<svg|aria-label="Refresh status"/);
-  assert.match(menu,/disabled=""[^>]*aria-label="Reveal source"/);
+  assert.doesNotMatch(markup,/More…|popover=|aria-expanded/);
+  // Worded actions use the ordinary button weight; primary styling belongs to Play.
+  assert.match(markup,/<button type="button" class="btn small"[^>]*aria-label="Export source">Export source<\/button>/);
+  assert.match(markup,/<button type="button" class="btn small"[^>]*aria-label="List files">List files<\/button>/);
+  assert.doesNotMatch(markup,/class="[^"]*\bprimary\b/);
+  for(const label of ['Refresh status','Reveal source','Remove export'])
+    assert.match(markup,new RegExp(`class="btn small[^"]*iconOnly"[^>]*title="${label}" aria-label="${label}"><svg`),label);
+  assert.doesNotMatch(markup,/<span>(?:Refresh status|Reveal source|Remove export)<\/span>/);
+  assert.match(markup,/disabled=""[^>]*aria-label="Reveal source"/);
+  assert.match(markup,/class="btn small danger iconOnly"[^>]*aria-label="Remove export"/);
+  const order=['Export source','List files','Refresh status','Reveal source','Remove export'].map(label=>markup.indexOf(`aria-label="${label}"`));
+  assert.deepEqual(order,[...order].sort((a,b)=>a-b),'worded actions lead and icons follow in declared order');
   const paths=[{id:'done',label:'Inspect',resultFields:[{key:'path',label:'Output folder',format:'path'}]}];
   const result=renderToStaticMarkup(React.createElement(ui.ModuleTools,{
     game:{gamePath:'/game'},groups:[{id:'advanced',label:'Advanced',collapsed:true,actions:['done']}],
@@ -58,6 +63,27 @@ test('tool groups keep primary work visible with supporting actions in More and 
   assert.match(result,/aria-label="Reveal output folder"/);
   // Reveal uses the interface font; only printed path text is monospaced.
   assert.match(result,/<dd class="moduleResultPath"><button/);
+});
+test('shipped reveal, reload and remove-output actions are icons beside the worded tools', () => {
+  const registry=require('../src/modules/registry');
+  for(const manifest of registry.listModules()) for(const action of manifest.ui?.actions||[]) {
+    if(action.inspector===false) continue;
+    const where=`${manifest.id}/${action.id}`;
+    if(/^(?:reveal|show)/i.test(action.id)||/^(?:Reveal|Show)\b/.test(action.label)) assert.equal(action.icon,'folder',where);
+    if(/^(?:Reload|Refresh)\b/.test(action.label)) assert.equal(action.icon,'refresh',where);
+    assert.equal('iconOnly' in action,false,`${where}: an icon always means an icon-only button`);
+  }
+  const mv=require('../src/modules/mv/manifest.json').ui;
+  const markup=renderToStaticMarkup(React.createElement(ui.ModuleTools,{
+    game:{gamePath:'/game',moduleData:{decryptedReady:true}},groups:ui.moduleToolGroups(mv.actions,mv.actionGroups),
+    actions:mv.actions,busy:{},results:{},onAction(){},onRevealPath(){}
+  }));
+  const extract=markup.slice(markup.indexOf('<span>Extract</span>'));
+  for(const label of ['Reload','Reveal','Remove extracted files'])
+    assert.match(extract,new RegExp(`iconOnly"[^>]*aria-label="${label}"><svg`),label);
+  assert.match(markup,/iconOnly"[^>]*aria-label="Reload"><svg[\s\S]*<span>Extract<\/span>/,'the plugin group reloads with an icon too');
+  assert.match(markup,/aria-label="Install text hooker">Install text hooker<\/button>/);
+  assert.doesNotMatch(markup,/More…|moduleToolMenu/);
 });
 test('tool results reveal legacy untyped paths without printing absolute paths, while retaining zero counts', () => {
   const actions = require('../src/modules/rgss/manifest.json').ui.actions;
@@ -116,7 +142,8 @@ test('declared orphan tools remain reachable while specialized controls and hidd
   assert.equal(JSON.stringify(groups),before);
   assert.ok(resolved.every(group=>!group.actions.includes('special')));
   assert.ok(!resolved.some(group=>group.id==='dedicated'));
-  assert.match(markup,/<details class="moduleToolGroup"><summary>More tools<\/summary>/);
+  assert.match(markup,/<div class="detailLabel"><span>Other tools<\/span><\/div>/);
+  assert.doesNotMatch(markup,/<details class="moduleToolGroup">/);
   assert.match(markup,/aria-label="New tool"/);
   assert.doesNotMatch(markup,/Cheat action|Wrong runtime/);
 });

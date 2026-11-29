@@ -389,6 +389,7 @@
       {
         "id": "revealExport",
         "label": "Reveal latest export",
+        "icon": "folder",
         "hiddenWhen": [
           {
             "key": "moduleData.lastExportDir",

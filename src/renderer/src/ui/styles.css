@@ -2470,7 +2470,7 @@ select.input:not([multiple]) {
 
 .detailDisclosure { font-size: var(--font-sm); padding: 9px 0; border-bottom: 1px solid var(--border); }
 .detailDisclosure > summary { line-height: 1.4; }
-/* Output is an inspector disclosure like More tools and Detection. */
+/* Output is an inspector disclosure like Advanced tools and Detection. */
 .graphicsOutput > summary { font-size: var(--font-sm); line-height: 1.4; }
 .inspectorGameActions { padding: 0 16px 12px; justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
 .gameLaunchNotice { margin: -4px 16px 12px; }
@@ -2508,13 +2508,6 @@ select.input:not([multiple]) {
 .moduleToolGroupBody > .detailActions { justify-content: flex-start; flex-wrap: wrap; }
 .moduleToolGroupBody > .moduleToolResults { grid-column: 1; }
 .moduleToolSection { padding-bottom: 8px; }
-.moduleToolMenu { position: relative; }
-.moduleToolMenuItems { position: fixed; margin: 0;
-  min-width: min(240px, calc(100vw - 64px)); max-width: min(320px, calc(100vw - 64px));
-  max-height: min(440px, 65vh); overflow-y: auto; padding: 5px; gap: 2px;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px #0005; }
-.moduleToolMenuItems:popover-open { display: grid; }
-.moduleToolMenuItems > .btn { justify-content: flex-start; text-align: left; white-space: normal; }
 .detailToolRow > .detailLabel { display: flex; align-items: baseline; gap: 4px; }
 .detailToolRow > .detailLabel > span:first-child { min-width: 0; }
 .detailToolRow > .detailLabel > .helpTip { flex: none; margin-left: 0; }

@@ -124,6 +124,7 @@
       {
         "id": "removeScripts",
         "label": "Remove scripts",
+        "icon": "trash",
         "kind": "danger",
         "disabledWhen": [
           {

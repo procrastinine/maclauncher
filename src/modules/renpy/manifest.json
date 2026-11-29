@@ -176,6 +176,7 @@
       {
         "id": "revealSaveMetadata",
         "label": "Reveal metadata report",
+        "icon": "folder",
         "kind": "secondary",
         "disabledWhen": [
           {
@@ -202,7 +203,6 @@
         "label": "Refresh Ren'Py cheats",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "inspector": false
       },
       {
@@ -225,7 +225,7 @@
       },
       {
         "id": "chooseRenpyMod",
-        "label": "Choose another Universal Ren'Py Mod file…",
+        "label": "Choose another file…",
         "kind": "secondary"
       },
       {
@@ -239,7 +239,6 @@
         "label": "Refresh Ren'Py patch status",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "autoRun": true,
         "resultFields": [
           {
@@ -272,7 +271,6 @@
         "label": "Remove Ren'Py patch",
         "kind": "danger",
         "icon": "x",
-        "iconOnly": true,
         "confirm": "Remove Ren'Py runtime patches from this game?",
         "disabledWhen": [
           {
@@ -307,7 +305,6 @@
         "label": "Reload",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "disabledWhen": [
           {
             "key": "moduleData.gameOnly",
@@ -320,7 +317,6 @@
         "label": "Reveal",
         "kind": "secondary",
         "icon": "folder",
-        "iconOnly": true,
         "disabledWhen": [
           {
             "key": "moduleData.gameOnly",
@@ -335,6 +331,7 @@
       {
         "id": "deleteBuild",
         "label": "Remove app bundle",
+        "icon": "trash",
         "kind": "danger",
         "confirm": "Remove the latest built app bundle?",
         "hiddenWhen": [
@@ -355,7 +352,6 @@
         "label": "Reload",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "autoRun": true,
         "resultFields": [
           {
@@ -374,7 +370,6 @@
         "label": "Reveal",
         "kind": "secondary",
         "icon": "folder",
-        "iconOnly": true,
         "disabledWhen": [
           {
             "key": "moduleData.extractedReady",
@@ -396,6 +391,7 @@
       {
         "id": "removeExtraction",
         "label": "Remove extracted files",
+        "icon": "trash",
         "kind": "danger",
         "confirm": "Remove extracted Ren'Py files?",
         "hiddenWhen": [
@@ -407,7 +403,8 @@
       },
       {
         "id": "live2DStatus",
-        "label": "Live2D status",
+        "label": "Refresh Live2D status",
+        "icon": "refresh",
         "kind": "secondary",
         "autoRun": true,
         "hiddenWhen": [
@@ -528,6 +525,13 @@
             "key": "gamePath",
             "endsWith": ".app"
           }
+        ]
+      },
+      {
+        "id": "renpyMod",
+        "label": "Universal Ren'Py Mod",
+        "actions": [
+          "chooseRenpyMod"
         ]
       }
     ]

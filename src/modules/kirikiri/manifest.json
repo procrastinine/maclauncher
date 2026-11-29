@@ -150,6 +150,7 @@
       {
         "id": "revealScripts",
         "label": "Reveal scripts",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [
           {

@@ -44,7 +44,7 @@ Each game's saves use a browser storage partition of their own and are also writ
 
 ## Tools
 
-The inspector's **Asset tools** group has these actions:
+The inspector's **Project data** and **Assets** groups have these actions:
 
 | Action | Tool | Output |
 | --- | --- | --- |

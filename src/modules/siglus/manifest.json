@@ -179,6 +179,7 @@
       {
         "id": "revealSource",
         "label": "Reveal source",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [{ "key": "moduleData.sourceExportDir", "falsy": true }]
       },

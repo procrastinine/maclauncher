@@ -14,7 +14,7 @@ export type ModuleUiCondition = {
   endsWith?: string;
 };
 
-export type ActionIconId = "refresh" | "x" | "folder" | "download";
+export type ActionIconId = "refresh" | "x" | "folder" | "download" | "trash";
 
 export type ModuleUiField = {
   key: string;
@@ -31,8 +31,8 @@ export type ModuleUiAction = {
   id: string;
   label: string;
   kind?: "primary" | "secondary" | "danger";
+  /** Shows the action as an icon-only button whose tooltip and accessible name are its label. */
   icon?: ActionIconId;
-  iconOnly?: boolean;
   confirm?: string;
   autoRun?: boolean;
   cancellable?: boolean;
@@ -53,7 +53,6 @@ export type ModuleUiGroup = {
   collapsed?: boolean;
   /** Holds actions no declared group lists. */
   generated?: boolean;
-  inlineActions?: boolean;
   hiddenWhen?: ModuleUiCondition[];
 };
 

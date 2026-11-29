@@ -53,7 +53,7 @@
       {"id": "processVideo", "label": "Process with neural model…", "inspector": false, "cancellable": true,
         "resultFields": [{"key": "output", "label": "Processed video", "format": "path"}]}
     ],
-    "actionGroups": [{"id": "video", "label": "Video processing", "inlineActions": true, "actions": ["inspectMedia", "previewVideo", "exportVideo"],
+    "actionGroups": [{"id": "video", "label": "Video processing", "actions": ["inspectMedia", "previewVideo", "exportVideo"],
       "note": "Preview the selected graphics settings or render compatible effects to a separate video file. Export uses a fixed output size."}]
   },
   "acknowledgments": [{"label": "mpv", "url": "https://mpv.io/"}, {"label": "uosc", "url": "https://github.com/tomasklaen/uosc"}, {"label": "thumbfast", "url": "https://github.com/po5/thumbfast"}]

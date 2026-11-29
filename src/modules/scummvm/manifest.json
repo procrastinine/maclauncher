@@ -104,6 +104,7 @@
       {
         "id": "revealExtraction",
         "label": "Reveal extracted files",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [
           {

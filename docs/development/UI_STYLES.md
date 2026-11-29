@@ -113,7 +113,7 @@ Other renderer, core and main-process files:
 
 ## Module actions, inputs and errors
 
-Module buttons are declared in each manifest, `src/modules/<moduleId>/manifest.json`, under `ui.actions` and `ui.actionGroups`. Each action can set `label`, `kind`, `icon`, `iconOnly`, `hiddenWhen` and `disabledWhen`, and it returns results through `resultFields`. Its handler is one of the `actions` exported by the module's `main.js`. The [UI field and action schema](MODULES.md#ui-field-and-action-schema) describes every property.
+Module buttons are declared in each manifest, `src/modules/<moduleId>/manifest.json`, under `ui.actions` and `ui.actionGroups`. Each action can set `label`, `kind`, `icon`, `hiddenWhen` and `disabledWhen`, and it returns results through `resultFields`. Its handler is one of the `actions` exported by the module's `main.js`. The [UI field and action schema](MODULES.md#ui-field-and-action-schema) describes every property.
 
 `GameDetails.tsx` renders these actions in its module action group block, and `App.tsx` handles their IPC and confirmations. For a confirmation, it calls `src/renderer/src/ui/confirm-action.ts`, which shows a native alert from `src/main/confirm-action.js` with Cancel as the default button and a second button naming the action.
 

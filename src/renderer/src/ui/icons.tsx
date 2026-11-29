@@ -101,6 +101,7 @@ export function ActionIcon({ icon, size = "1em" }: { icon: ActionIconId; size?: 
   if (icon === "refresh") return <RefreshIcon size={size} />;
   if (icon === "folder") return <FolderIcon size={size} />;
   if (icon === "download") return <DownloadIcon size={size} />;
+  if (icon === "trash") return <TrashIcon size={size} />;
   return <XIcon size={size} />;
 }
 

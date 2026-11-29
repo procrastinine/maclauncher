@@ -336,6 +336,7 @@
       {
         "id": "revealWindowsFiles",
         "label": "Open Windows files",
+        "icon": "folder",
         "kind": "secondary"
       }
     ],

@@ -91,7 +91,7 @@ Some game types support reversible patches to the game's files. For example, RPG
 
 ### Tools
 
-This section holds the game type's own tools, such as extractors, decompilers, plugin installers, app builders and video export. Each group shows its main action first, with related actions under **More…**, and results appear right below. See [Decompilers and extractors](/maclauncher/tools/decompilers-and-extractors/) and [Saves and cheats](/maclauncher/tools/saves-and-cheats/).
+This section holds the game type's own tools, such as extractors, decompilers, plugin installers, app builders and video export. Each group shows all of its actions in one row, with reload, reveal and remove as small icon buttons after the named actions, and results appear right below. See [Decompilers and extractors](/maclauncher/tools/decompilers-and-extractors/) and [Saves and cheats](/maclauncher/tools/saves-and-cheats/).
 
 ### Graphics
 

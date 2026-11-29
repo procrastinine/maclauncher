@@ -583,6 +583,7 @@
       {
         "id": "revealDecompiled",
         "label": "Reveal decompiled APK",
+        "icon": "folder",
         "kind": "secondary",
         "disabledWhen": [
           {

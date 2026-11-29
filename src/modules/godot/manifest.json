@@ -135,7 +135,6 @@
         "label": "Refresh status",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "autoRun": true,
         "resultFields": [
           {
@@ -154,7 +153,6 @@
         "label": "Reveal",
         "kind": "secondary",
         "icon": "folder",
-        "iconOnly": true,
         "disabledWhen": [
           {
             "key": "moduleData.extractedReady",
@@ -203,6 +201,7 @@
       {
         "id": "removeExtraction",
         "label": "Remove extracted files",
+        "icon": "trash",
         "kind": "danger",
         "confirm": "Remove extracted Godot files?",
         "hiddenWhen": [

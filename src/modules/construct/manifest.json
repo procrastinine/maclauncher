@@ -180,7 +180,6 @@
         "id": "refreshExtractionStatus",
         "label": "Refresh status",
         "icon": "refresh",
-        "iconOnly": true,
         "autoRun": true,
         "hiddenWhen": [
           {
@@ -219,6 +218,7 @@
       {
         "id": "revealExtraction",
         "label": "Reveal extracted files",
+        "icon": "folder",
         "disabledWhen": [
           {
             "key": "moduleData.extractedReady",
@@ -229,6 +229,7 @@
       {
         "id": "removeExtraction",
         "label": "Remove extracted files",
+        "icon": "trash",
         "kind": "danger",
         "confirm": "Remove extracted Construct files?",
         "hiddenWhen": [

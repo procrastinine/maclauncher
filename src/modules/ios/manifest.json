@@ -233,6 +233,7 @@
       {
         "id": "revealExtraction",
         "label": "Reveal extracted contents",
+        "icon": "folder",
         "kind": "secondary"
       }
     ],

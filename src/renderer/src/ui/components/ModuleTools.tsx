@@ -5,7 +5,6 @@ import { ActionIcon } from "../icons";
 import type { LibraryActions } from "./library-actions";
 import { HelpTip } from "./HelpTip";
 import { presentModuleFields } from "./module-tools-model";
-import { MenuButton } from "./Popover";
 import { ErrorText } from "./ErrorText";
 
 export function ModuleTools({ game, groups, actions, results, busy, cancelling = {}, error = null, onAction, onCancel, onRevealPath, unavailable }: {
@@ -34,36 +33,28 @@ export function ModuleTools({ game, groups, actions, results, busy, cancelling =
     return !visibleActions.length && !info.length && !resultGroups.length && !failure ? [] : [{ group, visibleActions, info, resultGroups, failure }];
   });
   return <>{shown.map(({ group: declared, visibleActions, info, resultGroups, failure }) => {
-    // Tools outside the declared groups collapse under "More tools" beside
-    // other groups; shown alone, they need no extra disclosure.
-    const group = declared.generated && shown.length === 1 ? { ...declared, label: "Game tools", collapsed: false } : declared;
+    // Tools outside the declared groups sit under "Other tools" beside other
+    // groups; shown alone, they are simply the game's tools.
+    const group = declared.generated && shown.length === 1 ? { ...declared, label: "Game tools" } : declared;
     const labelOverride = group.labelKey ? getByPath(game, group.labelKey) : null;
     const label = typeof labelOverride === "string" && labelOverride.trim() ? labelOverride.trim() : group.label;
     const help = group.note ? <HelpTip label={`About ${label}`}>{group.note}</HelpTip> : null;
     const running = visibleActions.filter(action => busy[action.id]);
-    const primary = visibleActions.find(action => action.kind === "primary") ||
-      visibleActions.find(action => !action.autoRun && !action.iconOnly) || visibleActions[0];
-    const supporting = visibleActions.filter(action => action !== primary);
-    const actionButton = (action: ModuleUiAction, inMenu = false) => {
-      const iconOnly = !inMenu && Boolean(action.icon && action.iconOnly);
-      // A tool's main action leads its group; the primary button style is kept for Play.
+    // Every action stays visible. Worded actions lead in declared order, and
+    // actions with an icon (reload, reveal, remove) follow as icon-only buttons
+    // whose tooltip and accessible name carry the label.
+    const ordered = [...visibleActions.filter(action => !action.icon), ...visibleActions.filter(action => action.icon)];
+    const actionButton = (action: ModuleUiAction) => {
+      // The primary button style is kept for Play.
       return <button key={action.id} type="button" className={["btn", "small",
-            action.kind === "danger" ? "danger" : "", iconOnly ? "iconOnly" : ""].filter(Boolean).join(" ")}
+            action.kind === "danger" ? "danger" : "", action.icon ? "iconOnly" : ""].filter(Boolean).join(" ")}
             disabled={Boolean(busy[action.id]) || Boolean(unavailable) || matchesAnyCondition(game, action.disabledWhen)}
             aria-busy={Boolean(busy[action.id]) || undefined}
             title={unavailable || action.label} aria-label={action.label} onClick={() => void onAction(game.gamePath, action.id, action)}>
-            {action.icon ? <><ActionIcon icon={action.icon} />{!iconOnly && <span>{action.label}</span>}</> : action.label}
+            {action.icon ? <ActionIcon icon={action.icon} /> : action.label}
           </button>;
     };
-    const controls = <div className="detailActions">
-      {group.collapsed ? visibleActions.map(action => actionButton(action, true)) : group.inlineActions ? visibleActions.map(action => actionButton(action)) : <>
-        {primary && actionButton(primary)}
-        {supporting.length > 0 && <MenuButton label="More…" ariaLabel={`More ${label.toLowerCase()} actions`} placement="side"
-          className="moduleToolMenu" popoverClassName="moduleToolMenuItems">
-          {supporting.map(action => actionButton(action, true))}
-        </MenuButton>}
-      </>}
-    </div>;
+    const controls = <div className="detailActions">{ordered.map(actionButton)}</div>;
     const activity = running.length > 0 && <div className="moduleToolActivity" role="status">
       {running.map(action => <div className="detailActions" key={action.id}>
         <span>{action.label.replace(/…$/, "")}…</span>

@@ -168,7 +168,6 @@
         "label": "Reload",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "autoRun": true
       },
       {
@@ -222,7 +221,6 @@
         "label": "Reload",
         "kind": "secondary",
         "icon": "refresh",
-        "iconOnly": true,
         "autoRun": true,
         "resultFields": [
           {
@@ -241,7 +239,6 @@
         "label": "Reveal",
         "kind": "secondary",
         "icon": "folder",
-        "iconOnly": true,
         "disabledWhen": [
           {
             "key": "moduleData.decryptedReady",
@@ -263,6 +260,7 @@
       {
         "id": "removeDecryption",
         "label": "Remove extracted files",
+        "icon": "trash",
         "kind": "danger",
         "confirm": "Remove extracted RPG Maker files?",
         "hiddenWhen": [

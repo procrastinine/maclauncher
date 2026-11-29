@@ -198,6 +198,7 @@
       {
         "id": "revealDecompiled",
         "label": "Reveal source",
+        "icon": "folder",
         "kind": "secondary",
         "hiddenWhen": [
           {

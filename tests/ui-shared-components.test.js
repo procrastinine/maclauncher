@@ -483,14 +483,14 @@ test('removing an account asks for confirmation first', async t => {
   });
 });
 
-test('module tool menus close after an action and share one error presentation', () => {
+test('module tools show every action without a menu and share one error presentation', () => {
   const game = createLibraryFixture().recents[0];
   const groups = [{ id: 'tools', label: 'Engine tools', actions: ['status', 'extract', 'repair', 'clean'] }];
   const actions = ['status', 'extract', 'repair', 'clean'].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) }));
   const markup = renderToStaticMarkup(React.createElement(ui.ModuleTools, { game, groups, actions, results: {}, busy: {}, cancelling: {},
     error: { actionId: 'repair', message: 'Error: Repair failed' }, onAction() {}, onCancel() {}, onRevealPath() {} }));
-  assert.match(markup, /class="popoverAnchor moduleToolMenu"/);
-  assert.match(markup, /popover="auto" class="moduleToolMenuItems"/);
+  for (const label of ['Status', 'Extract', 'Repair', 'Clean']) assert.match(markup, new RegExp(`aria-label="${label}">${label}</button>`));
+  assert.doesNotMatch(markup, /moduleToolMenu|More…/);
   assert.match(markup, /<span class="errorMessage">Repair failed<\/span>/);
   assert.doesNotMatch(markup, /Error: Repair failed/);
 });

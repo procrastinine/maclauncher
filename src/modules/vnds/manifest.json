@@ -30,7 +30,7 @@
   },
   "supports": {"saveLocation": true, "saveEditing": true, "cheats": false, "cheatsPatcher": false},
   "settingsDefaults": {"defaultRuntime": "vnds_love"},
-  "ui": {"actions": [{"id": "showScripts", "label": "Show scripts"}]},
+  "ui": {"actions": [{"id": "showScripts", "label": "Show scripts", "icon": "folder"}]},
   "acknowledgments": [
     {"label": "VNDS-LOVE", "url": "https://github.com/ajusa/VNDS-LOVE"},
     {"label": "VNDS format reference", "url": "https://github.com/BASLQC/vnds"}

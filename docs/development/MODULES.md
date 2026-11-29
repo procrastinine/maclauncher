@@ -415,7 +415,7 @@ The inspector builds a module's information rows, launch choices and action butt
 | --- | --- |
 | `id`, `label` | Required |
 | `kind` | `primary`, `secondary` or `danger` |
-| `icon`, `iconOnly` | Optional button icon, and whether the button shows only the icon |
+| `icon` | `refresh`, `folder`, `trash`, `x` or `download`. An action with an icon is an icon-only button whose tooltip and accessible name are its label: `folder` for actions that open a location in Finder, `refresh` for reloads and status checks, `trash` for removing generated output |
 | `confirm` | Confirmation prompt text |
 | `autoRun` | Run when the section expands, for status probes |
 | `inspector` | `false` for actions shown by a specialized control, such as a cheats panel; their metadata and backend actions stay available there |
@@ -442,11 +442,10 @@ Conditions in `hiddenWhen` and `disabledWhen` have a `key`, the dotted path in t
 | `actions` | Ordered list of action IDs |
 | `note` | Help text shown by the group's question-mark button |
 | `collapsed` | Place advanced actions in a native disclosure |
-| `inlineActions` | Show a compact group of related actions together |
 
-An expanded group shows its primary action and puts supporting actions in **More…**. When a disclosure is closed, running status, Cancel for cancellable actions and results stay visible. An absolute path in a `path` result field appears as a labeled **Reveal** button that opens the location in Finder, and numeric results stay visible, including zero.
+A group shows every visible action on its row: worded actions first in declared order, then icon actions in declared order. When a disclosure is closed, running status, Cancel for cancellable actions and results stay visible. An absolute path in a `path` result field appears as a labeled **Reveal** button that opens the location in Finder, and numeric results stay visible, including zero.
 
-Declared inspector actions left out of every group appear under More tools, and a module with no groups shows its actions in one Game tools group. Backend operations without inspector metadata are not shown in the inspector.
+Declared inspector actions left out of every group appear in an **Other tools** group, and a module with no groups shows its actions in one Game tools group. Backend operations without inspector metadata are not shown in the inspector.
 
 ## Module hooks (main.js)
 

@@ -484,6 +484,7 @@
       {
         "id": "revealExport",
         "label": "Show export",
+        "icon": "folder",
         "kind": "secondary",
         "disabledWhen": [
           {
