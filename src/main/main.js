@@ -2920,7 +2920,7 @@ let electronGameHost;
 async function createGameWindow(gameEntry, options = {}) {
   if (!electronGameHost) {
     electronGameHost = createElectronGameHost({
-      electron: { app, BrowserWindow, dialog, ipcMain, Menu, shell, session, nativeImage },
+      electron: { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell, session, nativeImage, nativeTheme, screen },
       userDataDir, logger, policies: gamePoliciesByWebContentsId,
       loadSettings, resolveRuntimeSettingsForEntry, resolveModuleSettings,
       resolveRuntimeSupportForEntry: (mod, info, entry, moduleSettings) => resolveRuntimeSupportForEntry(mod, info, entry, moduleSettings,
@@ -2933,6 +2933,9 @@ async function createGameWindow(gameEntry, options = {}) {
       attachWebContentsLogging, attachDevToolsShortcut, attachDevToolsAutoOpen, openDevToolsForWindow,
       isDebug, isSmoke
     });
+    // The game window's IPC (window control, NW.js compatibility, clipboard and
+    // window.prompt) is the same in this process as in the standalone host.
+    electronGameHost.installIpc();
   }
   return electronGameHost.createGameWindow(gameEntry, {
     ...options,
@@ -5453,142 +5456,6 @@ ipcMain.handle("launcher:openExternal", async (_event, url) => {
     logger.error("[shell] openExternal failed", String(e?.message || e));
     return false;
   }
-});
-
-ipcMain.on("maclauncher:debug:openDevTools", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  openDevToolsForWindow(win, "ipc");
-});
-
-ipcMain.on("maclauncher:debug:focusWindow", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.show();
-  win.focus();
-});
-
-ipcMain.on("maclauncher:debug:closeWindow", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.close();
-});
-
-ipcMain.on("maclauncher:game:reload", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.webContents.reloadIgnoringCache();
-});
-
-ipcMain.on("maclauncher:window:show", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.show();
-});
-
-ipcMain.on("maclauncher:window:hide", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.hide();
-});
-
-ipcMain.on("maclauncher:window:maximize", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.maximize();
-});
-
-ipcMain.on("maclauncher:window:minimize", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.minimize();
-});
-
-ipcMain.on("maclauncher:window:restore", event => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.restore();
-});
-
-ipcMain.on("maclauncher:window:moveTo", (event, x, y) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  const nx = Number(x);
-  const ny = Number(y);
-  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
-  win.setPosition(Math.round(nx), Math.round(ny));
-});
-
-ipcMain.on("maclauncher:window:resizeTo", (event, w, h, options) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || win.isDestroyed()) return;
-  const nw = Number(w);
-  const nh = Number(h);
-  if (!Number.isFinite(nw) || !Number.isFinite(nh)) return;
-  const opts = options && typeof options === "object" ? options : null;
-  const mode = opts?.mode === "outer" ? "outer" : "content";
-  const nextW = Math.max(200, Math.round(nw));
-  const nextH = Math.max(200, Math.round(nh));
-  const wasResizable = win.isResizable();
-  if (!wasResizable) win.setResizable(true);
-  if (mode === "outer") {
-    win.setSize(nextW, nextH);
-  } else {
-    win.setContentSize(nextW, nextH);
-  }
-  try {
-    if (mode === "outer") {
-      const [ow, oh] = win.getSize();
-      if (ow !== nextW || oh !== nextH) {
-        win.setContentSize(nextW, nextH);
-      }
-    } else {
-      const [cw, ch] = win.getContentSize();
-      if (cw !== nextW || ch !== nextH) {
-        win.setSize(nextW, nextH);
-      }
-    }
-  } catch {}
-  if (!wasResizable) win.setResizable(false);
-});
-
-ipcMain.on("maclauncher:window:setAlwaysOnTop", (event, flag) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.setAlwaysOnTop(Boolean(flag));
-});
-
-ipcMain.on("maclauncher:window:setResizable", (event, flag) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) return;
-  win.setResizable(Boolean(flag));
-});
-
-ipcMain.on("maclauncher:shell:openExternal", (_event, url) => {
-  if (typeof url !== "string") return;
-
-  try {
-    const policy = gamePoliciesByWebContentsId.get(_event.sender.id);
-    if (!policy?.allowExternal) {
-      logger.warn(`[shell] blocked openExternal ${url}`);
-      return;
-    }
-  } catch {
-    logger.warn(`[shell] blocked openExternal ${url}`);
-    return;
-  }
-
-  try {
-    const u = new URL(url);
-    if (!["http:", "https:", "mailto:", "file:"].includes(u.protocol)) {
-      logger.warn(`[shell] blocked openExternal protocol ${u.protocol} ${url}`);
-      return;
-    }
-  } catch {}
-
-  shell.openExternal(url).catch(e => {
-    logger.error("[shell] openExternal failed", String(e?.message || e));
-  });
 });
 
 app.on("activate", () => {

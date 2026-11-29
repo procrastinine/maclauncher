@@ -38,7 +38,12 @@ function fakeElectron({ loadURL, constructError, response = 0, visibility } = {}
         openDevTools: config => { wc.devtools = true; wc.devtoolsConfig = config; },
         focusDevTools: () => { wc.devtoolsFocused = true; },
         reloadIgnoringCache: () => this.calls.push(["reload"]),
-        send: (...args) => this.calls.push(["send", ...args])
+        send: (...args) => this.calls.push(["send", ...args]),
+        ipc: new EventEmitter(),
+        focus: () => { wc.focused = (wc.focused || 0) + 1; },
+        closeDevTools: () => { wc.devtools = false; },
+        capturePage: async () => ({ isEmpty: () => false, toPNG: () => Buffer.from("png"), toJPEG: () => Buffer.from("jpeg") }),
+        session: { clearCache: async () => { wc.cacheCleared = true; } }
       });
       wc.setWebRTCIPHandlingPolicy = value => {wc.rtcPolicy = value;};
       this.wc = wc;
@@ -64,7 +69,12 @@ function fakeElectron({ loadURL, constructError, response = 0, visibility } = {}
       this.destroyed = true;
       this.emit("closed");
     }
-    close() { this.calls.push(["close"]); this.destroy(); }
+    close() {
+      this.calls.push(["close"]);
+      let prevented = false;
+      this.emit("close", { preventDefault: () => { prevented = true; } });
+      if (!prevented) this.destroy();
+    }
     show() { this.calls.push(["show"]); }
     hide() { this.calls.push(["hide"]); }
     focus() { this.calls.push(["focus"]); }
@@ -73,7 +83,6 @@ function fakeElectron({ loadURL, constructError, response = 0, visibility } = {}
     restore() { this.calls.push(["restore"]); }
     isFullScreen() { return Boolean(this.fullScreen); }
     setFullScreen(value) { this.fullScreen = value; this.calls.push(["fullScreen", value]); }
-    setPosition(...args) { this.calls.push(["position", ...args]); }
     setAlwaysOnTop(value) { this.calls.push(["alwaysOnTop", value]); }
     isResizable() { return this.resizable; }
     setResizable(value) { this.resizable = value; this.calls.push(["resizable", value]); }
@@ -81,20 +90,51 @@ function fakeElectron({ loadURL, constructError, response = 0, visibility } = {}
     setContentSize(...args) { this.size = args; this.calls.push(["contentSize", ...args]); }
     getSize() { return this.size; }
     getContentSize() { return this.size; }
+    getBounds() { return { x: 100, y: 80, width: this.size[0], height: this.size[1] }; }
+    setPosition(...args) { this.calls.push(["position", ...args]); }
+    isKiosk() { return Boolean(this.kiosk); }
+    setKiosk(value) { this.kiosk = value; this.calls.push(["kiosk", value]); }
+    isAlwaysOnTop() { return false; }
+    isMaximized() { return false; }
+    isMinimized() { return false; }
+    isVisible() { return true; }
+    isFocused() { return true; }
+    blur() { this.calls.push(["blur"]); }
+    unmaximize() { this.calls.push(["unmaximize"]); }
+    center() { this.calls.push(["center"]); }
+    setMinimumSize(...args) { this.calls.push(["minimumSize", ...args]); }
+    flashFrame(value) { this.calls.push(["flash", value]); }
+    setProgressBar(value) { this.calls.push(["progress", value]); }
     static getFocusedWindow() { return BrowserWindow.focusedWindow; }
   }
   const app = new EventEmitter();
+  const badges = [];
   Object.assign(app, {
     isPackaged: true, whenReady: async () => {}, setName() {},
     getPath: () => os.tmpdir(), setPath() {}, quit() {},
-    commandLine: { appendSwitch() {} }
+    commandLine: { appendSwitch() {} }, dock: { setBadge: value => badges.push(value) }
   });
+  const clipboardData = { text: "", html: "", rtf: "", image: null };
+  const image = bytes => ({ bytes, isEmpty: () => !bytes, toPNG: () => Buffer.from(`png:${bytes}`), toJPEG: () => Buffer.from(`jpeg:${bytes}`) });
+  const clipboard = {
+    readText: () => clipboardData.text, readHTML: () => clipboardData.html, readRTF: () => clipboardData.rtf,
+    readImage: () => clipboardData.image || image(""),
+    write: data => { Object.assign(clipboardData, { text: "", html: "", rtf: "", image: null }, data); },
+    clear: () => Object.assign(clipboardData, { text: "", html: "", rtf: "", image: null }),
+    availableFormats: () => [clipboardData.text && "text/plain", clipboardData.html && "text/html", "application/x-other"].filter(Boolean)
+  };
+  const nativeImage = { createFromDataURL: url => image(url), createFromBuffer: buffer => image(buffer.toString("base64")) };
+  const screen = { getAllDisplays: () => [{ id: 7, bounds: { x: 0, y: 0, width: 1512, height: 982 },
+    workArea: { x: 0, y: 32, width: 1512, height: 950 }, scaleFactor: 2, internal: true, rotation: 0, touchSupport: "unknown" }] };
+  const opened = [], revealed = [];
   let menu = { previous: true };
   const electron = {
     app, BrowserWindow, ipcMain: new EventEmitter(),
     ...(visibility ? {systemPreferences: visibility.systemPreferences} : {}),
     dialog: { showMessageBox: async (...args) => { dialogs.push(args); return { response }; } },
-    shell: { openExternal: async url => externalUrls.push(url) },
+    shell: { openExternal: async url => externalUrls.push(url), openPath: async file => { opened.push(file); return ""; },
+      showItemInFolder: file => revealed.push(file) },
+    clipboard, nativeImage, screen, nativeTheme: { shouldUseDarkColors: false },
     Menu: {
       getApplicationMenu: () => menu,
       setApplicationMenu: next => { menu = next; },
@@ -115,7 +155,7 @@ function fakeElectron({ loadURL, constructError, response = 0, visibility } = {}
       }
     }
   };
-  return { electron, windows, sessions, dialogs, externalUrls };
+  return { electron, windows, sessions, dialogs, externalUrls, clipboardData, opened, revealed, badges };
 }
 
 function fixture(t, { hosted, hooks, fakeOptions } = {}) {
@@ -705,4 +745,231 @@ test("the packaged bootstrap route starts the runtime module when it is required
   `], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "HOST_STARTED");
+});
+
+const { preferredPort } = require("../src/core/static-server");
+const { createPromptDialogs } = require("../src/modules/shared/web/runtime/prompt-dialog");
+const PROMPT = "maclauncher:dialog:prompt";
+const promptWindow = (windows, parent) => windows.filter(win => win.config.parent === parent).at(-1);
+const decodedPage = win => decodeURIComponent(win.url.slice(win.url.indexOf(",") + 1));
+
+test("window.prompt opens a sandboxed modal sheet of the game window and returns the entered text", { skip: denied('loopback') }, async t => {
+  const { host, entry, electron, windows, sessions } = fixture(t, { hooks: { platform: "darwin" } });
+  host.installIpc();
+  const { win } = await host.createGameWindow(entry);
+  const event = { sender: win.webContents };
+  electron.ipcMain.emit(PROMPT, event, "Name <the> \"hero\"?", "Ralph & co");
+  await settle();
+  const modal = promptWindow(windows, win);
+  assert.ok(modal, "a prompt window is created for the game window");
+  assert.equal(Object.hasOwn(event, "returnValue"), false, "the game page stays blocked until the dialog closes");
+  assert.equal(modal.config.modal, true);
+  assert.equal(modal.config.show, false);
+  const prefs = modal.config.webPreferences;
+  assert.deepEqual([prefs.nodeIntegration, prefs.contextIsolation, prefs.sandbox, prefs.devTools], [false, true, true, false]);
+  assert.equal(prefs.preload, path.resolve(__dirname, "../src/modules/shared/web/preload/prompt-dialog.js"));
+  assert.equal(prefs.session, sessions.get("maclauncher-prompt-dialog"));
+  assert.deepEqual(requestPolicy(prefs.session, "https://example.com/"), { cancel: true });
+  const page = decodedPage(modal);
+  assert.match(modal.url, /^data:text\/html;charset=utf-8,/);
+  assert.match(page, /Content-Security-Policy" content="default-src 'none'; style-src 'sha256-[^']+'; script-src 'sha256-[^']+'/);
+  assert.ok(page.includes("<h1>Sample Game</h1>"), "the dialog names the game");
+  assert.ok(page.includes("Name &lt;the&gt; &quot;hero&quot;?"));
+  assert.ok(page.includes('value="Ralph &amp; co"'));
+  modal.webContents.ipc.emit("maclauncher:prompt:ready", {}, 131.2);
+  assert.deepEqual(modal.calls.slice(-2), [["contentSize", 420, 132], ["show"]]);
+  modal.webContents.ipc.emit("maclauncher:prompt:submit", {}, "Alice");
+  await settle();
+  assert.equal(event.returnValue, "Alice");
+  assert.equal(modal.isDestroyed(), true);
+  assert.deepEqual(win.calls.at(-1), ["focus"], "focus returns to the game");
+  assert.equal(win.webContents.focused, 1);
+});
+
+test("a cancelled, closed or failed prompt returns null and never leaves the game blocked", { skip: denied('loopback') }, async t => {
+  const loads = { fail: false };
+  const { host, entry, electron, windows } = fixture(t, { hooks: { platform: "linux" }, fakeOptions: {
+    loadURL: async win => { if (win.config.parent && loads.fail) throw new Error("dialog failed to load"); }
+  } });
+  host.installIpc();
+  const { win } = await host.createGameWindow(entry);
+  const ask = (sender = win.webContents) => { const event = { sender }; electron.ipcMain.emit(PROMPT, event, "Question", ""); return event; };
+
+  const cancelled = ask(); await settle();
+  promptWindow(windows, win).webContents.ipc.emit("maclauncher:prompt:ready", {}, 100);
+  assert.ok(promptWindow(windows, win).calls.some(call => call[0] === "position"), "elsewhere the dialog is centered over the game");
+  promptWindow(windows, win).webContents.ipc.emit("maclauncher:prompt:cancel", {});
+  await settle(); assert.equal(cancelled.returnValue, null);
+
+  const closedByControl = ask(); await settle();
+  const second = ask(); await settle();
+  assert.equal(second.returnValue, null, "one prompt at a time per game window");
+  promptWindow(windows, win).close();
+  await settle(); assert.equal(closedByControl.returnValue, null);
+
+  const failedFrame = ask(); await settle();
+  promptWindow(windows, win).webContents.emit("did-fail-load", {}, -2, "failed", "data:", true);
+  await settle(); assert.equal(failedFrame.returnValue, null);
+
+  const crashed = ask(); await settle();
+  promptWindow(windows, win).webContents.emit("render-process-gone", {}, { reason: "crashed" });
+  await settle(); assert.equal(crashed.returnValue, null);
+
+  loads.fail = true;
+  const failedLoad = ask(); await settle(); await settle();
+  assert.equal(failedLoad.returnValue, null);
+  loads.fail = false;
+
+  const unowned = ask({ id: 999 });
+  assert.equal(unowned.returnValue, null);
+
+  const gameClosed = ask(); await settle();
+  const modal = promptWindow(windows, win);
+  win.destroy();
+  await settle();
+  assert.equal(gameClosed.returnValue, null);
+  assert.equal(modal.isDestroyed(), true);
+});
+
+test("a prompt dialog that never reports ready closes with null", async () => {
+  const fake = fakeElectron();
+  const parent = new fake.electron.BrowserWindow({ width: 800, height: 600 });
+  const prompts = createPromptDialogs({ BrowserWindow: fake.electron.BrowserWindow, session: fake.electron.session,
+    logger: quietLogger, loadTimeoutMs: 5 });
+  const answer = await prompts.show(parent, "Never shown", "x");
+  assert.equal(answer, null);
+  assert.equal(fake.windows[1].isDestroyed(), true);
+  assert.equal(await prompts.show(parent, "Again", ""), null, "a finished prompt frees the game window for the next one");
+});
+
+test("NW.js close requests go to the page while it listens; close(true), navigation and a hung page end that", { skip: denied('loopback') }, async t => {
+  const { host, entry, electron } = fixture(t);
+  host.installIpc();
+  const { win } = await host.createGameWindow(entry);
+  const sender = { sender: win.webContents };
+  electron.ipcMain.emit("maclauncher:window:interceptClose", sender, true);
+  win.close();
+  assert.equal(win.isDestroyed(), false);
+  assert.deepEqual(win.calls.at(-1), ["send", "maclauncher:window:closeRequested"]);
+  win.webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
+  win.close();
+  assert.equal(win.isDestroyed(), false, "an in-page navigation keeps the listener");
+  win.webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+  electron.ipcMain.emit("maclauncher:window:interceptClose", sender, true);
+  win.close();
+  assert.equal(win.isDestroyed(), false, "the new page registered its own listener");
+  const other = await host.createGameWindow(entry);
+  const otherSender = { sender: other.win.webContents };
+  electron.ipcMain.emit("maclauncher:window:interceptClose", otherSender, true);
+  other.win.webContents.emit("unresponsive");
+  other.win.close();
+  assert.equal(other.win.isDestroyed(), true, "a hung page cannot keep its window open");
+  win.webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+  win.close();
+  assert.equal(win.isDestroyed(), true, "a new page has no listener until it registers one");
+  const third = await host.createGameWindow(entry);
+  electron.ipcMain.emit("maclauncher:window:interceptClose", { sender: third.win.webContents }, true);
+  electron.ipcMain.emit("maclauncher:debug:closeWindow", { sender: third.win.webContents }, true);
+  assert.equal(third.win.isDestroyed(), true);
+});
+
+test("NW.js window, shell, clipboard and screen requests reach only the owned game window", { skip: denied('loopback') }, async t => {
+  const f = fixture(t);
+  f.host.installIpc();
+  const protectedGame = await f.host.createGameWindow(f.entry);
+  const { win } = await f.host.createGameWindow(f.entry, { runtimeSettings: { enableProtections: false } });
+  const request = (channel, ...args) => { const event = { sender: win.webContents }; f.electron.ipcMain.emit(channel, event, ...args); return event.returnValue; };
+  const unowned = { sender: { id: win.webContents.id } };
+  f.electron.ipcMain.emit("maclauncher:window:getState", unowned);
+  assert.equal(unowned.returnValue, null);
+  win.wc.devtools = true;
+  assert.deepEqual(request("maclauncher:window:getState"), { fullScreen: false, kiosk: false, alwaysOnTop: false,
+    maximized: false, minimized: false, visible: true, focused: true, devToolsOpen: true });
+  request("maclauncher:debug:closeDevTools");
+  request("maclauncher:window:setKiosk", true); request("maclauncher:window:toggleKiosk");
+  request("maclauncher:window:blur"); request("maclauncher:window:unmaximize"); request("maclauncher:window:center");
+  request("maclauncher:window:setMinimumSize", 320.4, 240); request("maclauncher:window:setMinimumSize", "bad", 240);
+  request("maclauncher:window:requestAttention", true); request("maclauncher:window:setProgressBar", "bad");
+  request("maclauncher:window:setBadgeLabel", "2");
+  assert.equal(win.wc.devtools, false);
+  assert.deepEqual(win.calls, [["kiosk", true], ["kiosk", false], ["blur"], ["unmaximize"], ["center"],
+    ["minimumSize", 320, 240], ["flash", true], ["progress", -1]]);
+  assert.deepEqual(f.badges, ["2"]);
+
+  f.clipboardData.text = "copied";
+  f.clipboardData.html = "<b>x</b>";
+  assert.equal(request("maclauncher:clipboard:read", "text"), "copied");
+  assert.equal(request("maclauncher:clipboard:read", "html"), "<b>x</b>");
+  assert.equal(request("maclauncher:clipboard:read", "png"), null);
+  assert.deepEqual(request("maclauncher:clipboard:availableTypes"), ["text", "html"]);
+  assert.equal(request("maclauncher:clipboard:write", [{ type: "text", data: "hello" }, { type: "png", data: "data:image/png;base64,AA==" }]), true);
+  assert.equal(f.clipboardData.text, "hello");
+  assert.equal(request("maclauncher:clipboard:read", "png", true), Buffer.from("png:data:image/png;base64,AA==").toString("base64"));
+  assert.match(request("maclauncher:clipboard:read", "jpeg"), /^data:image\/jpeg;base64,/);
+  assert.equal(request("maclauncher:clipboard:write", [{ type: "unknown", data: "x" }]), false);
+  assert.equal(request("maclauncher:clipboard:clear"), true);
+  assert.equal(f.clipboardData.text, "");
+  assert.deepEqual(request("maclauncher:screen:getAll"), [{ id: 7, bounds: { x: 0, y: 0, width: 1512, height: 982 },
+    work_area: { x: 0, y: 32, width: 1512, height: 950 }, scaleFactor: 2, isBuiltIn: true, rotation: 0, touchSupport: 0 }]);
+
+  assert.equal(request("maclauncher:shell:openExternal", "https://example.com/"), true);
+  assert.equal(request("maclauncher:shell:openExternal", "javascript:alert(1)"), false);
+  const blocked = { sender: protectedGame.win.webContents };
+  f.electron.ipcMain.emit("maclauncher:shell:openExternal", blocked, "https://blocked.example/");
+  assert.equal(blocked.returnValue, false, "a game without network access opens no external page");
+  f.host.policies.set(protectedGame.win.webContents.id, { allowExternal: true, enableProtections: true });
+  const protectedFile = { sender: protectedGame.win.webContents };
+  f.electron.ipcMain.emit("maclauncher:shell:openExternal", protectedFile, "file:///Applications/Tool.app");
+  assert.equal(protectedFile.returnValue, false, "Block child processes also blocks file addresses");
+  assert.equal(request("maclauncher:shell:openItem", "/tmp/readme.txt"), true);
+  assert.equal(request("maclauncher:shell:openItem", "relative.txt"), false);
+  const protectedItem = { sender: protectedGame.win.webContents };
+  f.electron.ipcMain.emit("maclauncher:shell:openItem", protectedItem, "/tmp/tool.command");
+  assert.equal(protectedItem.returnValue, false, "Block child processes also blocks opening files");
+  assert.equal(request("maclauncher:shell:showItemInFolder", "/tmp/save/file1.rpgsave"), true);
+  request("maclauncher:app:clearCache");
+  request("maclauncher:window:capturePage", 4, "png");
+  await settle();
+  assert.deepEqual(f.externalUrls, ["https://example.com/"]);
+  assert.deepEqual(f.opened, ["/tmp/readme.txt"]);
+  assert.deepEqual(f.revealed, ["/tmp/save/file1.rpgsave"]);
+  assert.equal(win.wc.cacheCleared, true);
+  assert.deepEqual(win.calls.at(-1), ["send", "maclauncher:window:capturePageResult", 4, Buffer.from("png")]);
+  win.emit("enter-full-screen");
+  assert.deepEqual(win.calls.at(-1), ["send", "maclauncher:window:event", "enter-fullscreen"]);
+});
+
+test("window.open keeps the game's pages in a sandboxed window that closes with the game and sends other sites to the browser", { skip: denied('loopback') }, async t => {
+  const f = fixture(t);
+  const protectedGame = await f.host.createGameWindow(f.entry);
+  const handler = protectedGame.win.webContents.windowOpenHandler;
+  const local = handler({ url: `${protectedGame.origin}/help.html` });
+  assert.equal(local.action, "allow");
+  assert.deepEqual(local.overrideBrowserWindowOptions.webPreferences, { nodeIntegration: false, contextIsolation: true, sandbox: true, devTools: false });
+  assert.deepEqual(handler({ url: "https://example.com/" }), { action: "deny" });
+  assert.deepEqual(handler({ url: "file:///etc/hosts" }), { action: "deny" });
+  const child = new f.electron.BrowserWindow({ width: 900, height: 700 });
+  protectedGame.win.webContents.emit("did-create-window", child);
+  assert.equal(child.webContents.rtcPolicy, "disable_non_proxied_udp", "the child follows the game's network isolation");
+  assert.deepEqual(child.webContents.windowOpenHandler({ url: `${protectedGame.origin}/more.html` }), { action: "deny" });
+  protectedGame.win.close();
+  assert.equal(child.isDestroyed(), true);
+  const online = await f.host.createGameWindow(f.entry, { runtimeSettings: { enableProtections: false } });
+  assert.deepEqual(online.win.webContents.windowOpenHandler({ url: "https://example.com/news" }), { action: "deny" });
+  await settle();
+  assert.deepEqual(f.externalUrls, ["https://example.com/news"]);
+});
+
+test("a hosted game keeps its origin across launches and receives its profile directory as App.dataPath", async t => {
+  const f = fixture(t);
+  const { win, origin } = await f.host.createGameWindow(f.entry);
+  assert.equal(f.servers[0].options.port, preferredPort("game-1"));
+  assert.equal(origin, `http://127.0.0.1:${f.servers[0].port}`);
+  assert.equal(preloadValue(win, "app-data-dir"), require("../src/modules/shared/game-data").resolveGamePartitionDir(f.userDataDir, "game-1"));
+});
+
+test("the launcher's in-process game host uses the host's game IPC rather than copies of it", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/main/main.js"), "utf8");
+  assert.match(source, /electronGameHost\.installIpc\(\)/);
+  assert.doesNotMatch(source, /ipcMain\.on\("maclauncher:(window|debug|shell):/);
 });

@@ -36,6 +36,7 @@ const moduleId = decodeArg(parseArgValue("--maclauncher-module=")) || "unknown";
 const runtimeId = decodeArg(parseArgValue("--maclauncher-runtime=")) || "electron";
 const gameDir = decodeArg(parseArgValue("--maclauncher-game-dir="));
 const gameDataDir = decodeArg(parseArgValue("--maclauncher-game-data-dir="));
+const appDataDir = decodeArg(parseArgValue("--maclauncher-app-data-dir="));
 const contentRootDir = decodeArg(parseArgValue("--maclauncher-content-root="));
 const indexHtml = decodeArg(parseArgValue("--maclauncher-index-html="));
 const nwjsVersionArg = parseArgValue("--maclauncher-nwjs-version=");
@@ -104,6 +105,7 @@ const config = {
   runtimeId,
   gameDir,
   gameDataDir,
+  appDataDir,
   contentRootDir,
   indexHtml,
   nwjsVersion,
@@ -143,6 +145,8 @@ exposeInMainWorld("MacLauncher", {
     ipcRenderer.send("maclauncher:game:reload");
   }
 });
+
+require("./hosted-browser").installHostedBrowserApis({ ipcRenderer, target: window });
 
 function dispatchToolsEvent(action) {
   const eventName =

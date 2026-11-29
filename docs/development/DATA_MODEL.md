@@ -54,7 +54,7 @@ MacLauncher links each game's Electron partition to `games/<gameId>/partition/`,
 | `effects/app-copy/recovered/<snapshot-id>/` | Copied executables or `Info.plist` files that had changed when the copy was refreshed, under `files/` at their relative paths, with `record.json`. These snapshots are never launched, rewritten or removed automatically |
 | `modules/<moduleId>/` | Module-specific data |
 | `runtimes/<runtimeId>/` | Runtime-specific data, such as wrappers, profiles and prepared files |
-| `partition/` | Target of the game's Electron storage partition link |
+| `partition/` | Target of the game's Electron storage partition link, and `nw.App.dataPath` for a game in MacLauncher's Electron |
 
 To tell whether a game file has changed since its cached facts were recorded, MacLauncher keeps file-change records. Each record holds the file's size, modification time and inode. The device number is left out, so unchanged game files on a reconnected volume still match, and records from earlier MacLauncher versions that list the device number are compared without it. Metadata and archive hashes from earlier versions also stay usable while they match. A hash that does not match leads to one ordinary refresh, which then records the file's size, modification time and inode instead; existing archive folders stay in place.
 

@@ -31,6 +31,34 @@ The host keeps the game's original window behavior:
 
 The host serves game files from a local loopback server, which handles media byte ranges, HEAD requests, stream failures and safe asset paths. If the window cannot be set up, the host closes the server and removes the session's permissions. A host that keeps running after the launcher stops capturing its startup output still writes its runtime diagnostics to the profile log.
 
+Each game is served from the same loopback port at every launch, a port derived from the game's ID, so the page's origin stays the same and `localStorage`, IndexedDB and other web storage persist between launches in the game's storage partition. When that port is taken, the host uses a free port for that launch. Launches with network isolation use the same port.
+
+#### Browser dialogs and windows
+
+- `window.prompt(message, default)` opens a dialog attached to the game window, as a sheet on macOS and centered over the game window elsewhere. It names the game and shows the message, a text field holding the default text, selected, and Cancel and OK. Return accepts and Escape cancels. The game page waits until the dialog closes, as in a browser, and receives the entered text, or `null` when the dialog is cancelled or closed. A dialog that cannot be shown, or whose game window closes, also returns `null`. Each game window shows one prompt at a time. The dialog page has no Node access and a content security policy that allows only its own style and script.
+- `alert` and `confirm` use Electron's native dialogs, which macOS attaches to the game window as sheets.
+- `window.open` with one of the game's own pages opens it in a separate browser window without Node access, which follows the game's network rules and closes with the game. An `http`, `https` or `mailto` address on another site opens in the default browser when the game has network access, and `window.open` returns a window handle; without network access nothing opens and it returns `null`. Links with `target="_blank"` follow the same rules.
+
+#### NW.js compatibility
+
+Games written for NW.js find a `nw` object, also returned by `require("nw.gui")` and `require("nw")`:
+
+| Member | Behavior in MacLauncher's Electron |
+| --- | --- |
+| `Window.get()`, `Window.getAll()` | The game's window. Its `x`, `y`, `width`, `height`, `title` and `zoomLevel` read and change the window; `isFullscreen`, `isKioskMode` and `isAlwaysOnTop` report its state; `window` is the page's `window`. |
+| Window methods | `moveTo`, `moveBy`, `resizeTo`, `resizeBy`, `setInnerWidth`, `setInnerHeight`, `focus`, `blur`, `show`, `hide`, `maximize`, `unmaximize`, `minimize`, `restore`, `enterFullscreen`, `leaveFullscreen`, `toggleFullscreen`, the kiosk methods, `showDevTools`, `closeDevTools`, `isDevToolsOpen`, `reload`, `setMinimumSize`, `setMaximumSize`, `setResizable`, `setAlwaysOnTop`, `setVisibleOnAllWorkspaces`, `setPosition("center")`, `requestAttention`, `setProgressBar`, `setBadgeLabel`, `capturePage`, `print` and `eval` act on the game's window. |
+| Window events | `close`, `focus`, `blur`, `resize`, `loaded`, `maximize`, `unmaximize`, `minimize`, `restore`, `enter-fullscreen`, `leave-fullscreen`, `zoom`, `devtools-opened`, `devtools-closed` and `capturepagedone`. While the page has a `close` listener, a close request (the close button, Command-W or `window.close()`) goes to the listener and the window stays open; `close(true)` and `App.quit()` close it. A page reload is not a close request. A page that has stopped responding does not keep its window open. |
+| `App` | `argv`, `fullArgv`, `filteredArgv`, `manifest` (the game's `package.json`), `startPath` (the content root), `dataPath`, `quit`, `closeAllWindows`, `clearCache` and `getProxyForURL`, which returns `DIRECT`. `dataPath` is the game's storage partition, `games/<gameId>/partition/` in the launcher data, which NW.js would keep as its browser profile. |
+| `Shell` | `openExternal` opens `http`, `https`, `mailto` and `file` addresses under the same network rule as `window.open`. `openItem`, and `openExternal` with a `file` address, open a file in its default app only when **Block child processes** is off, because opening a file can start a program. `showItemInFolder` reveals a file in Finder. |
+| `Clipboard.get()` | `get`, `set`, `clear` and `readAvailableTypes` for `text`, `html`, `rtf`, `png` and `jpeg` data, including the list forms of `get` and `set`. |
+| `Screen` | `Init` and `screens`, with each display's bounds, work area and scale factor. |
+| `Menu`, `MenuItem` | Menus keep their items; the host's application menu stays in place. |
+| `process`, `global`, `require` | Node's `process`, the page's global object and `require`. |
+
+`chrome.runtime.reload()`, which RPG Maker MZ calls for F5, reloads the game, and `chrome.runtime.getManifest()` returns the game's `package.json`. `process.mainModule.filename` names the game's entry page, and `process.versions.nw` reports the selected NW.js version when one is known.
+
+The remaining NW.js features need NW.js itself and have no effect: tray icons, global hot keys, additional NW.js windows opened with `Window.open` for a game page, taskbar, shadow and transparency settings, printer lists, `captureScreenshot`, compiled `evalNWBin` code, proxy configuration, and crash and component calls. Each writes one line to the game log on first use, and callbacks receive empty results; `Window.open` with an address on another site opens it in the default browser. `chrome.fontSettings.getFontList` returns an empty list.
+
 A game type can declare a fallback runtime, which the launcher offers when the Electron host fails.
 
 ### The game's Electron app
@@ -150,7 +178,7 @@ The web runtimes have a DevTools keyboard shortcut: Cmd+Option+I on macOS (Cmd+S
 ## Implementation
 
 - The Electron UI and the command-line runner both pass launches to `src/core/launcher.js`. Native module hooks receive an injected process launcher, so they also work under ordinary Node.
-- Web games use `src/modules/shared/web/runtime/electron-host.js` with injected Electron APIs, and `src/runtime/electron-game.js` initializes only that host. The hosted runtime loads the module's `electron.js` and `src/modules/shared/web/preload/game.js`.
+- Web games use `src/modules/shared/web/runtime/electron-host.js` with injected Electron APIs, and `src/runtime/electron-game.js` initializes only that host. The hosted runtime loads the module's `electron.js` and `src/modules/shared/web/preload/game.js`. In the preload directory, `nwjs-compat.js` provides the `nw` object and `hosted-browser.js` provides `window.prompt` and `window.open`; `runtime/prompt-dialog.js` builds the prompt dialog. The launcher's own process and the standalone host install the same game-window IPC handlers from `electron-host.js`.
 - `manifest.runtime.hosted` declares the hosted runtime id, its optional `fallback` runtime and user-agent hints. A module turns on save-directory injection with `runtime.hosted.saveDirectory: true`, which keeps engine names out of launcher code.
 - The Web module declares the `electron-app` runtime provider in `electron-app-provider.js`, which every web game type composes, together with the `electron` version manager in `electron-manager.js`. The provider names `electron` in `runtime.versionsOf`, so in a game type with the hosted `electron` runtime it lists no runtime of its own: the manager supplies that runtime's versions, and the launcher asks the module's `runtimeVersionOwner` whether the provider runs the selected version before it starts the hosted game. `src/runtime/electron-app.js` is the loader; it is unpacked beside `app.asar` so every Electron release can read it, and `src/main/bootstrap.js` hands MacLauncher's own Electron to it on `--maclauncher-electron-app`.
 - The NW.js runtimes use the module's launcher helper and the runtime manager's settings. A module enables the patched wrapper by listing `nwjs-patched`, and the module itself decides when its engine-specific patches apply.

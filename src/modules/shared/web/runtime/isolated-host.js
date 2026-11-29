@@ -1,4 +1,4 @@
-const { createStaticServer } = require("../../../../core/static-server");
+const { createStaticServer, preferredPort } = require("../../../../core/static-server");
 const { launchHostedProcess } = require("../../../../core/hosted-process");
 const { spawnDetachedChecked } = require("../../../../core/processes");
 const { contentPaths } = require("./electron-host");
@@ -17,7 +17,9 @@ async function launchIsolatedHost(launch, entry, context, dependencies = {}) {
   const { rootDir } = contentPaths(entry);
   const module = (dependencies.registry || require("../../../registry")).getModule(entry.moduleId || entry.engine || "unknown");
   const readRoots = module?.getContentReadRoots?.(entry, context) || [];
-  const server = await (dependencies.createServer || createStaticServer)(rootDir, { readRoots });
+  // The game keeps the port, and so the origin of its web storage, that the
+  // Electron host uses when it serves the game itself.
+  const server = await (dependencies.createServer || createStaticServer)(rootDir, { readRoots, port: preferredPort(entry.gameId) });
   const close = () => { void server.close().catch(error => context.logger?.warn?.("[network] asset server close failed", error)); };
   try {
     const spawn = launch.spawn || spawnDetachedChecked;

@@ -1,6 +1,12 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+
+// Preferred ports lie above Chromium's restricted ports and below the macOS
+// ephemeral range.
+const PREFERRED_PORT_BASE = 20000;
+const PREFERRED_PORT_COUNT = 20000;
 
 const MIME = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -179,7 +185,20 @@ async function serveFile(root, req, res, readRoots) {
 }
 
 /**
- * Serve a game directory on an ephemeral IPv4 loopback port without Electron.
+ * A loopback port derived from a stable key such as a game ID. A web game's
+ * origin includes its port, and Chromium keys localStorage, IndexedDB and other
+ * web storage by origin, so a game served on the same port each launch keeps
+ * that storage. Returns 0 (an ephemeral port) without a key.
+ */
+function preferredPort(key) {
+  if (key == null || key === "") return 0;
+  const digest = crypto.createHash("sha256").update(String(key), "utf8").digest();
+  return PREFERRED_PORT_BASE + (digest.readUInt32BE(0) % PREFERRED_PORT_COUNT);
+}
+
+/**
+ * Serve a game directory on an IPv4 loopback port without Electron: the
+ * requested port when it is free, and otherwise an ephemeral one.
  * Resolves to { port, close, server }; close() returns an idempotent Promise.
  * Directories map to index.html, and symlinks are allowed within the real root.
  * GET streams files and supports one closed/open/suffix byte range (invalid or
@@ -188,7 +207,7 @@ async function serveFile(root, req, res, readRoots) {
  * stray literal '%'. Traversal/outside symlinks return 403.
  * Startup rejects for inaccessible/non-directory roots and listen failures.
  */
-async function createStaticServer(rootDir, { readRoots = [] } = {}) {
+async function createStaticServer(rootDir, { readRoots = [], port = 0 } = {}) {
   const root = await fs.promises.realpath(path.resolve(rootDir));
   if (!(await fs.promises.stat(root)).isDirectory()) {
     throw new Error("Static server root must be a directory");
@@ -204,7 +223,7 @@ async function createStaticServer(rootDir, { readRoots = [] } = {}) {
   const server = http.createServer((req, res) => {
     serveFile(root, req, res, sources).catch(error => sendError(req, res, error));
   });
-  await new Promise((resolve, reject) => {
+  const listen = value => new Promise((resolve, reject) => {
     function onError(error) {
       server.removeListener("listening", onListening);
       reject(error);
@@ -216,12 +235,20 @@ async function createStaticServer(rootDir, { readRoots = [] } = {}) {
     server.once("error", onError);
     server.once("listening", onListening);
     try {
-      server.listen(0, "127.0.0.1");
+      server.listen(value, "127.0.0.1");
     } catch (error) {
       server.removeListener("error", onError);
       onError(error);
     }
   });
+  const requested = Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
+  try {
+    await listen(requested);
+  } catch (error) {
+    // A preferred port that is taken falls back to an ephemeral one.
+    if (!requested || !["EADDRINUSE", "EACCES", "EADDRNOTAVAIL"].includes(error?.code)) throw error;
+    await listen(0);
+  }
   const address = server.address();
   if (!address || typeof address === "string") {
     server.close();
@@ -245,4 +272,4 @@ async function createStaticServer(rootDir, { readRoots = [] } = {}) {
   };
 }
 
-module.exports = { createStaticServer };
+module.exports = { createStaticServer, preferredPort };

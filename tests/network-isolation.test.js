@@ -89,6 +89,19 @@ test("checked isolation fails closed when policy confirmation never arrives; And
   await assert.rejects(launcher.spawnDetachedChecked("/usr/bin/open", [], { networkIsolation: true }, true), /directly/);
 });
 
+test("isolated web host serves the game on the same preferred port as the Electron host", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "network-host-port-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const indexHtml = path.join(root, "index.html"); fs.writeFileSync(indexHtml, "game");
+  const options = [];
+  const child = new EventEmitter(); child.exitCode = child.signalCode = null;
+  await launchIsolatedHost({ env: {} }, { gamePath: root, indexHtml, moduleId: "web", gameId: "game-7" },
+    { runtimeSettings: { networkIsolation: true } }, { registry: { getModule: () => ({}) },
+      createServer: async (_directory, value) => { options.push(value); return { port: 32124, close: async () => {} }; },
+      launch: async () => child });
+  assert.equal(options[0].port, require("../src/core/static-server").preferredPort("game-7"));
+});
+
 test("isolated web host owns one confined asset port and closes it after startup failure or child exit", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "network-host-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -6,7 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { denied } = require('./helpers/environment.cjs');
 
-const { createStaticServer } = require("../src/core/static-server");
+const { createStaticServer, preferredPort } = require("../src/core/static-server");
 
 async function fixture(t, { rootSymlink = false } = {}) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "maclauncher-static-server-"));
@@ -417,4 +417,25 @@ test("static server rejects actual asynchronous listen errors", { skip: denied('
     return originalListen.call(this, host.port, address);
   });
   await assert.rejects(createStaticServer(host.root), { code: "EADDRINUSE" });
+});
+
+test("a preferred port keeps one origin for each game and falls back when the port is taken", { skip: denied('loopback') }, async t => {
+  assert.equal(preferredPort("game-1"), preferredPort("game-1"));
+  assert.notEqual(preferredPort("game-1"), preferredPort("game-2"));
+  for (const key of ["a", "b", "game-1", "x".repeat(200)]) {
+    const port = preferredPort(key);
+    assert.ok(Number.isInteger(port) && port >= 20000 && port < 40000, `${key} -> ${port}`);
+  }
+  assert.equal(preferredPort(""), 0);
+  assert.equal(preferredPort(undefined), 0);
+  const host = await fixture(t);
+  const fallback = await createStaticServer(host.root, { port: host.port });
+  t.after(() => fallback.close());
+  assert.notEqual(fallback.port, host.port, "a port in use falls back to an ephemeral one");
+  const port = host.port;
+  await host.close();
+  const again = await createStaticServer(host.root, { port });
+  t.after(() => again.close());
+  assert.equal(again.port, port, "a free preferred port is used");
+  assert.equal((await request(again, "/index.html")).status, 200);
 });

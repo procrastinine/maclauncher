@@ -4,6 +4,14 @@ const CleanupUtils = require("../../../../main/cleanup-utils");
 const GameData = require("../../game-data");
 const { createRuntimeSettingsStore } = require("../../../../core/runtime-settings");
 const { writeJsonAtomic } = require("../../../../core/json-files");
+const { createPromptDialogs } = require("./prompt-dialog");
+const { PROMPT_CHANNEL } = require("../preload/hosted-browser");
+
+const EXTERNAL_PROTOCOLS = ["http:", "https:", "mailto:", "file:"];
+const CLIPBOARD_FORMATS = { "text/plain": "text", "text/html": "html", "text/rtf": "rtf", "image/png": "png", "image/jpeg": "jpeg" };
+// Host window events that NW.js windows emit under their NW.js names.
+const FORWARDED_WINDOW_EVENTS = [["maximize", "maximize"], ["unmaximize", "unmaximize"], ["minimize", "minimize"],
+  ["restore", "restore"], ["enter-full-screen", "enter-fullscreen"], ["leave-full-screen", "leave-fullscreen"]];
 
 function moduleIdFor(entry) {
   const id = String(entry?.moduleId || "").trim();
@@ -71,6 +79,8 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
   const resources = new Set();
   const restrictions = new WeakMap();
   const ipcListeners = new Map();
+  // Per game window: its name, NW.js close handling and windows the game opened.
+  const windowStates = new WeakMap();
   const platform = hooks.platform || process.platform;
   const isDebug = hooks.isDebug ?? hooks.debug ?? (process.env.MACLAUNCHER_DEBUG === "1");
   const isSmoke = hooks.isSmoke ?? process.argv.includes("--maclauncher-smoke");
@@ -81,6 +91,8 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
   let disposed = false;
   let disposePromise;
   let uninstallMenu;
+  const prompts = createPromptDialogs({ BrowserWindow, session, nativeTheme: electron.nativeTheme, platform, logger,
+    titleFor: win => windowStates.get(win)?.title || "" });
 
   function resolveRuntimeSettings(entry, settings, info, runtimeId) {
     return hooks.resolveRuntimeSettingsForEntry
@@ -206,6 +218,86 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
     }
   }
 
+  // Pages on other sites open in the default browser only when the game has
+  // network access, the same rule as for links the game opens itself.
+  function openExternalFor(win, url) {
+    if (typeof url !== "string") return false;
+    let protocol;
+    try { protocol = new URL(url).protocol; } catch { return false; }
+    if (!EXTERNAL_PROTOCOLS.includes(protocol)) {
+      logger.warn?.(`[shell] blocked openExternal protocol ${protocol}`);
+      return false;
+    }
+    const policy = policies.get(win.webContents.id);
+    if (!policy?.allowExternal) {
+      logger.warn?.(`[shell] blocked openExternal ${url} because the game has no network access`);
+      return false;
+    }
+    // Opening a file can start a program, so file addresses follow Block child processes.
+    if (protocol === "file:" && policy.enableProtections !== false) {
+      logger.warn?.(`[shell] blocked openExternal ${url} because child processes are blocked`);
+      return false;
+    }
+    Promise.resolve(shell?.openExternal(url)).catch(error => logger.error?.("[shell] openExternal failed", String(error?.message || error)));
+    return true;
+  }
+
+  // window.open: the game's own pages open in a plain browser window without
+  // Node that closes with the game; other sites go to the default browser.
+  function attachWindowOpening(win, state, origin, networkAllowed) {
+    const routeOpen = (owner, details) => {
+      let url;
+      try { url = new URL(details?.url); } catch { return { action: "deny" }; }
+      if (owner === win && url.origin === origin) {
+        return { action: "allow", overrideBrowserWindowOptions: {
+          width: 900, height: 700, autoHideMenuBar: true, backgroundColor: "#ffffff",
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, devTools: devtoolsEnabled }
+        } };
+      }
+      if (["http:", "https:", "mailto:"].includes(url.protocol)) openExternalFor(win, url.href);
+      else logger.warn?.(`[game] blocked a new window for ${url.protocol}`);
+      return { action: "deny" };
+    };
+    win.webContents.setWindowOpenHandler(details => routeOpen(win, details));
+    win.webContents.on("did-create-window", child => {
+      state.children.add(child);
+      child.once?.("closed", () => state.children.delete(child));
+      try {
+        if (!networkAllowed) child.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+        child.webContents.setWindowOpenHandler(details => routeOpen(child, details));
+      } catch {}
+    });
+    win.once("closed", () => {
+      for (const child of state.children) try { if (!child.isDestroyed()) child.destroy(); } catch {}
+      state.children.clear();
+    });
+  }
+
+  // NW.js close handling: while the page has a "close" listener, a close
+  // request goes to the page, and the window closes on close(true) or App.quit.
+  function attachNwjsWindowEvents(win, state) {
+    const wc = win.webContents;
+    win.on("close", event => {
+      if (disposed || state.forceClose || !state.interceptClose || !state.responsive) return;
+      try { if (wc.isDestroyed?.() || wc.isCrashed?.()) return; } catch { return; }
+      event.preventDefault();
+      try { wc.send("maclauncher:window:closeRequested"); } catch {}
+    });
+    wc.on("did-start-navigation", (details, _url, isInPlace, isMainFrame) => {
+      const mainFrame = details?.isMainFrame ?? isMainFrame;
+      const sameDocument = details?.isSameDocument ?? isInPlace;
+      if (mainFrame && !sameDocument) state.interceptClose = false;
+    });
+    wc.on("render-process-gone", () => { state.interceptClose = false; });
+    wc.on("unresponsive", () => { state.responsive = false; });
+    wc.on("responsive", () => { state.responsive = true; });
+    const forward = (source, sourceEvent, nwEvent) => source.on(sourceEvent, () => {
+      try { if (!win.isDestroyed()) wc.send("maclauncher:window:event", nwEvent); } catch {}
+    });
+    for (const [sourceEvent, nwEvent] of FORWARDED_WINDOW_EVENTS) forward(win, sourceEvent, nwEvent);
+    for (const name of ["devtools-opened", "devtools-closed"]) forward(wc, name, name);
+  }
+
   async function createGameWindow(entry, options = {}) {
     if (disposed) throw new Error("Electron game host is disposed.");
     const moduleId = moduleIdFor(entry);
@@ -295,7 +387,8 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
     }
     let offerFallback;
     try {
-      const createServer = hooks.createStaticServer || require("../../../../core/static-server").createStaticServer;
+      const StaticServer = require("../../../../core/static-server");
+      const createServer = hooks.createStaticServer || StaticServer.createStaticServer;
       const readRoots = typeof mod?.getContentReadRoots === "function" ? mod.getContentReadRoots(entry, context) : [];
       const assetOrigin = process.env.MACLAUNCHER_GAME_ASSET_ORIGIN;
       if (networkIsolation) {
@@ -303,7 +396,7 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
         if (!match || Number(match[1]) > 65535)
           throw new Error("The isolated game asset server is unavailable. Launch the game again.");
         server = { port: Number(match[1]), close: async () => {} };
-      } else server = await createServer(rootDir, { logger, readRoots });
+      } else server = await createServer(rootDir, { logger, readRoots, port: StaticServer.preferredPort(entry.gameId) });
       resources.add(resource);
       if (disposed) throw new Error("Electron game host is disposed.");
       const origin = `http://127.0.0.1:${server.port}`;
@@ -316,6 +409,8 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
       const partitionId = CleanupUtils.stablePartitionId(entry.gameId, enableProtections ? "protected" : "unrestricted");
       const partition = CleanupUtils.ensurePartitionSymlink({ userDataDir, gameId: entry.gameId, partitionId, logger });
       if (!partition.ok) throw new Error("Failed to prepare per-game storage partition.");
+      // NW.js's App.dataPath names its browser profile; the hosted game's is this partition.
+      additionalArguments.push(`--maclauncher-app-data-dir=${encodeURIComponent(partition.targetDir)}`);
       // Assets come from the local server, so an HTTP disk cache would only hold a second copy
       // of the game's files.
       require("../../../../core/backcompat/web-http-cache").removeFormerHttpCache(partition.targetDir, logger);
@@ -339,6 +434,9 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
         }
       });
       win.__maclauncherWindowType = "game";
+      const windowState = { title: config.title || entry.name || "", interceptClose: false, forceClose: false,
+        responsive: true, children: new Set() };
+      windowStates.set(win, windowState);
       if (!networkAllowed) win.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
       cleanupBrowserVisibility = require("./browser-source-visibility").attachBrowserSourceVisibility(win, {
         systemPreferences: electron.systemPreferences, platform, logger
@@ -347,8 +445,9 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
       windows.set(webContentsId, win);
       policies.set(webContentsId, { allowExternal: networkAllowed, enableProtections });
       win.once("closed", cleanup);
-      win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      attachWindowOpening(win, windowState, origin, networkAllowed);
       attachWindowBehavior(win, entry);
+      attachNwjsWindowEvents(win, windowState);
 
       let fallbackPromise;
       offerFallback = (title, detail) => {
@@ -452,15 +551,81 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
     ipcListeners.clear();
   }
 
+  function readClipboard(type, raw) {
+    const clipboard = electron.clipboard;
+    if (!clipboard) return null;
+    const name = String(type || "text");
+    if (name === "text") return clipboard.readText();
+    if (name === "html") return clipboard.readHTML();
+    if (name === "rtf") return clipboard.readRTF();
+    if (name !== "png" && name !== "jpeg") return null;
+    const image = clipboard.readImage();
+    if (!image || image.isEmpty()) return null;
+    const base64 = Buffer.from(name === "png" ? image.toPNG() : image.toJPEG(90)).toString("base64");
+    return raw === true ? base64 : `data:image/${name};base64,${base64}`;
+  }
+
+  function writeClipboard(items) {
+    const { clipboard, nativeImage } = electron;
+    if (!clipboard || !Array.isArray(items)) return false;
+    const data = {};
+    for (const item of items.slice(0, 8)) {
+      const type = String(item?.type || "text");
+      const value = typeof item?.data === "string" ? item.data : "";
+      if (type === "text") data.text = value;
+      else if (type === "html") data.html = value;
+      else if (type === "rtf") data.rtf = value;
+      else if ((type === "png" || type === "jpeg") && nativeImage) {
+        const image = item.raw === true ? nativeImage.createFromBuffer(Buffer.from(value, "base64")) : nativeImage.createFromDataURL(value);
+        if (image && !image.isEmpty()) data.image = image;
+      }
+    }
+    if (!Object.keys(data).length) return false;
+    clipboard.write(data);
+    return true;
+  }
+
+  function displays() {
+    const rect = value => ({ x: value?.x ?? 0, y: value?.y ?? 0, width: value?.width ?? 0, height: value?.height ?? 0 });
+    return (electron.screen?.getAllDisplays?.() || []).map(display => ({
+      id: display.id, bounds: rect(display.bounds), work_area: rect(display.workArea), scaleFactor: display.scaleFactor ?? 1,
+      isBuiltIn: Boolean(display.internal), rotation: display.rotation ?? 0, touchSupport: display.touchSupport === "available" ? 1 : 0
+    }));
+  }
+
+  function capturePage(win, id, format) {
+    const wc = win.webContents;
+    const reply = bytes => { try { if (!win.isDestroyed()) wc.send("maclauncher:window:capturePageResult", id, bytes); } catch {} };
+    Promise.resolve(wc.capturePage()).then(image => {
+      reply(image && !image.isEmpty() ? (format === "png" ? image.toPNG() : image.toJPEG(90)) : null);
+    }).catch(error => {
+      logger.warn?.("[game] capturePage failed", String(error?.message || error));
+      reply(null);
+    });
+  }
+
   function installIpc() {
     if (disposed) throw new Error("Electron game host is disposed.");
     if (ipcListeners.size) return uninstallIpc;
+    const stateOf = win => windowStates.get(win) || {};
+    const size = value => { const number = Number(value); return Number.isFinite(number) && number >= 0 ? Math.round(number) : null; };
+    const setSizeLimit = method => (win, width, height) => {
+      const w = size(width), h = size(height);
+      if (w != null && h != null) win[method]?.(w, h);
+    };
+    // Each handler returns the reply for ipcRenderer.sendSync; a request from a
+    // window this host does not own gets null.
     const actions = {
       "maclauncher:debug:openDevTools": win => openDevTools(win, "ipc"),
+      "maclauncher:debug:closeDevTools": win => { win.webContents.closeDevTools?.(); },
       "maclauncher:debug:focusWindow": win => { win.show(); win.focus(); },
-      "maclauncher:debug:closeWindow": win => win.close(),
+      "maclauncher:debug:closeWindow": (win, force) => {
+        if (force === true) stateOf(win).forceClose = true;
+        win.close();
+      },
       "maclauncher:game:reload": win => win.webContents.reloadIgnoringCache(),
-      ...Object.fromEntries(["show", "hide", "maximize", "minimize", "restore"].map(action => [`maclauncher:window:${action}`, win => win[action]()])),
+      ...Object.fromEntries(["show", "hide", "maximize", "unmaximize", "minimize", "restore", "blur", "center"]
+        .map(action => [`maclauncher:window:${action}`, win => { win[action]?.(); }])),
       "maclauncher:window:moveTo": (win, x, y) => {
         if (Number.isFinite(Number(x)) && Number.isFinite(Number(y))) win.setPosition(Math.round(Number(x)), Math.round(Number(y)));
       },
@@ -469,22 +634,77 @@ function createElectronGameHost({ electron, userDataDir, logger = console, regis
       "maclauncher:window:setResizable": (win, flag) => win.setResizable(Boolean(flag)),
       "maclauncher:window:setFullScreen": (win, flag) => win.setFullScreen(Boolean(flag)),
       "maclauncher:window:toggleFullScreen": win => win.setFullScreen(!win.isFullScreen()),
-      "maclauncher:shell:openExternal": (win, url) => {
-        if (typeof url !== "string" || !policies.get(win.webContents.id)?.allowExternal) return;
-        try {
-          if (!["http:", "https:", "mailto:", "file:"].includes(new URL(url).protocol)) return;
-          Promise.resolve(shell.openExternal(url)).catch(error => logger.error?.("[shell] openExternal failed", error));
-        } catch {}
-      }
+      "maclauncher:window:setKiosk": (win, flag) => win.setKiosk?.(Boolean(flag)),
+      "maclauncher:window:toggleKiosk": win => win.setKiosk?.(!win.isKiosk?.()),
+      "maclauncher:window:setMinimumSize": setSizeLimit("setMinimumSize"),
+      "maclauncher:window:setMaximumSize": setSizeLimit("setMaximumSize"),
+      "maclauncher:window:setVisibleOnAllWorkspaces": (win, flag) => win.setVisibleOnAllWorkspaces?.(Boolean(flag)),
+      "maclauncher:window:requestAttention": (win, flag) => win.flashFrame?.(Boolean(flag)),
+      "maclauncher:window:setProgressBar": (win, value) => {
+        const progress = Number(value);
+        win.setProgressBar?.(Number.isFinite(progress) ? progress : -1);
+      },
+      "maclauncher:window:setBadgeLabel": (_win, label) => { app?.dock?.setBadge?.(String(label ?? "")); },
+      "maclauncher:window:interceptClose": (win, flag) => { stateOf(win).interceptClose = flag !== false; },
+      "maclauncher:window:getState": win => ({
+        fullScreen: Boolean(win.isFullScreen?.()), kiosk: Boolean(win.isKiosk?.()), alwaysOnTop: Boolean(win.isAlwaysOnTop?.()),
+        maximized: Boolean(win.isMaximized?.()), minimized: Boolean(win.isMinimized?.()), visible: Boolean(win.isVisible?.()),
+        focused: Boolean(win.isFocused?.()), devToolsOpen: Boolean(win.webContents.isDevToolsOpened?.())
+      }),
+      "maclauncher:window:capturePage": (win, id, format) => { capturePage(win, id, format); },
+      "maclauncher:app:clearCache": win => {
+        Promise.resolve(win.webContents.session?.clearCache?.()).catch(error => logger.warn?.("[game] clearCache failed", String(error?.message || error)));
+      },
+      "maclauncher:shell:openExternal": openExternalFor,
+      // Opening a file can start a program, so it follows Block child processes.
+      "maclauncher:shell:openItem": (win, file) => {
+        if (typeof file !== "string" || !path.isAbsolute(file)) return false;
+        if (policies.get(win.webContents.id)?.enableProtections !== false) {
+          logger.warn?.(`[shell] blocked openItem ${file} because child processes are blocked`);
+          return false;
+        }
+        Promise.resolve(shell?.openPath?.(file)).then(error => { if (error) logger.warn?.(`[shell] openItem failed ${error}`); })
+          .catch(error => logger.warn?.("[shell] openItem failed", String(error?.message || error)));
+        return true;
+      },
+      "maclauncher:shell:showItemInFolder": (_win, file) => {
+        if (typeof file !== "string" || !path.isAbsolute(file)) return false;
+        shell?.showItemInFolder?.(file);
+        return true;
+      },
+      "maclauncher:clipboard:read": (_win, type, raw) => readClipboard(type, raw),
+      "maclauncher:clipboard:write": (_win, items) => writeClipboard(items),
+      "maclauncher:clipboard:clear": () => { electron.clipboard?.clear?.(); return true; },
+      "maclauncher:clipboard:availableTypes": () => [...new Set((electron.clipboard?.availableFormats?.() || [])
+        .map(format => CLIPBOARD_FORMATS[format]).filter(Boolean))],
+      "maclauncher:screen:getAll": () => displays()
     };
     for (const [channel, action] of Object.entries(actions)) {
       const listener = (event, ...args) => {
         const win = senderWindow(event);
-        if (win) action(win, ...args);
+        let result = null;
+        if (win) {
+          try {
+            const value = action(win, ...args);
+            if (value !== undefined && !(value instanceof Promise)) result = value;
+          } catch (error) {
+            logger.warn?.(`[ipc] ${channel} failed`, String(error?.message || error));
+          }
+        }
+        try { event.returnValue = result; } catch {}
       };
       ipcMain.on(channel, listener);
       ipcListeners.set(channel, listener);
     }
+    // window.prompt blocks the game page until the dialog closes, as in a browser.
+    const promptListener = (event, message, value) => {
+      const reply = result => { try { event.returnValue = typeof result === "string" ? result : null; } catch {} };
+      const win = senderWindow(event);
+      if (!win) return reply(null);
+      prompts.show(win, message, value).then(reply, () => reply(null));
+    };
+    ipcMain.on(PROMPT_CHANNEL, promptListener);
+    ipcListeners.set(PROMPT_CHANNEL, promptListener);
     return uninstallIpc;
   }
 
