@@ -143,6 +143,7 @@ test("Tools mounts a top-right gear that opens a full-height right-edge panel", 
   const panel = rule("#maclauncher-tools .panel");
   assert.match(panel, /top:0;right:0;bottom:0;width:380px;max-width:92vw;/);
   assert.doesNotMatch(panel, /border-radius|height:/, "the panel is flush with the window edges at full height");
+  assert.doesNotMatch(panel, /backdrop-filter/, "the opaque panel does not blur the game behind it every frame");
   assert.match(css, /(^|\n)#maclauncher-tools\.open \.gear\{display:none\}/, "the panel's close button takes the gear's place");
   assert.match(rule("#maclauncher-tools .header"), /padding:6px 6px 6px 12px/);
   assert.match(rule("#maclauncher-tools .close"), /width:24px;height:24px/);

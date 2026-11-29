@@ -1330,7 +1330,7 @@ function installCheatsRuntime(options) {
 #maclauncher-tools .gear:hover{background:rgba(15,23,36,.85);color:#fff}
 #maclauncher-tools.open .gear{display:none}
 #maclauncher-tools.hide-gear .gear{display:none}
-#maclauncher-tools .panel{position:absolute;top:0;right:0;bottom:0;width:380px;max-width:92vw;pointer-events:auto;cursor:auto;background:rgba(15,23,36,.95);border-left:1px solid rgba(255,255,255,.14);overflow:hidden;backdrop-filter:blur(12px);box-shadow:-18px 0 50px rgba(0,0,0,.35);display:none;flex-direction:column}
+#maclauncher-tools .panel{position:absolute;top:0;right:0;bottom:0;width:380px;max-width:92vw;pointer-events:auto;cursor:auto;background:rgb(15,23,36);border-left:1px solid rgba(255,255,255,.14);overflow:hidden;box-shadow:-18px 0 50px rgba(0,0,0,.35);display:none;flex-direction:column}
 #maclauncher-tools.open .panel{display:flex}
 #maclauncher-tools .header,#maclauncher-tools .toolbar,#maclauncher-tools .tabStrip{flex:0 0 auto}
 #maclauncher-tools .header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(17,28,45,.9)}
