@@ -126,7 +126,7 @@ function mountToolsMarkup(t, options = {}) {
   return { root, css: styles.map(style => style.textContent).join("\n") };
 }
 
-test("Tools mounts a top-right gear with a dropdown panel instead of the right-edge tab", t => {
+test("Tools mounts a top-right gear that opens a full-height right-edge panel", t => {
   const { root, css } = mountToolsMarkup(t);
   assert.doesNotMatch(root.innerHTML, /class="handle"/);
   assert.doesNotMatch(css, /\.handle/);
@@ -141,7 +141,12 @@ test("Tools mounts a top-right gear with a dropdown panel instead of the right-e
   const rule = selector => css.match(new RegExp(`${selector.replace(/[.]/g, "\\.")}\\{([^}]*)\\}`))?.[1] || "";
   assert.match(rule("#maclauncher-tools .gear"), /top:6px;right:6px;width:24px;height:24px/);
   const panel = rule("#maclauncher-tools .panel");
-  assert.match(panel, /top:36px;right:6px;width:360px;max-width:min\(92vw,calc\(100vw - 12px\)\);height:min\(70vh,calc\(100vh - 42px\)\)/);
+  assert.match(panel, /top:0;right:0;bottom:0;width:380px;max-width:92vw;/);
+  assert.doesNotMatch(panel, /border-radius|height:/, "the panel is flush with the window edges at full height");
+  assert.match(css, /(^|\n)#maclauncher-tools\.open \.gear\{display:none\}/, "the panel's close button takes the gear's place");
+  assert.match(rule("#maclauncher-tools .header"), /padding:6px 6px 6px 12px/);
+  assert.match(rule("#maclauncher-tools .close"), /width:24px;height:24px/);
+  assert.match(root.innerHTML, /<div class="heading">\s*<span class="title">MacLauncher Tools<\/span>\s*<span class="subtitle">Ctrl\/Cmd \+ Shift \+ T<\/span>/);
   assert.match(panel, /display:none/);
   assert.doesNotMatch(css, /transition:transform/, "the panel opens and closes without a slide");
   assert.match(rule("#maclauncher-tools.open .panel"), /display:flex/);

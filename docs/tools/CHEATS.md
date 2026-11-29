@@ -12,7 +12,7 @@ For Ren'Py, the window holds only the [cheat add-ons](#renpy-cheat-add-ons), wit
 
 RPG Maker MV and MZ games have an in-game Tools overlay. A 24 px translucent gear in the top-right corner of the game window opens it. The gear appears when the mouse moves, stays while the pointer rests near the top of the window, and otherwise fades about 2 seconds after the mouse stops. The **Show Tools button** setting, or the per-game option in the Cheats window, hides the gear.
 
-The panel drops down under the gear, about 360 px wide (at most 92% of the window width) and at most 70% of the window height, and its contents scroll inside it. It opens and closes at once, without a transition. Ctrl-Shift-T or Cmd-Shift-T and the **Tools** menu's Toggle, Open and Close items show and hide it, including while the gear is hidden. Escape, a second click on the gear or a click outside the panel closes it. A click outside only closes the panel and does not reach the game.
+The panel fills the right edge of the window from top to bottom, 380 px wide (at most 92% of the window width), with no margin, and its contents scroll inside it. While it is open, the gear is hidden and the panel's close button sits in the gear's place. It opens and closes at once, without a transition. Ctrl-Shift-T or Cmd-Shift-T and the **Tools** menu's Toggle, Open and Close items show and hide it, including while the gear is hidden. Escape, the close button or a click outside the panel closes it. A click outside only closes the panel and does not reach the game.
 
 The panel has seven tabs: Quick, Toggles, Actions, Inventory, Teleport, Vars/Switches and Actors. It contains:
 

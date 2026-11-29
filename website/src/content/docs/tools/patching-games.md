@@ -42,7 +42,7 @@ To go back, press **Unpatch**, which restores every `.maclauncher-old` backup an
 
 ## RPG Maker MV and MZ: the Tools overlay on NW.js
 
-MV and MZ games get an in-game Tools overlay, with cheats, inventory, teleport, variable and switch pages. It drops down from a small gear in the top-right corner of the game window, and Ctrl-Shift-T or Cmd-Shift-T opens it too. When a game runs on NW.js, the desktop web runtime that MV and MZ games ship with, the overlay has to be added to the game's own scripts by a patch. The **Tools patch** row takes care of that.
+MV and MZ games get an in-game Tools overlay, with cheats, inventory, teleport, variable and switch pages. A small gear in the top-right corner of the game window opens it as a full-height panel along the right edge, and Ctrl-Shift-T or Cmd-Shift-T opens it too. When a game runs on NW.js, the desktop web runtime that MV and MZ games ship with, the overlay has to be added to the game's own scripts by a patch. The **Tools patch** row takes care of that.
 
 1. Choose an NW.js runtime for the game, then find **Tools patch** under **Patches** in its inspector.
 2. Press **Patch** and confirm. MacLauncher adds a small plugin that loads the overlay, `js/plugins/MacLauncher_Tools.js`, puts the overlay's files under `js/plugins/maclauncher/`, and adds the loader to the game's `js/main.js`.

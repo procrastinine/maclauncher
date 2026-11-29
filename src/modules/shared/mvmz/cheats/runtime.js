@@ -1328,15 +1328,16 @@ function installCheatsRuntime(options) {
 #maclauncher-tools .gear svg{display:block;flex:0 0 auto}
 #maclauncher-tools.gear-awake .gear,#maclauncher-tools.open .gear{opacity:1;visibility:visible;transition:opacity 120ms ease,visibility 0s}
 #maclauncher-tools .gear:hover{background:rgba(15,23,36,.85);color:#fff}
-#maclauncher-tools.open .gear{background:rgba(15,23,36,.94);border-color:rgba(122,162,255,.6);color:#fff}
+#maclauncher-tools.open .gear{display:none}
 #maclauncher-tools.hide-gear .gear{display:none}
-#maclauncher-tools .panel{position:absolute;top:36px;right:6px;width:360px;max-width:min(92vw,calc(100vw - 12px));height:min(70vh,calc(100vh - 42px));pointer-events:auto;cursor:auto;background:rgba(15,23,36,.95);border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.45);display:none;flex-direction:column}
+#maclauncher-tools .panel{position:absolute;top:0;right:0;bottom:0;width:380px;max-width:92vw;pointer-events:auto;cursor:auto;background:rgba(15,23,36,.95);border-left:1px solid rgba(255,255,255,.14);overflow:hidden;backdrop-filter:blur(12px);box-shadow:-18px 0 50px rgba(0,0,0,.35);display:none;flex-direction:column}
 #maclauncher-tools.open .panel{display:flex}
 #maclauncher-tools .header,#maclauncher-tools .toolbar,#maclauncher-tools .tabStrip{flex:0 0 auto}
-#maclauncher-tools .header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(17,28,45,.9)}
+#maclauncher-tools .header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-bottom:1px solid rgba(255,255,255,.12);background:rgba(17,28,45,.9)}
+#maclauncher-tools .heading{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap;overflow:hidden}
 #maclauncher-tools .title{font-weight:650;font-size:13px;letter-spacing:.2px}
-#maclauncher-tools .subtitle{margin-top:2px;font-size:11px;color:rgba(230,233,239,.72)}
-#maclauncher-tools .close{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#e6e9ef;border-radius:10px;padding:0 10px;height:30px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+#maclauncher-tools .subtitle{font-size:11px;color:rgba(230,233,239,.72);overflow:hidden;text-overflow:ellipsis}
+#maclauncher-tools .close{flex:0 0 auto;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#e6e9ef;border-radius:7px;padding:0;width:24px;height:24px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1}
 #maclauncher-tools .close:hover{background:rgba(255,255,255,.07)}
 #maclauncher-tools .toolbar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
 #maclauncher-tools .search{flex:1;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#e6e9ef;border-radius:10px;padding:0 12px;height:38px;line-height:38px;font-size:12px;outline:none}
@@ -1405,9 +1406,9 @@ function installCheatsRuntime(options) {
 	  </button>
 	  <div class="panel" id="mcg-panel" role="dialog" aria-label="MacLauncher tools">
     <div class="header">
-      <div>
-        <div class="title">MacLauncher Tools</div>
-        <div class="subtitle">Ctrl/Cmd + Shift + T</div>
+      <div class="heading">
+        <span class="title">MacLauncher Tools</span>
+        <span class="subtitle">Ctrl/Cmd + Shift + T</span>
       </div>
       <button class="close" type="button" aria-label="Close" title="Close">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
