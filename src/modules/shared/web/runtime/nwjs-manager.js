@@ -71,27 +71,35 @@ function newestInstalled(installed) {
   return list[0] || null;
 }
 
-function runtimeSelection({ runtimeData, managerSettings, userDataDir, sourceRoot, needsGreenworks, platform = process.platform, arch } = {}) {
+// Greenworks plays a role only for a game whose record lists Greenworks from
+// detection. For such a game without a version choice or saved default,
+// Automatic prefers an installed NW.js with a Greenworks ABI, or one when no
+// NW.js is installed and Play downloads one anyway. A version chosen for the
+// game or saved as the default is always the one used; when it has no
+// Greenworks ABI the game starts without the Steam bridge.
+function runtimeSelection({ entry, runtimeData, managerSettings, userDataDir, sourceRoot, needsGreenworks, platform = process.platform, arch } = {}) {
   arch = Architecture.chooseArchitecture({ request: { architecture: arch }, saved: runtimeData?.architecture || managerSettings?.defaultArchitecture });
   const manual = selectRuntimeVersion({ manual: runtimeData?.version }).version;
-  needsGreenworks ??= sourceRoot ? require("./greenworks-preparation").findGreenworksTargets(sourceRoot).length > 0 : false;
-  const compatibleVersions = needsGreenworks ? require("./greenworks-contracts.json").map(item => item.nwVersion) : null;
-  if (manual && compatibleVersions && !compatibleVersions.includes(manual))
-    throw Object.assign(new Error(`NW.js ${manual} does not match this game's Greenworks ABI. Choose a compatible version in Runtimes.`),
-      { code: "GREENWORKS_ABI_UNVERIFIED" });
-  const listed = (catalog.installableVersions || catalog.versions).filter(value => catalog.availabilityByVersion?.[value]?.unavailable !== true &&
-    (!compatibleVersions || compatibleVersions.includes(value))).sort((a,b) => compareSemver(b,a));
-  const ready = userDataDir ? Core.resolveBestInstalled({ userDataDir, variant: DEFAULT_VARIANT, platform, arch, versions: compatibleVersions }) : null;
+  needsGreenworks ??= require("./greenworks-detection").recordedGreenworksTargets(entry, sourceRoot || entry?.contentRootDir || entry?.gamePath).length > 0;
+  const listed = (catalog.installableVersions || catalog.versions).filter(value => catalog.availabilityByVersion?.[value]?.unavailable !== true)
+    .sort((a,b) => compareSemver(b,a));
+  const installedRows = userDataDir ? Core.listInstalled(userDataDir) : [];
+  const ready = userDataDir ? Core.resolveBestInstalled({ userDataDir, variant: DEFAULT_VARIANT, platform, arch }) : null;
   const fallback = managerDefaultVersion({ listed, installed: ready ? [ready.version] : [] });
-  const selection = selectRuntimeVersion({ manual, recommended: needsGreenworks ? fallback : null,
-    defaultVersion: managerSettings?.customDefaults?.default || savedDefaultVersion(managerSettings?.defaultVersion,
-      { listed: catalog.versions, installed: userDataDir ? Core.listInstalled(userDataDir).map(row => row.version) : [] }), fallback });
-  const version = installedRuntimeVersion({ ...selection,
-    compatibility: needsGreenworks ? "exact" : module.exports.versionCompatibility,
-    installed: userDataDir ? Core.listInstalled(userDataDir).filter(row => Core.resolveBestInstalled({ userDataDir,
-      version: row.version, variant: DEFAULT_VARIANT, platform, arch, versions: compatibleVersions })) : [] }) || selection.version;
+  const saved = managerSettings?.customDefaults?.default || savedDefaultVersion(managerSettings?.defaultVersion,
+    { listed: catalog.versions, installed: installedRows.map(row => row.version) });
+  let recommended = null;
+  if (needsGreenworks && !manual && !saved) {
+    const compatibleVersions = require("./greenworks-contracts.json").map(item => item.nwVersion);
+    const compatibleReady = userDataDir ? Core.resolveBestInstalled({ userDataDir, variant: DEFAULT_VARIANT, platform, arch, versions: compatibleVersions }) : null;
+    recommended = compatibleReady?.version || (!ready ? listed.find(value => compatibleVersions.includes(value)) : null) || null;
+  }
+  const selection = selectRuntimeVersion({ manual, recommended, defaultVersion: saved, fallback });
+  const version = installedRuntimeVersion({ ...selection, compatibility: module.exports.versionCompatibility,
+    installed: installedRows.filter(row => Core.resolveBestInstalled({ userDataDir, version: row.version, variant: DEFAULT_VARIANT, platform, arch })) }) ||
+    selection.version;
   const source = selection.source;
-  const install = version && userDataDir ? Core.resolveBestInstalled({ userDataDir, version, variant: DEFAULT_VARIANT, platform, arch, versions: compatibleVersions }) : null;
+  const install = version && userDataDir ? Core.resolveBestInstalled({ userDataDir, version, variant: DEFAULT_VARIANT, platform, arch }) : null;
   return { version, source, variant: DEFAULT_VARIANT, architecture: arch, install };
 }
 
@@ -102,7 +110,7 @@ function resolveRuntimeConfig(options) {
 }
 
 async function resolveSelection(entry, settings, userDataDir) {
-  const options = { userDataDir, managerSettings: settings?.runtimes?.nwjs, runtimeData: entry?.runtimeData?.[entry?.runtimeId || "nwjs"],
+  const options = { entry, userDataDir, managerSettings: settings?.runtimes?.nwjs, runtimeData: entry?.runtimeData?.[entry?.runtimeId || "nwjs"],
     sourceRoot: entry?.contentRootDir || entry?.gamePath };
   const selected = runtimeSelection(options);
   const actualArchitecture = selected.install?.platformKey === "osx-x64" ? "x64" : selected.architecture;
@@ -448,10 +456,8 @@ Custom.configure(module.exports, {
       lists: { listInstalled: "default" }, resolves: { resolveBestInstalled: "default" } },
     { core: Greenworks, versions: ["normalizeNwVersion"], directories: ["getInstallDir"], lists: { listInstalled: GREENWORKS_SECTION_ID } }
   ],
-  selection(install, { entry }) {
-    const root = entry?.contentRootDir || entry?.gamePath;
-    if (!install.runtimeVersion && require("./greenworks-preparation").findGreenworksTargets(root).length)
-      throw new Error("The custom NW.js version could not be established for Greenworks. Select a versioned NW.js installation.");
+  // A registered NW.js without a known version runs the game without Greenworks.
+  selection() {
     return {};
   },
   inspect(runtimePath, { sectionId, userDataDir }) {

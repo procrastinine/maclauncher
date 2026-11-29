@@ -2,6 +2,8 @@
 
 A game that uses the Steam API either loads its own Steam library, which talks to a running Steam client, or uses MacLauncher's included offline Steam API helper, which provides local Steam state without a client. This page covers both cases and when Play starts the Steam client.
 
+Steam is an addition to a launch and never a condition for it. When a Steam part cannot be prepared, for example because Steam is not installed or not running, its start is declined or fails, a Steam library, bridge or helper is missing, or the game's Steam interfaces have no match, Play starts the game without that part and writes the reason to the log. Cancelling Play still stops it.
+
 ## Native Mac games from a Steam library
 
 A native Mac app imported from an installed game in `steamapps/common` uses the matching Steam application manifest and the game's original Steam libraries. It keeps the publisher's runtime unless another runtime is selected. Play supplies the application ID without changing game files, and the per-game ReShade settings remain available.

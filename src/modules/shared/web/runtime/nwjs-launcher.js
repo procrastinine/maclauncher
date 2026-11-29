@@ -493,10 +493,8 @@ async function launchRuntime({
   const runtimeData = entry?.runtimeData?.nwjs || {};
   const managerSettings = settings?.runtimes?.nwjs || {};
   const sourceRoot = entry?.contentRootDir || entry?.gamePath;
-  const { version, variant, architecture } = resolveRuntimeConfig(managerSettings, runtimeData, { userDataDir, sourceRoot });
-  const greenworks = Greenworks.resolveGreenworksRequirement({ managerSettings, runtimeData, sourceRoot, userDataDir });
-  const greenworksInstall = greenworks.needsGreenworks
-    ? Greenworks.ensureGreenworksInstalled({ userDataDir, version }) : null;
+  const { version, variant, architecture } = resolveRuntimeConfig(managerSettings, runtimeData, { entry, userDataDir, sourceRoot });
+  const greenworks = Greenworks.resolveGreenworksRequirement({ entry, managerSettings, runtimeData, sourceRoot, userDataDir });
   const effectiveSettings = context?.runtimeSettings || runtimeSettings;
   const enableProtections =
     effectiveSettings && typeof effectiveSettings === "object"
@@ -515,9 +513,10 @@ async function launchRuntime({
     allowInstall: false
   });
   await require("../../runtime/architecture").ensureArchitecture(installed.platformKey === "osx-x64" ? "x64" : "arm64", context || {});
-  const steam = greenworksInstall ? await Greenworks.prepareLaunchEnvironment({ entry,
-    context: context || { userDataDir, settings, runtimeId: "nwjs" }, install: greenworksInstall, sourceRoot,
-    runtimeVersion: version, architecture: installed.platformKey === "osx-x64" ? "x86_64" : "arm64" }) : null;
+  const bridge = await Greenworks.prepareGreenworks({ entry, context: context || { userDataDir, settings, runtimeId: "nwjs", logger },
+    requirement: greenworks, version, sourceRoot, architecture: installed.platformKey === "osx-x64" ? "x86_64" : "arm64" });
+  const greenworksInstall = bridge?.install || null;
+  let steam = bridge?.steam || null;
 
   const wrapperDir = buildWrapper({
     entry,
@@ -532,8 +531,15 @@ async function launchRuntime({
     injectStart,
     extraFiles
   });
-  if (greenworksInstall) Greenworks.overlayGreenworks({ wrapperDir, sourceRoot,
-    greenworksDir: greenworksInstall.installDir, targets: greenworks.targets, steam });
+  // A Greenworks overlay that cannot be applied leaves the game its own files.
+  if (greenworksInstall) {
+    try {
+      Greenworks.overlayGreenworks({ wrapperDir, sourceRoot, greenworksDir: greenworksInstall.installDir, targets: greenworks.targets, steam });
+    } catch (error) {
+      steam = null;
+      (context?.logger || logger)?.warn?.(`[steam] Starting without Greenworks: ${error?.message || String(error)}`);
+    }
+  }
 
   const profileRoot = resolveProfileRoot(userDataDir, entry?.gameId);
   if (!profileRoot) {

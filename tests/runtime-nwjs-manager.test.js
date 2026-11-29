@@ -146,24 +146,57 @@ test("ordinary and patched NW.js honor an explicit installed host without catalo
   assert.deepEqual(settings, originalSettings);
 });
 
-test("NW.js exact choices must retain the game Greenworks ABI", async t => {
+test("Greenworks steers NW.js only for a game detection recorded it in, and never overrides a choice", async t => {
   const userDataDir = makeTempDir("maclauncher-nwjs-abi-auto-"); t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
   const gamePath = path.join(userDataDir, "game"), greenworks = path.join(gamePath, "node_modules", "greenworks");
   fs.mkdirSync(greenworks, { recursive: true }); fs.writeFileSync(path.join(greenworks, "greenworks.js"), "module.exports = {};");
   createInstall(userDataDir, { version: "0.103.1" }); createInstall(userDataDir, { version: "0.115.0" });
-  const settings = { runtimes: { nwjs: { defaultVersion: "0.115.0", greenworksDefaultVersion: "0.80.0" } } };
+  const Preparation = require("../src/modules/shared/web/runtime/greenworks-preparation");
+  const saved = { runtimes: { nwjs: { defaultVersion: "0.115.0", greenworksDefaultVersion: "0.80.0" } } };
+  const recorded = Preparation.withGreenworksDetection(() => ({ gamePath, contentRootDir: gamePath }))();
+  assert.deepEqual(recorded.moduleData.greenworksTargets, ["node_modules/greenworks"]);
+  const plain = path.join(userDataDir, "plain"); fs.mkdirSync(plain); fs.writeFileSync(path.join(plain, "index.html"), "<html></html>");
+  assert.deepEqual(Preparation.withGreenworksDetection(() => ({ gamePath: plain, contentRootDir: plain }))().moduleData.greenworksTargets, [],
+    "detection records that a game has no Greenworks, so Play never searches it");
   for (const runtimeId of ["nwjs", "nwjs-patched"]) {
-    const automatic = await Manager.resolveSelection({runtimeId,gamePath},settings,userDataDir);
-    assert.equal(automatic.version,"0.103.1", "The game ABI recommendation precedes the global default");
-    await assert.rejects(Manager.resolveSelection({ runtimeId, gamePath, runtimeData:{[runtimeId]:{version:"0.115.0"}} }, settings, userDataDir), /Greenworks ABI/);
-    const selected = await Manager.resolveSelection({ runtimeId, gamePath, runtimeData: { [runtimeId]: { version: "0.103.1" } } }, settings, userDataDir);
-    assert.equal(selected.version, "0.103.1"); assert.equal(selected.ready, true);
-    const requirement = require("../src/modules/shared/web/runtime/greenworks-preparation").resolveGreenworksRequirement({
-      managerSettings: settings.runtimes.nwjs, runtimeData: { version: selected.version }, sourceRoot: gamePath, userDataDir });
-    assert.equal(requirement.greenworksVersion, selected.version);
+    // The record decides: a game detected without Greenworks gets no Steam role, whatever its files hold.
+    const steamFree = { runtimeId, gamePath, moduleData: { greenworksTargets: [] } };
+    assert.equal((await Manager.resolveSelection(steamFree, saved, userDataDir)).version, "0.115.0", "A game without recorded Steam integration uses the saved default");
+    assert.equal((await Manager.resolveSelection(steamFree, { runtimes: {} }, userDataDir)).version, "0.115.0", "and Automatic is the newest installed NW.js");
+    assert.equal(Preparation.resolveGreenworksRequirement({ entry: steamFree, managerSettings: saved.runtimes.nwjs, sourceRoot: gamePath, userDataDir }).needsGreenworks, false);
+    // A library record from before detection recorded Greenworks is checked like a new game, so its Steam support stays.
+    const legacy = { runtimeId, gamePath };
+    assert.equal((await Manager.resolveSelection(legacy, saved, userDataDir)).version, "0.115.0", "an older record keeps the saved default");
+    assert.equal((await Manager.resolveSelection(legacy, { runtimes: {} }, userDataDir)).version, "0.103.1", "an older Steam record still prefers its Greenworks host");
+    assert.equal(Preparation.resolveGreenworksRequirement({ entry: legacy, managerSettings: {}, runtimeData: { version: "0.103.1" }, sourceRoot: gamePath, userDataDir }).needsGreenworks, true);
+    const entry = { ...recorded, runtimeId };
+    assert.equal((await Manager.resolveSelection(entry, saved, userDataDir)).version, "0.115.0", "The saved default precedes the Greenworks preference");
+    const chosen = await Manager.resolveSelection({ ...entry, runtimeData: { [runtimeId]: { version: "0.115.0" } } }, saved, userDataDir);
+    assert.equal(chosen.version, "0.115.0"); assert.equal(chosen.ready, true);
+    const without = Preparation.resolveGreenworksRequirement({ entry, managerSettings: saved.runtimes.nwjs, runtimeData: { version: "0.115.0" }, sourceRoot: gamePath, userDataDir });
+    assert.equal(without.needsGreenworks, false, "A version without a Greenworks ABI starts the game without the bridge");
+    const automatic = await Manager.resolveSelection(entry, { runtimes: {} }, userDataDir);
+    assert.equal(automatic.version, "0.103.1", "Without a choice, a detected Greenworks game prefers an installed Greenworks host");
+    const requirement = Preparation.resolveGreenworksRequirement({ entry, managerSettings: {}, runtimeData: { version: automatic.version }, sourceRoot: gamePath, userDataDir });
+    assert.equal(requirement.greenworksVersion, "0.103.1");
   }
 });
 
+test("a Greenworks game whose Steam bridge cannot be prepared still plans and starts", async t => {
+  const userDataDir = makeTempDir("maclauncher-nwjs-nosteam-"); t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  const gamePath = path.join(userDataDir, "game"), greenworks = path.join(gamePath, "greenworks");
+  fs.mkdirSync(greenworks, { recursive: true }); fs.writeFileSync(path.join(greenworks, "greenworks.js"), "module.exports = {};");
+  createInstall(userDataDir, { version: "0.103.1" });
+  const Preparation = require("../src/modules/shared/web/runtime/greenworks-preparation");
+  const entry = { ...Preparation.withGreenworksDetection(() => ({ gamePath, contentRootDir: gamePath }))(), runtimeId: "nwjs", gameId: "g" };
+  const warnings = [], context = { runtimeId: "nwjs", userDataDir, settings: { runtimes: {} }, logger: { warn: line => warnings.push(line), info() {} } };
+  // No Greenworks package, no SDK and no application ID: nothing about Steam is usable.
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, context), []);
+  const requirement = Preparation.resolveGreenworksRequirement({ entry, managerSettings: {}, sourceRoot: gamePath, userDataDir });
+  assert.equal(requirement.needsGreenworks, true);
+  assert.equal(await Preparation.prepareGreenworks({ entry, context, requirement, version: "0.103.1", sourceRoot: gamePath, architecture: "arm64" }), null);
+  assert.ok(warnings.some(line => line.startsWith("[steam] Starting without Greenworks")), warnings.join("\n"));
+});
 
 test("broken NW.js framework aliases remain visible as damaged and cannot be selected", t => {
   const userDataDir = makeTempDir("maclauncher-runtime-");

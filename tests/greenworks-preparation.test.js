@@ -47,7 +47,7 @@ function originalGame(root) {
   write(path.join(target, "greenworks.js"), 'module.exports = require("./lib/greenworks-win64.node");\n');
   write(path.join(target, "lib", "greenworks-win64.node"), "original Windows binary");
   return { gamePath, target, moduleId: "web", gameType: "web", gameId: "test-greenworks", runtimeId: "nwjs-patched",
-    contentRootDir: gamePath, indexHtml: path.join(gamePath, "index.html"), runtimeData: { "nwjs-patched": { version: "0.103.1" } } };
+    moduleData: { greenworksTargets: ["node_modules/greenworks"] }, contentRootDir: gamePath, indexHtml: path.join(gamePath, "index.html"), runtimeData: { "nwjs-patched": { version: "0.103.1" } } };
 }
 function context(root, runtimeId = "nwjs-patched") {
   return { userDataDir: path.join(root, "userData"), runtimeId,
@@ -111,13 +111,15 @@ test("ready exact bridges retain a source lease; newer unrelated installations n
   assert.deepEqual(uses, [{ managerId: "nwjs", version: "0.103.1", sectionId: "greenworks",
     sourcePath: path.join(ctx.userDataDir, "runtimes", "greenworks", "0.103.1") }]);
   fs.rmSync(uses[0].sourcePath, { recursive: true });
-  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), [{ managerId: "nwjs", version: "0.103.1", installOptions: { sectionId: "greenworks" } }]);
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), [{ managerId: "nwjs", version: "0.103.1", installOptions: { sectionId: "greenworks" },
+    optional: true, companion: true, silentFallback: true, detail: "Lets this game reach Steam." }]);
 });
 
 test("ordinary and patched NW.js share the bridge contract; other hosts and games skip it", async t => {
   const root = temporary(t), entry = originalGame(root), ctx = context(root, "nwjs");
+  // A chosen NW.js without a Greenworks ABI is kept; the game starts without the bridge.
   entry.runtimeData.nwjs = { version: "0.80.0" };
-  await assert.rejects(Preparation.getRuntimeRequirements(entry, ctx), error => error.code === "GREENWORKS_ABI_UNVERIFIED");
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
   assert.equal(entry.runtimeData.nwjs.version, "0.80.0");
   entry.runtimeData.nwjs.version = "0.103.1"; availableNativeSdk(t, root);
   assert.equal((await Preparation.getRuntimeRequirements(entry, ctx))[0].version, "0.103.1");
@@ -125,27 +127,26 @@ test("ordinary and patched NW.js share the bridge contract; other hosts and game
   assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
   const ordinary = path.join(root, "no-steam"); fs.mkdirSync(ordinary);
   assert.deepEqual(await Preparation.getRuntimeRequirements({ gamePath: ordinary }, context(root)), []);
+  // Greenworks files without a detection record give Steam no role.
+  assert.deepEqual(await Preparation.getRuntimeRequirements({ ...entry, moduleData: {} }, ctx), []);
   for (const module of [Web, require("../src/modules/mv/main"), require("../src/modules/mz/main"),
     require("../src/modules/construct/main"), require("../src/modules/tyrano/main"),
     require("../src/modules/gamemaker-html5/main")]) assert.equal(typeof module.getRuntimeRequirements, "function");
 });
 
-test("missing encrypted-ticket and explicit native SDK roles fail before host or bridge consent and writes", async t => {
-  const root = temporary(t), entry = originalGame(root), ctx = context(root), events = [];
-  t.mock.method(Nwjs, "getState", () => ({ sections: [{ id: "default", defaultVersion: "0.107.0", installed: [] }, { id: "greenworks", installed: [] }] }));
-  ctx.confirmRuntimeInstall = () => events.push("consent");
-  const prepare = () => prepareForLaunch({ entry, mod: Web, info: Web.manifest, context: ctx,
-    registry: { listModuleIds: () => [Web.id], getModule: () => Web }, install: () => events.push("install") });
+test("missing encrypted-ticket and native SDK roles leave Greenworks out of Play without stopping it", async t => {
+  const root = temporary(t), entry = originalGame(root), ctx = context(root), warnings = [];
+  ctx.logger = { warn: line => warnings.push(line), info() {} };
   availableNativeSdk(t, root);
   t.mock.method(Ticket, "resolveBundledTicket", () => ({ ready: false, reason: "Included ticket loader is missing." }));
-  await assert.rejects(prepare(), error => error.code === "GREENWORKS_TICKET_UNAVAILABLE" && !error.message.includes("Import Steamworks SDK"));
-  assert.deepEqual(events, []); assert.equal(fs.existsSync(ctx.userDataDir), false);
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
   ctx.runtimeSettings = { steamApiMode: "native" };
   t.mock.method(Sdk, "resolveQualifiedTicket", () => null);
-  await assert.rejects(prepare(), error => error.code === "GREENWORKS_TICKET_UNAVAILABLE" && error.message.includes("Import Steamworks SDK 1.63"));
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
   t.mock.method(Sdk, "resolveQualifiedTicket", () => ({ libraryPath: "/native/ticket.dylib" }));
-  await assert.rejects(prepare(), error => error.code === "GREENWORKS_NATIVE_API_UNAVAILABLE");
-  assert.deepEqual(events, []); assert.equal(fs.existsSync(ctx.userDataDir), false);
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
+  assert.equal(warnings.length, 3); assert.ok(warnings.every(line => line.startsWith("[steam] Starting without Greenworks")));
+  assert.equal(fs.existsSync(ctx.userDataDir), false);
 });
 
 test("automatic Greenworks uses its exact included API profile and optional native Steam remains explicit", async t => {
@@ -190,7 +191,7 @@ test("automatic Greenworks refuses a ticket loader outside its exact version or 
   assert.equal(Sdk.resolveQualifiedTicket.mock.callCount(), 0);
 });
 
-test("ticket-only automatic preparation requires its helper and real game application ID before consent", async t => {
+test("ticket-only automatic preparation without its helper or application ID still plans the host", async t => {
   const root = temporary(t), entry = originalGame(root), ctx = context(root), sdk = availableNativeSdk(t, root), events = [];
   delete sdk.apiLibraryPath; delete sdk.apiSha256;
   t.mock.method(Nwjs, "getState", () => ({ sections: [{ id: "default", defaultVersion: "0.107.0", installed: [] }, { id: "greenworks", installed: [] }] }));
@@ -199,14 +200,12 @@ test("ticket-only automatic preparation requires its helper and real game applic
     registry: { listModuleIds: () => [Web.id], getModule: () => Web }, install: () => assert.fail("Declined runtime plans cannot install") });
   assert.equal(await prepare(), false); assert.deepEqual(events, ["0.103.1"]);
   assert.equal(fs.existsSync(ctx.userDataDir), false); assert.equal(ctx.settings.runtimes.nwjs.defaultVersion, "0.107.0");
-  events.length = 0;
   t.mock.method(Steam, "resolveBundledLibrary", () => ({ ready: false, reason: "Qualified helper is missing" }));
-  await assert.rejects(prepare(), error => error.code === "GREENWORKS_API_UNAVAILABLE");
-  assert.deepEqual(events, []); assert.equal(fs.existsSync(ctx.userDataDir), false);
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
   t.mock.method(Steam, "resolveBundledLibrary", () => ({ ready: true, mode: "offline" }));
   fs.unlinkSync(path.join(entry.gamePath, "steam_appid.txt"));
-  await assert.rejects(prepare(), error => error.code === "GREENWORKS_APP_ID_REQUIRED");
-  assert.deepEqual(events, []); assert.equal(fs.existsSync(ctx.userDataDir), false);
+  assert.deepEqual(await Preparation.getRuntimeRequirements(entry, ctx), []);
+  assert.equal(fs.existsSync(ctx.userDataDir), false);
 });
 
 test("the qualified offline route remains ARM-only", async t => {

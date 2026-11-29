@@ -104,7 +104,7 @@ test("Steam-looking DLL names without actual Steam consumer symbols do no depend
   assert.deepEqual(UnitySteam.consumerImports({ nativeImportEvidence: [{ library: "steam_api", name: "UnrelatedFunction" }] }), []);
 });
 
-test("FNA retains Windows/32-bit blockers and rejects unsupported Steam API before spawn", async t => {
+test("FNA retains Windows/32-bit blockers and starts without an unsupported Steam API", async t => {
   const narrow = fnaGame(t, [{ library: "steam_api", name: "SteamAPI_Init" }], { flags: 3 });
   let prepared = 0;
   await assert.rejects(Fna.launchRuntime("fna", narrow.entry, { userDataDir: path.join(narrow.root, "data"),
@@ -117,10 +117,10 @@ test("FNA retains Windows/32-bit blockers and rejects unsupported Steam API befo
   const portable = fnaGame(t, [{ library: "steam_api", name: "SteamAPI_FutureUnsupported" }]);
   const selected = selectedFna(portable.root); t.mock.method(FnaManager, "resolveSelection", () => selected);
   let spawned = false;
-  await assert.rejects(Fna.launchRuntime("fna", portable.entry, { userDataDir: path.join(portable.root, "data"), settings: {}, runtimeSettings: {},
+  await Fna.launchRuntime("fna", portable.entry, { userDataDir: path.join(portable.root, "data"), settings: {}, runtimeSettings: {},
     prepareSteamApi: () => { throw Object.assign(new Error("Missing native API version"), { code: "STEAM_API_SYMBOLS_UNAVAILABLE" }); },
-    spawnDetachedChecked: () => { spawned = true; } }), error => error.code === "STEAM_API_SYMBOLS_UNAVAILABLE");
-  assert.equal(spawned, false);
+    spawnDetachedChecked: () => { spawned = true; return { pid: 1 }; } }).catch(error => assert.notEqual(error.code, "STEAM_API_SYMBOLS_UNAVAILABLE", error.message));
+  assert.equal(spawned, true, "An unusable Steam API never stops the launch");
 });
 
 test("managed adapters keep encrypted-ticket and unrelated DLL requirements separate", () => {
@@ -216,8 +216,8 @@ test("Unity's backend automatically prepares one shared dependency before its na
   assert.equal(spawned[2].env.SteamAppId, "480"); assert.equal(spawned[3], true);
   context.prepareSteamApi = async () => { throw Object.assign(new Error("Missing native API"), { code: "STEAM_API_SYMBOLS_UNAVAILABLE" }); };
   spawned = null;
-  await assert.rejects(Unity.launchRuntime("unity", entry, context), error => error.code === "STEAM_API_SYMBOLS_UNAVAILABLE");
-  assert.equal(spawned, null);
+  await Unity.launchRuntime("unity", entry, context);
+  assert.ok(spawned, "An unusable Steam API never stops the launch"); assert.equal(spawned[2].env.SteamAppId, undefined);
 });
 
 test("Unity validates exact runtime and persisted storage before Steam setup", async t => {

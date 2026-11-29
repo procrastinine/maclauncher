@@ -13,6 +13,7 @@ const AssetRipper = require("./tools/assetripper-manager");
 const AssetTools = require("./tools/assets");
 const Cpp2IL = require("./tools/cpp2il-manager");
 const Il2CppTools = require("./tools/cpp2il");
+const { attemptSteam } = require("../shared/runtime/steamworks/attempt");
 
 function refreshEntry(entry, context) {
   const info = Launch.inspectEntry(entry);
@@ -81,7 +82,7 @@ module.exports = {
     const selection = manager.resolveSelection(entry, context.settings, context.userDataDir), info = Launch.preflight(entry);
     Launch.validateSelection(info, selection);
     const root = Launch.moduleRoot(entry, context);
-    const steam = await Steam.prepareLaunch({ info, entry, context, selection, baseEnvironment: { ...process.env } });
+    const steam = await attemptSteam(() => Steam.prepareLaunch({ info, entry, context, selection, baseEnvironment: { ...process.env } }), { context });
     const prepared = await Launch.prepareLaunch(entry, context, selection, { steam });
     const logPath = path.join(root, "Player.log"), settings = context.runtimeSettings || {};
     const args = ["-logFile", logPath, ...Launch.rendererArguments(prepared.info, settings), ...(settings.windowed === false ? [] : ["-screen-fullscreen", "0"]), ...(context.gameArguments || [])];

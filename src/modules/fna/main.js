@@ -16,6 +16,7 @@ const Decompiler = require("./decompiler");
 const Steam = require("./steam");
 const SourceInventory = require("./source-inventory");
 const { hasFineChangeTime } = require("../shared/file-time");
+const { attemptSteam } = require("../shared/runtime/steamworks/attempt");
 
 function inspectEntry(entry) {
   const info = inspectGameAssembly(entry.moduleData?.assemblyPath || entry.gamePath);
@@ -170,8 +171,8 @@ module.exports = { id: manifest.id, manifest, detectGame, runtimeManagers: [mana
       MACLAUNCHER_FNA_GAME_ROOT: launch.gameRoot, MACLAUNCHER_FNA_ASSEMBLY_ROOT: launch.assemblyRoot || "",
       MACLAUNCHER_FNA_USE_RUNTIME_FRAMEWORK: launch.converted ? "1" : "0" };
     applyGraphicsEnvironment(env, settings);
-    const steam = await Steam.prepareLaunch({ info: launch.info, context, gameRoot: launch.gameRoot, baseEnvironment: env,
-      arch: launch.selected.profile.architecture || "arm64", ownedDirectory: path.join(moduleRoot(entry, context), "steam-api") });
+    const steam = await attemptSteam(() => Steam.prepareLaunch({ info: launch.info, context, gameRoot: launch.gameRoot, baseEnvironment: env,
+      arch: launch.selected.profile.architecture || "arm64", ownedDirectory: path.join(moduleRoot(entry, context), "steam-api") }), { context });
     return NativeFocus.spawnForegroundNativeGame({ context, executablePath: launch.selected.install.executablePath,
       args: ["exec", launch.hostPath, launch.assemblyPath, launch.runtimeRoot, ...args, ...(context.gameArguments || [])], options: { cwd: launch.gameRoot, env: steam?.environment || env } });
   },

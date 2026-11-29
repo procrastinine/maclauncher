@@ -8,6 +8,7 @@ const NwjsLauncher = require("../shared/web/runtime/nwjs-launcher");
 const NwjsPatchedLauncher = require("../shared/web/runtime/nwjs-patched-launcher");
 const NwjsRuntimeManager = require("../shared/web/runtime/nwjs-manager");
 const BrowserWrapper = require("./browser-wrapper");
+const { withGreenworksDetection } = require("../shared/web/runtime/greenworks-detection");
 const {
   extractPackage,
   resolveExtractionRoot,
@@ -327,7 +328,7 @@ module.exports = {
   ...require("../shared/web/metadata"),
   id: manifest.id,
   manifest,
-  detectGame,
+  detectGame: withGreenworksDetection(detectGame),
   filterRuntimeSupport: (entry, supported) => {
     if (entry?.moduleData?.packagedType && !hasLaunchableIndex(entry) && !hasPreparablePackage(entry)) {
       return supported.filter(rt => rt !== "electron");

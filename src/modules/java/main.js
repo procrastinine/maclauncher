@@ -23,6 +23,7 @@ const JavaSteam = require("./runtime/steamworks/runtime");
 const Images = require("../../core/icon-utils");
 const { readJsonObject, writeJsonAtomic } = require("../../core/json-files");
 const Writable = require("../shared/writable-input");
+const { attemptSteam } = require("../shared/runtime/steamworks/attempt");
 
 const JavaCore = JavaRuntimeManager.core.java;
 const VineflowerCore = JavaRuntimeManager.core.vineflower;
@@ -551,7 +552,7 @@ async function launchRuntime(runtimeId, entry, context) {
   const cwd = resolveWorkingDir(entry, jarPath, runtimeSettings);
   if (typeof context.useRuntime === "function") await context.useRuntime({ managerId: "java", version: install.version,
     sectionId: String(line), variant: install.variant, sourcePath: install.installDir });
-  const steam = await JavaSteam.prepareLaunch(entry, context, install);
+  const steam = await attemptSteam(() => JavaSteam.prepareLaunch(entry, context, install), { context });
   const args = [...(steam?.vmArgs || []), ...vmArgs, "-jar", jarPath, ...appArgs, ...(context.gameArguments || [])];
   context.logger?.info?.(`[runtime] launch java ${install.javaPath} ${args.join(" ")}`);
   return context.spawnDetachedChecked(install.javaPath, args, { cwd, ...(steam ? { env: steam.environment } : {}) }, install.requiresRosetta);

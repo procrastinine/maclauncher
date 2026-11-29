@@ -23,6 +23,7 @@ const {
 } = require("./decrypt");
 
 const cheatsSchema = require("./cheats/schema.json");
+const { withGreenworksDetection } = require("../web/runtime/greenworks-detection");
 const cheatsHelpers = createCheatsHelpers(cheatsSchema);
 
 function safeRm(p) {
@@ -192,18 +193,12 @@ function buildRpgmakerModule({ manifest, engineId, saveExtension, libs, smokeTes
       typeof entry?.contentRootDir === "string" && entry.contentRootDir
         ? entry.contentRootDir
         : entry?.gamePath || "";
-    const greenworks = NwjsPatchedLauncher.resolveGreenworksRequirement({
+    const resolved = NwjsPatchedLauncher.resolveRuntimeConfig({
+      entry,
       managerSettings,
       runtimeData,
       userDataDir,
       sourceRoot
-    });
-    const resolved = NwjsPatchedLauncher.resolveRuntimeConfig({
-      managerSettings,
-      runtimeData,
-      userDataDir,
-      sourceRoot,
-      greenworksVersion: greenworks.greenworksVersion
     });
     return resolved?.version || null;
   }
@@ -317,7 +312,7 @@ function buildRpgmakerModule({ manifest, engineId, saveExtension, libs, smokeTes
     id: manifest.id,
     manifest,
     resolveDefaultRuntime,
-    detectGame,
+    detectGame: withGreenworksDetection(detectGame),
     prepareInput,
     getContentReadRoots: Writable.contentReadRoots,
     resolveGameIcon,

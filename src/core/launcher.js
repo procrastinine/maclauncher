@@ -28,6 +28,7 @@ const AppMaintenance = require("../modules/shared/runtime/app-maintenance");
 const SteamApi = require("../modules/shared/runtime/steamworks/automatic");
 const SteamClient = require("../modules/shared/runtime/steamworks/installed-client");
 const SteamClientStart = require("../modules/shared/runtime/steamworks/client-start");
+const { attemptSteam } = require("../modules/shared/runtime/steamworks/attempt");
 const Installers = require("../modules/shared/installers");
 const { prepareModuleInput, applyInputChanges } = require("../modules/shared/writable-input");
 const { applySaveIdentity } = require("./save-identity");
@@ -523,12 +524,13 @@ function createLauncher({
     // The game's own Steam API can request client startup during Play.
     // The default asks before Steam starts; declining still launches the game.
     // A consent earlier in this Play can already include the start.
+    // A Steam client that cannot be found or started leaves the game to start without it.
     const ensureSteamClient = async required => {
       if (!required || !options.launchNotices || !SteamClientStart.clientStartEnabled(entry, settings)) return;
       const report = label => reportPreparation({ gamePath: entry.gamePath, phase: "launch", label });
-      const started = await steamClientStart({ signal: context.signal, logger, report,
+      const started = await attemptSteam(() => steamClientStart({ signal: context.signal, logger, report,
         mode: SteamClientStart.playStartPreference(SteamClientStart.clientStartPreference(entry, settings), context.grants),
-        confirmRuntimeInstall: context.confirmRuntimeInstall });
+        confirmRuntimeInstall: context.confirmRuntimeInstall }), { context, label: "the Steam client" });
       if (started?.notice) options.launchNotices.push(started.notice);
       if (started?.started) report("Starting game…");
     };
@@ -549,7 +551,8 @@ function createLauncher({
     };
     // Native Mac apps run their original Steam libraries unchanged.
     context.prepareNativeSteam = async appPath => {
-      const steam = await steamClientService(appPath, { signal: context.signal });
+      const steam = await attemptSteam(() => steamClientService(appPath, { signal: context.signal }),
+        { context, label: "Steam", fallback: () => ({ environment: { ...process.env }, installation: null }) });
       await usesSteamClient(SteamClientStart.nativeAppNeedsClient(steam?.installation));
       return steam;
     };
@@ -578,16 +581,20 @@ function createLauncher({
     context.spawnDetachedChecked = async (cmd, args, options, needsRosetta) => {
       context.signal?.throwIfAborted();
       if (typeof mod?.getSteamApiRequirement === "function") {
+        // Without a usable Steam API the original command starts unchanged.
         const plan = { cmd, args, options: options || {} };
-        const request = await mod.getSteamApiRequirement(entry, context, plan);
-        if (request?.required === true) {
+        const steamPlan = await attemptSteam(async () => {
+          const request = await mod.getSteamApiRequirement(entry, context, plan);
+          if (request?.required !== true) return null;
           const prepared = await context.prepareSteamApi(request, { baseEnvironment: plan.options.env || process.env });
-          options = { ...plan.options, env: prepared.environment };
+          let next = { cmd, args, options: { ...plan.options, env: prepared.environment } };
           if (typeof mod.applySteamApi === "function") {
-            const applied = await mod.applySteamApi(entry, prepared, context, { ...plan, options });
-            if (applied) { cmd = applied.cmd || cmd; args = applied.args || args; options = applied.options || options; }
+            const applied = await mod.applySteamApi(entry, prepared, context, { ...plan, options: next.options });
+            if (applied) next = { cmd: applied.cmd || next.cmd, args: applied.args || next.args, options: applied.options || next.options };
           }
-        }
+          return next;
+        }, { context, label: "the Steam API" });
+        if (steamPlan) ({ cmd, args, options } = steamPlan);
       }
       if (scope) {
         await scope.flushSelections();

@@ -111,9 +111,11 @@ The `nwjs-patched` runtime uses the same NW.js installations and adds MacLaunche
 
 ### Version pairing
 
-Greenworks is paired with the game's exact NW.js version, so neither a default Greenworks version nor a newer installed one ever changes which NW.js the game uses. NW.js versions chosen explicitly, for one game or globally, take priority and must match an available Greenworks ABI; when none matches, Play reports the mismatch.
+Greenworks plays a role only for a game in which detection found Greenworks (a `greenworks.js` or `greenworks.node` in the game files). Detection records the folders that hold it in the game's record, and Play reads that record instead of searching the files again. Every other game uses NW.js exactly as a game without Steam. A game added before detection recorded Greenworks has its files checked the same way when it is played.
 
-Without an explicit NW.js version, Play uses the newest installed NW.js that has a compatible Greenworks ABI in the list, or prepares a compatible pair when none is installed. The SDK and ABI are matched before Play asks to download anything. When both NW.js and Greenworks are missing, Play plans the two downloads together, and declining either one leaves both installations unchanged. Refresh, installation and SDK import never set a global NW.js preference.
+Greenworks is paired with the game's exact NW.js version, so neither a default Greenworks version nor a newer installed one ever changes which NW.js the game uses. An NW.js version chosen for the game or saved as the default is always the one Play uses. When that version has no Greenworks ABI in the list, the game starts without the Greenworks bridge and with its own files.
+
+Without a version choice or saved default, a game with Greenworks uses the newest installed NW.js that has a compatible Greenworks ABI. When no NW.js is installed, Play prepares a compatible pair; when only other NW.js versions are installed, the game uses the newest of them without Greenworks. The Greenworks download is an optional part of Play's download question: declining it, or a Greenworks package, SDK library, helper or application ID that is missing or unusable, starts the game without the bridge, and the reason is written to the log. Refresh, installation and SDK import never set a global NW.js preference.
 
 ### Steam API modes
 

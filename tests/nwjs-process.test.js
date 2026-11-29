@@ -163,6 +163,39 @@ test("NW launch checks the requested document and forwards cwd, stdio and Rosett
   assert.equal(received[0][3], true);
 });
 
+test("a Greenworks overlay that cannot be applied leaves both NW.js runtimes to start the game with its own files", async t => {
+  const { createLauncher } = require("../src/core/launcher");
+  const Manager = require("../src/modules/shared/web/runtime/nwjs-manager");
+  const Greenworks = require("../src/modules/shared/web/runtime/greenworks-preparation");
+  const game = wrapper(t), userDataDir = path.join(game, "profile"), spawned = [], warnings = [];
+  t.mock.method(Manager.core, "resolveBestInstalled", () => ({ version: "0.103.1", variant: "sdk", platformKey: "osx-arm64", executablePath: "/runtime/nwjs" }));
+  t.mock.method(Greenworks, "resolveGreenworksRequirement", () => ({ needsGreenworks: true, greenworksVersion: "0.103.1", targets: [] }));
+  t.mock.method(Greenworks, "ensureGreenworksInstalled", () => ({ installDir: "/runtime/greenworks" }));
+  t.mock.method(Greenworks, "prepareLaunchEnvironment", async () => ({ environment: { PATH: process.env.PATH, SteamAppId: "123" } }));
+  t.mock.method(Greenworks, "overlayGreenworks", () => { throw new Error("Greenworks overlay destination has an incompatible file."); });
+  const manifest = { id: "web", runtime: { default: "nwjs", supported: ["nwjs", "nwjs-patched"] } };
+  const launcher = createLauncher({ userDataDir, registry: {
+    getModule: () => ({ id: "web", manifest }), getModuleInfo: () => manifest, listModules: () => [manifest]
+  }, rosetta: { requiresForExecutable: () => false }, spawn: (command, args, options) => {
+    const child = fakeChild(); spawned.push({ command, args, options });
+    process.nextTick(() => child.emit("spawn"));
+    setImmediate(() => child.stdout.write(`${PROTOCOL_PREFIX}${options.env[TOKEN_ENV]} ${JSON.stringify({
+      protocol: 1, status: "ready", host: "nwjs", nativeWindowLoaded: true, url: pathToFileURL(path.join(options.cwd, "index.html")).href })}\n`));
+    return child;
+  } });
+  for (const [runtimeId, runtime] of [["nwjs", NwjsLauncher], ["nwjs-patched", NwjsPatchedLauncher]]) {
+    const entry = { gameId: `overlay-${runtimeId}`, moduleId: "web", runtimeId, gameType: "web",
+      gamePath: game, contentRootDir: game, indexHtml: path.join(game, "index.html"), networkAccess: true };
+    const settings = { runtimes: { nwjs: { defaultVersion: "0.103.1" } } };
+    const context = launcher.getLaunchContext(entry, settings, { runtimeId });
+    context.logger = { warn: line => warnings.push(line), info() {}, error() {} };
+    await runtime.launchRuntime({ entry, moduleId: "web", userDataDir, settings, context, patchConfig: { modules: [], scripts: [] } });
+    assert.equal(spawned.at(-1).command, "/runtime/nwjs", `${runtimeId} still starts`);
+    assert.equal(spawned.at(-1).options.env.SteamAppId, undefined, `${runtimeId} drops the Steam environment with the bridge`);
+  }
+  assert.equal(warnings.filter(line => line.startsWith("[steam] Starting without Greenworks: Greenworks overlay destination")).length, 2, warnings.join("\n"));
+});
+
 test("plain and patched NW launches use the shared game context for effects and preserve Steam and startup state", async t => {
   const { createLauncher } = require("../src/core/launcher");
   const ReShade = require("../src/modules/shared/reshade");

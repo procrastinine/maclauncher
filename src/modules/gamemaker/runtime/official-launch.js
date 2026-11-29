@@ -7,6 +7,7 @@ const Exports = require("../export");
 const { inspectStudio, hashFile } = require("../inspect");
 const { runTool } = require("../tools");
 const { cloneOrCopy } = require("../../shared/copy-file");
+const { attemptSteam } = require("../../shared/runtime/steamworks/attempt");
 
 function hashRunnerTree(appPath) {
   const root = path.resolve(appPath);
@@ -158,7 +159,7 @@ async function launchOfficial(entry, context, selection, dependencies = {}) {
     }
   }
   const staged = await stageRunner(entry, context, selection.install, { ...dependencies, needsSigning: !!graphicsHelper });
-  const steam = await require("./steam-api").prepareDependency(steamDependency, entry, context, environment);
+  const steam = await attemptSteam(() => require("./steam-api").prepareDependency(steamDependency, entry, context, environment), { context });
   if (steam?.environment) environment = steam.environment;
   entry.defaultSaveDir = staged.saveDir;
   entry.moduleData = { ...(entry.moduleData || {}), lastRuntimeVersion: selection.version,

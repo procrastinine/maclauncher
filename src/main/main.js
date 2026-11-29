@@ -651,7 +651,7 @@ function getRuntimeManager(managerId) {
 
 function resolvePreferredNwjsVersion(settings, userDataDir) {
   const manager = getRuntimeManager("nwjs");
-  return manager?.resolveRuntimeConfig?.({ userDataDir })?.version || null;
+  return manager?.resolveRuntimeConfig?.({ userDataDir, managerSettings: settings?.runtimes?.nwjs })?.version || null;
 }
 
 function resolveUserAgentSuffix(rawSuffix, { settings, userDataDir, nwjsVersion } = {}) {

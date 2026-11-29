@@ -40,6 +40,7 @@ const { prepareInput } = require("./writable-input");
 const { readMachOArchitectures } = require("../shared/runtime/local-native");
 const GraphicsInputs = require("../shared/runtime/native-graphics-inputs");
 const { cheatsSchema, cheatsHelpers } = require("./cheats");
+const { attemptSteam } = require("../shared/runtime/steamworks/attempt");
 
 function safeRm(p) {
   try {
@@ -713,8 +714,8 @@ async function launchPatched(entry, context) {
     // Steam libraries match the selected child interpreter ABI, whose default follows the launcher CPU.
     const arch = architectures.includes(process.arch) ? process.arch : "x86_64";
     const wrapperDir = RuntimeSdk.resolveBootstrapDir(context.userDataDir, entry.gameId, patchedProjectVersion(entry));
-    const steam = await SteamConsumer.prepareGameSteam({ consumer, gameRoot: source.contentRootDir || source.gamePath,
-      python: path.join(libDir, "python"), runtimeExecutable, major: resolveMajor(entry), arch, wrapperDir, context, baseEnvironment: env });
+    const steam = await attemptSteam(() => SteamConsumer.prepareGameSteam({ consumer, gameRoot: source.contentRootDir || source.gamePath,
+      python: path.join(libDir, "python"), runtimeExecutable, major: resolveMajor(entry), arch, wrapperDir, context, baseEnvironment: env }), { context });
     if (steam) env = steamBootstrapEnvironment(steam);
   }
   resolveSaveLocations(entry, { ...context, runtimeId: "patched" });
@@ -760,11 +761,11 @@ async function launchSdk(entry, context) {
   const arch = architectures.includes(process.arch) ? process.arch : "x86_64";
   if (consumer.required && env.RENPY_NO_STEAM === undefined) {
     const wrapperDir = RuntimeSdk.resolveBootstrapDir(context.userDataDir, entry.gameId, sdkInstall.version);
-    const steam = await SteamConsumer.prepareGameSteam({
+    const steam = await attemptSteam(() => SteamConsumer.prepareGameSteam({
       consumer,
       gameRoot: source.contentRootDir || source.gamePath, python: path.join(libInfo.dir, "python"), runtimeExecutable, major, arch,
       wrapperDir, context, baseEnvironment: env
-    });
+    }), { context });
     if (steam) env = steamBootstrapEnvironment(steam);
   }
   env = Live2D.launchEnvironment(entry, { ...context, runtimeVersion: sdkInstall.version }, env);

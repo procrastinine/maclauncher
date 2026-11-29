@@ -17,6 +17,7 @@ const SourceTools = require("./tools/source");
 const LjdManager = require("./tools/ljd-manager");
 const UnluacManager = require("./tools/unluac-manager");
 const SevenZip = require("../shared/runtime/sevenzip");
+const { attemptSteam } = require("../shared/runtime/steamworks/attempt");
 const {
   normalizeLoveVersion,
   normalizeNightlyBuildKey
@@ -470,7 +471,7 @@ async function launchRuntime(runtimeId, entry, context) {
   const cwd = existsDir(sourceTarget) ? sourceTarget : path.dirname(sourceTarget);
   const launchTarget = ["love-archive", "app-bundle", "windows-fused", "linux-fused"].includes(resolveModuleData(entry).sourceKind)
     ? await Archive.prepare(sourceTarget, entry, context) : sourceTarget;
-  const steam = await LuaSteam.prepareLaunchEnvironment(entry, context, selection);
+  const steam = await attemptSteam(() => LuaSteam.prepareLaunchEnvironment(entry, context, selection), { context });
   context.logger?.info?.(`[love] launch ${executablePath} ${launchTarget}`);
   return context.spawnDetachedChecked(
     executablePath,

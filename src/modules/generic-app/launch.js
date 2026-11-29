@@ -4,6 +4,7 @@ const Script = require("../shared/runtime/launch-script");
 const SteamClient = require("../shared/runtime/steamworks/installed-client");
 const { foregroundEnvironment, spawnForegroundNativeGame } = require("../shared/runtime/native-focus");
 const { trackScriptProcess } = require("./process-session");
+const { attemptSteam } = require("../shared/runtime/steamworks/attempt");
 
 async function launchNativeRuntime(entry, context) {
   const kind = entry.moduleData?.launchKind;
@@ -12,8 +13,8 @@ async function launchNativeRuntime(entry, context) {
   if (!path.isAbsolute(executable || "") || !fs.statSync(executable).isFile())
     throw new Error("Native game file not found. Import the game again from its current location.");
   const steam = context.prepareNativeSteam ? await context.prepareNativeSteam(executable)
-    : await SteamClient.prepareNativeLaunch(executable, { signal: context.signal });
-  const options = { cwd: path.dirname(executable), env: foregroundEnvironment(steam.environment) };
+    : await attemptSteam(() => SteamClient.prepareNativeLaunch(executable, { signal: context.signal }), { context });
+  const options = { cwd: path.dirname(executable), env: foregroundEnvironment(steam?.environment || { ...process.env }) };
   const args = context.gameArguments || [];
   if (kind === "executable") return spawnForegroundNativeGame({ context, executablePath: executable, args, options });
 

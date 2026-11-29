@@ -111,7 +111,7 @@ test('bundle listings avoid repeated walks and facts processes while full status
   const loveStart=loveSource.indexOf('async function launchRuntime('),loveEnd=loveSource.indexOf('\nmodule.exports =',loveStart);
   const loveScope=vm.createContext({normalizeRuntimeId:()=> 'love',RUNTIME_ID:'love',resolveRuntimeSelection:()=>({install}),
     resolveLaunchTarget:async()=>root,existsDir:file=>fs.statSync(file).isDirectory(),resolveModuleData:()=>({sourceKind:'directory'}),
-    LuaSteam:{prepareLaunchEnvironment:async()=>null},path,require:()=>App});
+    LuaSteam:{prepareLaunchEnvironment:async()=>null},attemptSteam:require('../src/modules/shared/runtime/steamworks/attempt').attemptSteam,path,require:()=>App});
   const loveLaunch=vm.runInContext('('+loveSource.slice(loveStart,loveEnd)+')',loveScope);
   await loveLaunch('love',{},launchContext);
   assert.deepEqual(spawned,[bare,bare],'Both actual custom launch prefixes must reach their process seam unchanged');

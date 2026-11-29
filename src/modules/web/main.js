@@ -8,6 +8,7 @@ const ElectronRuntimeManager = require("../shared/web/runtime/electron-manager")
 // every module of web games (RPG Maker MV and MZ, Wolf RPG, TyranoScript and
 // the others).
 const ElectronApp = require("../shared/web/runtime/electron-app-provider");
+const { withGreenworksDetection } = require("../shared/web/runtime/greenworks-detection");
 
 async function launchRuntime(runtimeId, entry, context) {
   if (runtimeId === "nwjs") {
@@ -58,7 +59,7 @@ module.exports = {
   ...require("../shared/web/metadata"),
   id: manifest.id,
   manifest,
-  detectGame,
+  detectGame: withGreenworksDetection(detectGame),
   getRuntimeRequirements: NwjsPatchedLauncher.getRuntimeRequirements,
   launchRuntime,
   runtimeManagers: [NwjsRuntimeManager, ElectronRuntimeManager],

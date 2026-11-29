@@ -182,16 +182,22 @@ test("Greenworks requirements follow the exact NW.js selection and ignore unrela
     fs.mkdirSync(installDir, { recursive: true });
     fs.writeFileSync(path.join(installDir, "greenworks.js"), "");
 
-    assert.throws(() => Patched.resolveGreenworksRequirement({
-      userDataDir, managerSettings: { defaultVersion: "0.80.0", greenworksDefaultVersion: "0.103.1" },
+    const entry = { gamePath: gameRoot, moduleData: { greenworksTargets: ["node_modules/greenworks"] } };
+    // A chosen NW.js without a Greenworks ABI is kept, and the game starts without the bridge.
+    const unmatched = Patched.resolveGreenworksRequirement({
+      entry, userDataDir, managerSettings: { defaultVersion: "0.80.0", greenworksDefaultVersion: "0.103.1" },
       runtimeData: { version: "0.80.1" }, sourceRoot: gameRoot
-    }), /Greenworks ABI/);
-    const withDefault = Patched.resolveGreenworksRequirement({ userDataDir,
+    });
+    assert.equal(unmatched.needsGreenworks, false); assert.match(unmatched.unavailable, /Greenworks ABI/);
+    assert.equal(Patched.resolveGreenworksRequirement({ entry: { gamePath: gameRoot, moduleData: { greenworksTargets: [] } }, userDataDir, managerSettings: {},
+      runtimeData: { version: "0.103.1" }, sourceRoot: gameRoot }).needsGreenworks, false, "A game detected without Greenworks gets no Steam role");
+    const withDefault = Patched.resolveGreenworksRequirement({ entry, userDataDir,
       managerSettings: { greenworksDefaultVersion: "0.80.0" }, runtimeData: { version: "0.103.1" }, sourceRoot: gameRoot });
     assert.equal(withDefault.needsGreenworks, true); assert.equal(withDefault.greenworksVersion, "0.103.1");
     assert.ok(withDefault.targets.length > 0);
 
     const withoutDefault = Patched.resolveGreenworksRequirement({
+      entry,
       userDataDir,
       managerSettings: {},
       runtimeData: { version: "0.103.1" },
@@ -199,8 +205,8 @@ test("Greenworks requirements follow the exact NW.js selection and ignore unrela
     });
     assert.equal(withoutDefault.needsGreenworks, true);
     assert.equal(withoutDefault.greenworksVersion, "0.103.1");
-    assert.throws(() => Patched.resolveRuntimeConfig({ managerSettings: { defaultVersion: "0.80.0" },
-      runtimeData: { version: "0.103.1" }, greenworksVersion: "0.80.1" }), error => error.code === "GREENWORKS_VERSION_MISMATCH");
+    assert.equal(Patched.resolveRuntimeConfig({ managerSettings: { defaultVersion: "0.80.0" },
+      runtimeData: { version: "0.103.1" }, greenworksVersion: "0.80.1" }).version, "0.103.1", "The chosen host is kept");
   } finally {
     fs.rmSync(userDataDir, { recursive: true, force: true });
     fs.rmSync(gameRoot, { recursive: true, force: true });

@@ -223,12 +223,8 @@ function findIndexHtml(contentRootDir) {
   return null;
 }
 
-function resolveRuntimeConfig({ managerSettings, runtimeData, greenworksVersion, userDataDir, sourceRoot } = {}) {
-  const resolved = Greenworks.resolveRuntimeConfig({ managerSettings, runtimeData, userDataDir, sourceRoot,
-    ...(greenworksVersion ? { needsGreenworks: true } : {}) });
-  if (greenworksVersion && greenworksVersion !== resolved.version) {
-    throw Object.assign(new Error(`Greenworks must match the selected NW.js ${resolved.version}.`), { code: "GREENWORKS_VERSION_MISMATCH" });
-  }
+function resolveRuntimeConfig({ entry, managerSettings, runtimeData, greenworksVersion, userDataDir, sourceRoot } = {}) {
+  const resolved = Greenworks.resolveRuntimeConfig({ entry, managerSettings, runtimeData, userDataDir, sourceRoot });
   return {
     ...resolved,
     greenworksVersion: greenworksVersion || null
@@ -579,12 +575,14 @@ async function launchRuntime({
       ? contentRootOverride
       : entry?.contentRootDir || entry?.gamePath || "";
   const greenworks = resolveGreenworksRequirement({
+    entry,
     managerSettings,
     runtimeData,
     userDataDir,
     sourceRoot
   });
-  const { version, variant, architecture, greenworksVersion } = resolveRuntimeConfig({
+  const { version, variant, architecture } = resolveRuntimeConfig({
+    entry,
     managerSettings,
     runtimeData,
     userDataDir,
@@ -603,12 +601,10 @@ async function launchRuntime({
   });
   await require("../../runtime/architecture").ensureArchitecture(installed.platformKey === "osx-x64" ? "x64" : "arm64", context || {});
 
-  const greenworksInstall = greenworks.needsGreenworks
-    ? ensureGreenworksInstalled({ userDataDir, version: greenworksVersion || version })
-    : null;
-  const steam = greenworksInstall ? await Greenworks.prepareLaunchEnvironment({ entry,
-    context: context || { userDataDir, settings, runtimeId: "nwjs-patched" }, install: greenworksInstall, sourceRoot,
-    runtimeVersion: version, architecture: installed.platformKey === "osx-x64" ? "x86_64" : "arm64" }) : null;
+  const bridge = await Greenworks.prepareGreenworks({ entry, context: context || { userDataDir, settings, runtimeId: "nwjs-patched", logger },
+    requirement: greenworks, version, sourceRoot, architecture: installed.platformKey === "osx-x64" ? "x86_64" : "arm64" });
+  const greenworksInstall = bridge?.install || null;
+  let steam = bridge?.steam || null;
 
   const wrapperDir = buildWrapper({
     entry: {
@@ -630,14 +626,20 @@ async function launchRuntime({
     extraFiles
   });
 
+  // A Greenworks overlay that cannot be applied leaves the game its own files.
   if (greenworksInstall?.installDir) {
-    overlayGreenworks({
-      wrapperDir,
-      sourceRoot,
-      greenworksDir: greenworksInstall.installDir,
-      targets: greenworks.targets,
-      steam
-    });
+    try {
+      overlayGreenworks({
+        wrapperDir,
+        sourceRoot,
+        greenworksDir: greenworksInstall.installDir,
+        targets: greenworks.targets,
+        steam
+      });
+    } catch (error) {
+      steam = null;
+      (context?.logger || logger)?.warn?.(`[steam] Starting without Greenworks: ${error?.message || String(error)}`);
+    }
   }
 
   const profileRoot = resolveProfileRoot(userDataDir, entry?.gameId);

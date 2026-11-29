@@ -407,7 +407,7 @@ Cheat data belongs to the game rather than to its module. The record's `cheats` 
 
 ### Module data
 
-Each module keeps its own per-game data in `moduleData`. This includes library version overrides (`libVersions`), module UI overrides such as tools-button visibility, and any other data the module keeps. The lists below give the fields of several modules.
+Each module keeps its own per-game data in `moduleData`. This includes library version overrides (`libVersions`), module UI overrides such as tools-button visibility, and any other data the module keeps. NW.js game types (RPG Maker MV and MZ, web, TyranoScript, Construct and GameMaker HTML5) record `greenworksTargets` at detection: the folders that hold Greenworks relative to the content root, or an empty list. Only games with folders listed use Greenworks, and a record without the field has its files checked the same way when it is played. The lists below give the fields of several modules.
 
 Java:
 

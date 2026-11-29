@@ -8,6 +8,7 @@ const NwjsLauncher = require("../shared/web/runtime/nwjs-launcher");
 const NwjsPatchedLauncher = require("../shared/web/runtime/nwjs-patched-launcher");
 const NwjsRuntimeManager = require("../shared/web/runtime/nwjs-manager");
 const WebMetadata = require("../shared/web/metadata");
+const { withGreenworksDetection } = require("../shared/web/runtime/greenworks-detection");
 const USERENV_SHIM_NAME = "maclauncher-tyrano-userenv.js";
 const USERENV_SHIM_SOURCE = fs.readFileSync(path.join(__dirname, "userenv-shim.js"), "utf8");
 const {
@@ -316,7 +317,7 @@ module.exports = {
   metadataSources: [...WebMetadata.metadataSources, "extract.js"],
   id: manifest.id,
   manifest,
-  detectGame,
+  detectGame: withGreenworksDetection(detectGame),
   mergeEntry,
   getRuntimeRequirements: (entry, context) => NwjsPatchedLauncher.getRuntimeRequirements(entry, context, {
     sourceRoot: resolveLaunchContent(entry).contentRootDir
