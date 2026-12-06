@@ -95,7 +95,7 @@ function getComponents({ root = require("../index").runtimeRoot(), platform = pr
     id: "lossless", label: "Lossless Scaling", status: installed.length ? `${installed.length} ${installed.length === 1 ? "model file imported" : "model files imported"}` : "Models required",
     available: installed.length > 0,
     description: "Two model families with separate availability: LS1 spatial upscaling and LSFG frame generation. Both use compatible models from a purchased copy.",
-    requirements: "Steam ownership is required. Download with Steam, find an existing installation or import a DLL below."
+    requirements: "Steam ownership is required. The row opens the ways to get them: download with Steam, find an existing installation or import a DLL."
   });
   return rows;
 }

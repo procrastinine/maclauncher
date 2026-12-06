@@ -24,6 +24,7 @@ const KINDS = Object.freeze({
   service: ["hosts"]
 });
 const ROW_FIELDS = ["version", "revision", "sourceUrl", "publishedAt", "prerelease", "channel", "installReason", "architecture", "label", "details"];
+const siteName = place => { try { return new URL(place).hostname.replace(/^www\./, ""); } catch { return String(place); } };
 function pick(kind, spec, fields = KINDS[kind]) {
   return Object.fromEntries(Object.entries(spec || {}).filter(([key]) => fields.includes(key)));
 }
@@ -165,7 +166,8 @@ function index(spec) {
     };
     let failure = null;
     for (const place of places) {
-      try { const document = await fetch(place); if (document && document.status !== 200) throw new Error(`${place} answered ${document.status}.`); }
+      // The message names the site; the error keeps the exact address and status.
+      try { const document = await fetch(place); if (document && document.status !== 200) throw Object.assign(new Error(`${siteName(place)} answered ${document.status}.`), { location: place, status: document.status }); }
       catch (error) { if (signal?.aborted) throw error; failure ||= error; logger?.warn?.(`[upstream] ${place}: ${error.message || error}`); }
     }
     if (!documents.some(document => document.status === 200)) throw failure || new Error("The publisher's release list is unavailable.");

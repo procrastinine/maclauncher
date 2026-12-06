@@ -1621,8 +1621,6 @@ input[type="checkbox"], input[type="radio"] {
 .runtimePanel .runtimeSection .saveRow { padding: 10px 0 10px 12px; gap: 16px; }
 .runtimePanel .runtimeSection .saveRowMain { gap: 3px; }
 .runtimePanel .runtimeSection .saveRowActions { gap: 8px; }
-.runtimeInstalledFooter { display: flex; gap: 8px; align-items: center; padding: 10px 0 0 12px; border-top: 1px solid var(--border); }
-.runtimePanel .runtimeImport { padding: 0; }
 .runtimePanel .runtimeSection > .empty { padding: 10px 12px; }
 .runtimeDefaultControl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 400; font-size: var(--font-sm); color: var(--muted); }
 /* The Default menu is as wide as its chosen entry, up to the header width; the open menu lists every entry in full. */
@@ -1893,28 +1891,44 @@ input[type="checkbox"], input[type="radio"] {
 }
 
 .runtimeActionStatus { font-size: var(--font-xs); }
-.runtimeImport { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.runtimeImport .dim { font-size: var(--font-xs); }
-.runtimeSetup { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
-.runtimeSetupRow { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-.runtimeSetupRow .dim { font-size: var(--font-xs); }
 .runtimeSetupSelector { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 .runtimeSetupSelector > label { font-size: var(--font-sm); }
 .runtimeSetupSelector > .input { min-width: 0; }
-/* Component rows span the panel like installed rows, with their contents inset 12 px. */
-.runtimeComponents { margin: 0; padding: 0; }
-.runtimeComponent { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(120px, 1fr); gap: 16px; padding: 8px 0 8px 12px; align-items: center; }
+/* Component rows span the panel like installed rows, with their contents inset
+   12 px. A row whose files MacLauncher manages is a disclosure: the whole row
+   opens its Versions and Installed cards beneath it, indented under its name. */
+.runtimeComponents { margin: 0; padding: 0; list-style: none; }
+.runtimeComponent { display: flex; flex-direction: column; min-width: 0; }
 .runtimeComponent + .runtimeComponent { border-top: 1px solid var(--border); }
-.runtimeComponent dt, .runtimeComponent dd { margin: 0; min-width: 0; }
-.runtimeComponent dd { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.runtimeComponent dd > .btn[aria-pressed="true"] { background: var(--surface-accent); border-color: var(--border-accent); }
-.runtimeComponentCapabilities { grid-column: 1 / -1; display: grid; gap: 2px; margin: -2px 0 0; padding: 0 0 0 12px; list-style: none; font-size: var(--font-xs); color: var(--muted); }
+.runtimeComponentHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 28px; padding: 8px 0 8px 12px; min-width: 0; box-sizing: border-box; }
+button.runtimeComponentHeader { width: 100%; margin: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
+button.runtimeComponentHeader:hover { background: var(--surface-2); }
+button.runtimeComponentHeader:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.runtimeComponentLabel { display: inline-flex; align-items: baseline; min-width: 0; }
+.runtimeComponentChevron { display: inline-flex; align-self: center; width: 12px; margin-right: 6px; color: var(--muted); transition: transform 0.15s ease; }
+.runtimeComponent.expanded .runtimeComponentChevron { transform: rotate(90deg); }
+/* Names line up whether or not their row opens. */
+.runtimeComponentList .runtimeComponent:not(.expandable) .runtimeComponentName { padding-left: 18px; }
+.runtimeComponentCapabilities { display: grid; gap: 2px; margin: -4px 0 0; padding: 0 0 8px 30px; list-style: none; font-size: var(--font-xs); color: var(--muted); }
 .runtimeComponentCapabilities li { display: flex; align-items: baseline; gap: 6px; }
 .runtimeComponentName { display: inline-flex; align-items: center; font-weight: 600; }
 .runtimeComponentVersion { display: inline-block; margin-left: 8px; color: var(--muted); font-size: var(--font-xs); }
-.runtimeComponentStatus { color: var(--muted); font-size: var(--font-xs); font-weight: 400; }
+.runtimeComponentStatus { flex: none; color: var(--muted); font-size: var(--font-xs); font-weight: 400; text-align: right; }
 .runtimeComponentStatus.available { color: var(--text); }
 .runtimeComponent p { margin: 4px 0 0; font-size: var(--font-xs); line-height: 1.5; }
+.runtimeComponent > .runtimeDownloadItem { margin: 0 0 8px 30px; }
+.runtimeComponentPanel { padding: 4px 0 14px 30px; min-width: 0; }
+.runtimeComponentPanel > .runtimeTabPanel > .runtimePanel { gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .runtimeComponentChevron { transition: none; } }
+/* Every way to add a version besides the download lists is one row of buttons. */
+.runtimeAddActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.runtimeSources + .runtimeAddActions { border-top: 1px solid var(--border); padding-top: 8px; }
+/* Each source's group in a shared Installed list is named once, with its own Default menu. */
+.runtimeInstalledGroup { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; padding: 10px 0 2px 12px; font-size: var(--font-sm); color: var(--muted); }
+.runtimeInstalledGroup + .saveList, .runtimeInstalledGroup + .empty, .runtimeInstalledGroup + .runtimeDefaultMissing { border-top: 0; }
+.saveList + .runtimeInstalledGroup { border-top: 1px solid var(--border); margin-top: 0; }
+.runtimeCatalogDetailsHeading { font-weight: 600; }
+.runtimeCatalogDetails + .runtimeCatalogDetails { margin-top: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
   .runtimeRefresh.refreshing svg { animation: none; }

@@ -50,7 +50,7 @@ async function verifyArtifact({ archiveSha256, pin, signal, logger }) {
   try { [row] = await checksums.discover({ signal, logger }); }
   catch (error) {
     if (signal?.aborted) throw error;
-    if (String(error?.message || "").endsWith(`${location} answered 404.`)) return null;
+    if (error?.status === 404 && error.location === location) return null;
     throw new Error(`Electron's checksum list for ${pin.version} is unavailable. ${error?.message || error}`);
   }
   const value = row?.files?.find(file => file.name === pin.asset.filename)?.digest;
@@ -109,7 +109,7 @@ function createElectronManager(dependencies = {}) {
     supportsDefault: true, detail: "The Electron that runs MacLauncher", ...(includedVersion() ? { sortVersion: includedVersion() } : {}) });
 
   // The included row joins the installed versions. Without a saved default it
-  // is the default.
+  // is the automatic default; it can also be the saved one.
   const getState = manager.getState;
   manager.getState = function(options = {}) {
     const state = getState.call(this, options), saved = manager.normalizeSettings(options.settings).defaultVersion || null;
@@ -131,18 +131,13 @@ function createElectronManager(dependencies = {}) {
       return version ? { version: null, ready: false, included: false, install: null,
         reason: `Electron ${version} runs a game's own Electron app, and this game has none. Choose MacLauncher's Electron.` } : includedSelection();
     }
-    if (!version && !manager.normalizeSettings(managerSettings(settings)).defaultVersion) return includedSelection();
+    const saved = manager.normalizeSettings(managerSettings(settings)).defaultVersion;
+    if (!version && (!saved || saved === INCLUDED)) return includedSelection();
     // The choice is kept under the runtime that shows it; the version list reads it as Electron's.
     const subject = entry && entry.runtimeId !== ID ? { ...entry, runtimeData: { ...entry.runtimeData, [ID]: own } } : entry;
     return resolveSelection.call(this, subject, settings, userDataDir, { ...options, ...(version ? { version } : {}) });
   };
 
-  // Making the included Electron the default clears the saved default.
-  const applySettingsUpdate = manager.applySettingsUpdate;
-  manager.applySettingsUpdate = function(action, payload, settings, ...context) {
-    if (action === "setDefault" && payload?.version === INCLUDED) return applySettingsUpdate.call(this, action, { ...payload, version: null }, settings, ...context);
-    return applySettingsUpdate.call(this, action, payload, settings, ...context);
-  };
   // Installing a version leaves the default unchanged, and removing the default
   // version returns the default to the included Electron.
   manager.updateSettingsAfterInstall = () => undefined;

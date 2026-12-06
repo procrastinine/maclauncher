@@ -3,11 +3,10 @@ import type { DownloadTask, RuntimeRefreshOptions, RuntimeUiState } from "../typ
 import { isRuntimeVersionInstalled, runtimeVersionTagger, withAvailability } from "../ui-helpers";
 import { cpuLabel } from "../../../../core/cpu-labels.mjs";
 import { installedRuntimeAvailability } from "../../../../core/runtime-install-availability.mjs";
-import { ErrorText } from "./ErrorText";
 import { RefreshIcon } from "../icons";
 import { Select } from "./Select";
-import { isRuntimeIncluded, runtimeInstallVersion, runtimeCatalogPresentation, runtimeCatalogSources, runtimeDistinctLinks, runtimeRefreshFailure, runtimeSourceUrl, runtimeSourceUiKey,
-  runtimeSharedInstallReason, runtimeSourceInstalledVersions, runtimeVersionBlocked, translatorVersionBuild } from "./runtime-tabs-model";
+import { isRuntimeIncluded, runtimeInstallVersion, runtimeCatalogPresentation, runtimeCatalogSources, runtimeDistinctLinks, runtimeListedVersionPresent, runtimeRefreshFailure, runtimeSourceUrl, runtimeSourceUiKey,
+  runtimeSharedInstallReason, runtimeVersionBlocked, translatorVersionBuild } from "./runtime-tabs-model";
 
 type Props = {
   managerId: string;
@@ -31,6 +30,8 @@ type Props = {
   links?: Array<{ label?: string; url?: string }>;
   /** Links the panel already shows elsewhere, such as a plugin card's Source link, which the source rows do not repeat. */
   shownLinks?: string[];
+  /** Names each source even when this section has one, because the card lists other runtimes' sources beside it. */
+  named?: boolean;
 };
 
 // A source's own description; nothing is written for it from its URL.
@@ -38,7 +39,14 @@ function sourceDescription(source: Record<string, any>) {
   return typeof source.description === "string" ? source.description.trim() : "";
 }
 
-export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, downloads, onSelect, onInstall, onRefresh, onOpenSource, onRegister, pathForFile, cpuBuildLabels = false, identity = "", links: sectionLinks = [], shownLinks = [] }: Props) {
+// A failed refresh is one line in the version list's own type.
+function RefreshFailure({ source, error }: { source: Record<string, any>; error: unknown }) {
+  return <div className="dim runtimeAvailability runtimeRefreshFailure" role="alert">
+    {runtimeRefreshFailure(source.status === "error" ? source : null, error)}
+  </div>;
+}
+
+export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, downloads, onSelect, onInstall, onRefresh, onOpenSource, onRegister, pathForFile, cpuBuildLabels = false, identity = "", links: sectionLinks = [], shownLinks = [], named: namedAlways = false }: Props) {
   // The automatic CPU is the one Play uses: the launcher's own, or another CPU
   // this Mac runs when the launcher's CPU has no build.
   const defaultArchitecture = section.automaticArchitecture || section.launcherArchitecture || section.catalog?.architecture;
@@ -97,8 +105,12 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
       const source = sourceVariant ? { ...sourceVariant.catalog, id: group.id, label: group.label, description: group.description,
         explicit: group.explicit, secondary: group.secondary, status: group.status, error: group.error, failedAt: group.failedAt, fetchedAt: group.fetchedAt } : group;
       const key = runtimeSourceUiKey(section.id, source.explicit ? source.id : undefined);
-      const versions: string[] = [...new Set([...(Array.isArray(source.versions) ? source.versions : []),
-        ...runtimeSourceInstalledVersions(installed, primary.length)])];
+      // The menu installs from the source, so it lists only what the source
+      // publishes; an installed version it no longer lists stays under Installed.
+      const versions: string[] = [...new Set<string>(Array.isArray(source.versions) ? source.versions : [])];
+      // A listed version that is on this Mac under another name, such as a
+      // Steam manifest whose model is stored under its content hash.
+      const present = (value: string) => runtimeListedVersionPresent(source, value);
       const requested = ui.installVersion[key] || ui.installVersion[section.id];
       const recommendation = source.recommendedVersion || section.catalog?.recommendedVersion;
       // The source's own choice is made among its own versions, so another source's installed build is never preselected.
@@ -111,7 +123,7 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
         source.versionRequirements?.[value]?.variants?.[selectedVariant]?.installable !== false &&
         (!Array.isArray(source.installableVersions) || source.installableVersions.includes(value));
       const canInstall = canInstallVersion(version);
-      const isInstalled = isRuntimeVersionInstalled(readyInstalled, version, selectedVariant, hasVariants);
+      const isInstalled = isRuntimeVersionInstalled(readyInstalled, version, selectedVariant, hasVariants) || Boolean(version) && present(version);
       const needsCompletion=isRuntimeVersionInstalled(incompleteInstalled,version,selectedVariant,hasVariants);
       const needsRepair = !isInstalled&&!needsCompletion&&isRuntimeVersionInstalled(repairableInstalled, version, selectedVariant, hasVariants);
       const included = presentation.included || installed.some((item: any) => item.version === version && isRuntimeIncluded(item) &&
@@ -119,16 +131,18 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
       const downloading = downloads.some(task => task.version === version && (!hasVariants || task.variant === selectedVariant));
       const recommended = typeof recommendation === "string" && versions.includes(recommendation) ? recommendation : null;
       const recommendedPresentation = recommended ? runtimeCatalogPresentation(source, recommended, selectedVariant) : null;
-      const recommendedInstalled = recommended && isRuntimeVersionInstalled(readyInstalled, recommended, selectedVariant, hasVariants);
+      const recommendedInstalled = recommended && (isRuntimeVersionInstalled(readyInstalled, recommended, selectedVariant, hasVariants) || present(recommended));
       const recommendedDownloading = recommended && downloads.some(task => task.version === recommended && (!hasVariants || task.variant === selectedVariant));
       const url = runtimeSourceUrl(source.source || source.url);
       const label = source.label || (url ? "Upstream" : "Versions");
       // One source in a panel is not named again: the panel's title or tab names
       // it, and its link carries a name that differs from it, such as MacLauncher
       // Builds, or else the site.
-      const named = primary.length > 1;
+      const named = namedAlways || primary.length > 1;
       const distinctName = source.explicit && label && !["Upstream", "Versions"].includes(label) &&
         label.toLocaleLowerCase() !== identity.toLocaleLowerCase() ? label : "";
+      // Beside another runtime's sources, the source that carries the panel's own name is its upstream.
+      const shownName = namedAlways && (!source.explicit || label.toLocaleLowerCase() === identity.toLocaleLowerCase()) ? "Upstream" : label;
       const linkLabel = source.sourceLabel || (named ? source.explicit ? "Releases" : presentation.sourceLabel || "Source"
         : distinctName || presentation.sourceLabel || "Source");
       // The section's links and the catalog's code links follow the source link;
@@ -165,7 +179,7 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
         onDragOver={registerDrop ? event => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } } : undefined}
         onDrop={registerDrop}>
         <div className="runtimeSourceRow">
-          {named && <span className="runtimeSourceName">{label}</span>}
+          {named && <span className="runtimeSourceName">{shownName}</span>}
           <button className="btn small" disabled={sourceBusy || !onRegister} title={description || undefined}
             onClick={() => onRegister?.()}>{source.registrationLabel || "Register custom…"}</button>
           <span className="runtimeSourceTrail">{linkList}</span>
@@ -177,7 +191,7 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
       const sharedReason = runtimeSharedInstallReason(source, versions, installed.map((item: any) => item.version));
       if (sharedReason) return <div className="runtimeSource" data-runtime-source={source.id} key={source.id}>
         <div className={`runtimeSourceRow${named ? " named" : ""}`}>
-          {named && <span className="runtimeSourceName">{label}</span>}
+          {named && <span className="runtimeSourceName">{shownName}</span>}
           <span className="dim runtimeAvailability" data-runtime-shared-reason="true">{sharedReason}</span>
           <span className="runtimeSourceTrail">
             {linkList}
@@ -190,8 +204,7 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
         </div>
         {description && <div className="dim runtimeAvailability">{description}</div>}
         {refreshing && <div className="dim runtimeActionStatus" role="status">Refreshing versions…</div>}
-        {!refreshing && error && <div className="dim runtimeAvailability">{runtimeRefreshFailure(source.status === "error" ? source : null)}</div>}
-        {!refreshing && <ErrorText error={error} inline className="runtimeAvailability" />}
+        {!refreshing && error && <RefreshFailure source={source} error={error} />}
       </div>;
       // A blocking reason explains the disabled button; otherwise the reason is a requirement note.
       const pendingInstall = Boolean(version) && !isInstalled && !included;
@@ -203,8 +216,8 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
       return <div className="runtimeSource" data-runtime-source={source.id} key={source.id}>
         <div className={`runtimeSourceRow${named ? " named" : ""}`}>
           {/* Several sources are each named; one source's menu is simply Version. */}
-          {versions.length > 0 ? <label className="runtimeSourceName" htmlFor={fieldId}>{named ? label : "Version"}</label>
-            : named && <span className="runtimeSourceName">{label}</span>}
+          {versions.length > 0 ? <label className="runtimeSourceName" htmlFor={fieldId}>{named ? shownName : "Version"}</label>
+            : named && <span className="runtimeSourceName">{shownName}</span>}
           {versions.length === 0 ? loaded ? <span className="dim runtimeAvailability">No downloadable versions found at this source.</span>
             : <button type="button" className="btn small" disabled={sourceBusy} aria-busy={refreshing}
               aria-label={source.explicit ? `Load ${label} versions` : "Load versions"}
@@ -214,7 +227,7 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
               value={version} onChange={event => onSelect(key, "installVersion", event.target.value)}>
               <option value="" disabled>Choose version</option>
               {versions.map(value => {
-                const ready = isRuntimeVersionInstalled(readyInstalled, value, selectedVariant, hasVariants);
+                const ready = isRuntimeVersionInstalled(readyInstalled, value, selectedVariant, hasVariants) || present(value);
                 const incomplete=isRuntimeVersionInstalled(incompleteInstalled,value,selectedVariant,hasVariants);
                 const unusable = !ready&&!incomplete ? unusableState(value) || (runtimeVersionBlocked(source, value) ? "unavailable" : null) : null;
                 const includedVersion = ready && installed.some((item: any) => item.version === value && isRuntimeIncluded(item) &&
@@ -262,8 +275,7 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
         {contents && <div className="dim runtimeAvailability" data-runtime-contents="true">{contents}</div>}
         {refreshing && <div className="dim runtimeActionStatus" role="status">Refreshing versions…</div>}
         {refreshMessage && !refreshing && <div className="dim runtimeActionStatus" role="status">{refreshMessage.startsWith("Versions updated at ") ? "Versions updated." : refreshMessage}</div>}
-        {!refreshing && error && <div className="dim runtimeAvailability">{runtimeRefreshFailure(source.status === "error" ? source : null)}</div>}
-        {!refreshing && <ErrorText error={error} inline className="runtimeAvailability" />}
+        {!refreshing && error && <RefreshFailure source={source} error={error} />}
       </div>;
   };
   // Play chooses the build a game needs. The Build menu reads Automatic (the

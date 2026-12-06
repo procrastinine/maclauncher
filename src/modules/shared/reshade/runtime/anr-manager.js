@@ -31,7 +31,7 @@ function getState(context={}){
   importable:Boolean(provider),importInputKinds:['directory','file'],importExtensions:['gz'],importLabel:'Import ANR macOS kit…',importDescription:'Prepares and verifies a macOS kit of a listed release. Original files remain unchanged. A prepared model directory can also be registered in place.',
   sourceUrl:Releases.sourceUrl,source:Releases.sourceUrl,refreshLabel:'Refresh upstream releases',supportsLatestOnly:false,
   latestInstalledVersion:installed[0]?.version||null,latestAvailableVersion:sourceRows[0]?.version||null,updateAvailable:false,fetchedAt:cached?.fetchedAt||null,error:null};
- const section={id:'default',label:'Apex Neural Rendering',managementTitle:'Apex Neural Rendering',supportsDefault:true,
+ const section={id:'default',label:'Apex Neural Rendering',supportsDefault:true,
   defaultVersion:selected.saved||null,defaultSource:selected.saved?'saved':'manager',
   installed,variants:[],installing:null,catalog,sourceLinks:[{label:'Apex releases',url:Releases.sourceUrl}],
   description:'Apex Neural Rendering frame-generation models for 1920×1080, 2560×1440 and 3840×2160 output. The macOS kit of the selected release is downloaded or imported, prepared in the launcher profile and checked against its reference frames; the downloaded kit is removed afterwards.'};

@@ -281,7 +281,7 @@ test('the inspector shows one format row, the title ID and the selected update b
     moduleActionResults: {}, moduleActionBusy: {}, moduleActionError: null })), />Selected update<[\s\S]{0,300}?>v65536</);
   assert.doesNotMatch(html, />Format<[^]{0,120}?>2</, 'the platform generation is not shown as a format');
   assert.doesNotMatch(html, /Choose prod\.keys/);
-  assert.match(html, /<option value="nxnative" selected="">Switch \/ Switch 2 \(nxnative\)<\/option>/);
+  assert.match(html, /<option value="nxnative" selected="">nxnative<\/option>/);
 });
 
 test('download consent names the Switch runtime plainly and gives the size its catalog lists', t => {

@@ -38,10 +38,10 @@ The table lists game types by the name the app shows. In it, *Windows runtimes* 
 | [MAGES.](MAGES.md) | Impacto Windows HD | Windows runtimes |
 | [Minori](MINORI.md) | ReMinori | Windows runtimes |
 | [MUGEN / Ikemen GO](MUGEN.md) | Ikemen GO | Windows runtimes |
-| [Nintendo Switch](SWITCH.md) | Switch / Switch 2 (nxnative) | Inspect only |
+| [Nintendo Switch](SWITCH.md) | nxnative | Inspect only |
 | [Nitroplus](NITROPLUS.md) | Nitroplus | Windows runtimes |
 | [NScripter](NSCRIPTER.md) | ONScripter-Yuri | ONScripter-EN, ONScripter-Yuri Web, External runtime, Windows runtimes |
-| [PlayStation 5](PS5.md) | PS5 (AnyPS5) | Inspect only, Prosper |
+| [PlayStation 5](PS5.md) | AnyPS5 | Inspect only, Prosper |
 | [Ren'Py](RENPY.md) | Ren'Py SDK | Ren'Py Patch, Game's macOS app, Windows runtimes |
 | [RPG Maker 2000/2003](RPGMAKER_2000_2003.md) | EasyRPG Player | Windows runtimes |
 | [RPG Maker MV](RPGMAKER_MV_MZ.md) | Electron | NW.js, NW.js (Patched), Game's macOS app, Windows runtimes |

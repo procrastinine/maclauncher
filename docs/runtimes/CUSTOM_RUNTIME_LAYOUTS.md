@@ -1,6 +1,6 @@
 # Custom runtime layouts
 
-A runtime or tool that is already on the Mac can be registered from its local path instead of being downloaded. Such a custom runtime is added with the **Register custom…** control that sits next to the installed versions in each **Runtimes** list that accepts local runtimes; one control serves all of that list's download sources. Registered paths then appear in the ordinary global and per-game version selectors, and a path that has since disappeared reports a local error. Engine families that are not compatible with each other keep separate registrations and defaults.
+A runtime or tool that is already on the Mac can be registered from its local path instead of being downloaded. Such a custom runtime is added with the **Register custom…** button, which sits with the other ways to add a version at the end of the **Versions** card of each **Runtimes** entry that accepts local runtimes; one button serves all of that entry's download sources. A registration lists the chosen files where they are, without copying them. Registered paths then appear in the ordinary global and per-game version selectors, and a path that has since disappeared reports a local error. Engine families that are not compatible with each other keep separate registrations and defaults.
 
 MacLauncher never moves a custom runtime, and removing the registration leaves the files where they are. Each registration is keyed by its absolute path, while the engine's version metadata is recorded separately.
 

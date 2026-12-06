@@ -129,7 +129,7 @@ test('Runtimes plugin cards list upstream versions and manage each installed ver
   const menu = nodes(card('uosc').props.children).find(node => node.props?.menu && typeof node.props.onChoose === 'function');
   assert.deepEqual(menu.props.menu.choices.map(choice => choice.label), ['Automatic', 'v5.13.0', 'v5.12.0']);
   assert.equal(menu.props.menu.selected, JSON.stringify(['5.13.0', '', '']), 'the saved default is selected');
-  assert.match(markup, /v5\.13\.0<span class="badge badgeAccent">Default<\/span>/, 'the default version keeps its badge');
+  assert.match(markup, /v5\.13\.0<span class="badge badgeAccent" data-runtime-default="saved">Default<\/span>/, 'the default version keeps its badge');
   // Owner, 11-17: each usable installed version that is not the default has its own Make default button.
   const makeDefault = nodes(card('uosc').props.children).filter(node => node.type === 'button' && node.props.children === 'Make default');
   assert.deepEqual(makeDefault.map(node => node.props.title), ['Make uosc v5.12.0 the default']);

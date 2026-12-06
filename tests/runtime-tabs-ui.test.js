@@ -156,14 +156,15 @@ test('local runtime summaries distinguish included versions and retain defaults 
   const section = { installed: [included], defaultVersion: '1', defaultVariant: 'arm64',
     catalog: { versions: ['1'], fetchedAt: 1700000000000 } };
   const summary = runtimeSummaryPresentation(section, '1');
-  assert.equal(summary.installedTitle, 'Included');
+  // The list is titled Installed in every case; the counts tell included copies from installed ones.
+  assert.equal('installedTitle' in summary, false);
   assert.equal(summary.includedCount, 1); assert.equal(summary.installedCount, 0);
   assert.equal(summary.showDefaultVersion, true); assert.equal(summary.checkedAt, 1700000000000);
   assert.equal(runtimeSummaryPresentation({ ...section, defaultVariant: 'x64' }).showDefaultVersion, true);
   assert.equal(runtimeSummaryPresentation({ ...section, defaultVariant: 'x64', supportsDefault: false }).showDefaultVersion, false);
   assert.equal(runtimeSummaryPresentation({ ...section, installed: [{ ...included, ready: false }] }).showDefaultVersion, true);
-  assert.equal(runtimeSummaryPresentation({ ...section, installed: [included, { version: '2', source: 'local' }] }).installedTitle, 'Included & installed');
-  assert.equal(runtimeSummaryPresentation({ installed: [{ version: '2', source: 'local' }] }).installedTitle, 'Installed');
+  const mixed = runtimeSummaryPresentation({ ...section, installed: [included, { version: '2', source: 'local' }] });
+  assert.equal(mixed.includedCount, 1); assert.equal(mixed.installedCount, 1);
   assert.equal(runtimeSummaryPresentation({ catalog: { fetchedAt: Infinity } }).checkedAt, null);
 `));
 
@@ -174,7 +175,6 @@ test('local application management preserves independent identities and unregist
     latestAvailableVersion: first.version, refreshLabel: 'Find installed applications' },
     defaultVersion: second.version, installed: [first, second] };
   const summary = runtimeSummaryPresentation(section);
-  assert.equal(summary.installedTitle, 'Registered applications');
   assert.equal(summary.versionCount, 2);
   assert.equal(summary.latestAvailableVersion, '');
   assert.equal(summary.latestInstalledVersion, '');
@@ -323,9 +323,9 @@ test('registry metadata exposes manageable production groups while exposing mana
     assert.deepEqual(groups.filter(group => common.includes(group.label)).map(group => group.label), common);
     const section = id => groups.find(group => group.managers.some(manager => manager.id === id));
     assert.deepEqual(groups.filter(group => group.category === 'platforms').map(group => group.label),
-      ['PS5 (AnyPS5)', 'Prosper', 'Switch / Switch 2 (nxnative)', 'MacLauncher Android', 'Mac.apk', 'AIM', 'PlayCover']);
+      ['AnyPS5', 'Prosper', 'nxnative', 'MacLauncher Android', 'Mac.apk', 'AIM', 'PlayCover']);
     // One family group holds the nxnative runtime and its native tools for Switch and Switch 2 games.
-    assert.deepEqual(['nxnative', 'nxnative-tools'].map(id => section(id).label), ['Switch / Switch 2 (nxnative)', 'Switch / Switch 2 (nxnative)']);
+    assert.deepEqual(['nxnative', 'nxnative-tools'].map(id => section(id).label), ['nxnative', 'nxnative']);
     assert.deepEqual(groups.filter(group => group.category === 'compatibility').map(group => group.label), ['CrossOver', 'Sikarugir', 'WineCX', 'Highball Wine', 'MetalSharp Wine', 'Steam client bridge', 'Steamworks4j', 'DOSBox', '32-bit Mac']);
     // The Wine runtimes share the Steam client bridge, with Valve's Windows Steam client files as its second managed row.
     assert.deepEqual(runtimeGroupSections(section('maclauncher-steam-bridge'), sections).map(choice => [choice.label, choice.managerId]),
@@ -467,7 +467,7 @@ test('runtime tab keys wrap correctly and catalog actions expose build labels an
 test('effective manager defaults remain visible when installed and the Default menu clears only a saved default', async () => {
   const { build } = require('vite'), Module = require('node:module'), React = require('react');
   const { renderToStaticMarkup } = require('react-dom/server');
-  const { react, componentHarness } = require('./helpers/renderer-component');
+  const { react, componentHarness, expand } = require('./helpers/renderer-component');
   const bundle = await build({ configFile:false, logLevel:'silent', build:{
     ssr:path.resolve(__dirname,'../src/renderer/src/ui/components/RuntimesView.tsx'),write:false,
     rollupOptions:{external:id=>/^react(?:-dom)?(?:\/|$)/.test(id),output:{format:'cjs',codeSplitting:false}}
@@ -484,14 +484,16 @@ test('effective manager defaults remain visible when installed and the Default m
       runtimeUi:{},downloadTasks:[],downloadsOpen:false,setDownloadsOpen(){},setRuntimeManagerId(){},setRuntimeSectionId(){},
       updateRuntimeUiSection(){},onRuntimeRefresh(){assert.fail('Rendering stays offline');},onRuntimeInstall(){assert.fail('No install');},
       onRuntimeSetDefault:(...args)=>calls.push(args),onRuntimeUninstall(){assert.fail('No removal');},onCancelDownload(){}};
-    const h=componentHarness(RuntimesView,props);
+    const h=componentHarness(p=>expand(RuntimesView(p)),props);
     try {
       const tree=h.render(),markup=renderToStaticMarkup(tree);
       assert.match(markup,/Default v2\.0/,'the effective default is named even when already installed');
-      assert.match(markup,/badge badgeAccent[^>]*>Default<\/span>/,'the installed default keeps its marker');
+      // A chosen default reads Default; one MacLauncher chose reads Automatic default and offers Make default to keep it.
+      assert.match(markup,new RegExp(`badge badgeAccent" data-runtime-default="${defaultSource==='saved'?'saved':'automatic'}"[^>]*>${defaultSource==='saved'?'Default':'Automatic default'}</span>`),'the installed default keeps its marker');
+      assert.equal((markup.match(/>Make default<\/button>/g)||[]).length,defaultSource==='saved'?0:1);
       assert.doesNotMatch(markup,/Use automatic default|>Set default</);
       const menu=elements(tree).find(node=>node.props?.menu&&typeof node.props.onChoose==='function');
-      // No row above Versions and no per-row action: the one control sits in the Installed header.
+      // No row above Versions: the Default menu sits in the Installed header.
       assert(elements(tree).some(node=>node.props?.className==='saveSectionTitle runtimeInstalledHeader'&&elements(node).some(n=>n.props===menu.props)),'in the Installed header');
       const [automatic]=menu.props.menu.choices;
       assert.equal(automatic.label,defaultSource==='saved'?'Automatic':'Automatic (v2.0)');

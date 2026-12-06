@@ -8,7 +8,7 @@
     "default": "prosper",
     "supported": ["prosper"],
     "manager": {"prosper": "prosper"},
-    "managerUi": {"prosper": {"tabLabel": "Prosper", "management": "managed", "order": 48, "category": "platforms"}},
+    "managerUi": {"prosper": {"tabLabel": "Prosper", "management": "managed", "order": 47, "category": "platforms"}},
     "entries": {"prosper": {
       "input": {"gameTypes":["ps5"]},
         "label": "Prosper", "uiOrder": 48,

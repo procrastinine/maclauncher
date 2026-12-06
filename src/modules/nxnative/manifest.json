@@ -19,11 +19,11 @@
     "supported": ["nxnative", "inspection"],
     "manager": { "nxnative": "nxnative" },
     "managerUi": {
-      "nxnative": { "groupId": "nxnative", "tabLabel": "Switch / Switch 2 (nxnative)", "sectionLabel": "Switch / Switch 2 (nxnative)", "componentGroup": true, "memberOrder": -20, "management": "managed", "order": 48, "category": "platforms" },
-      "nxnative-tools": { "groupId": "nxnative", "tabLabel": "Switch / Switch 2 (nxnative)", "sectionLabel": "Native tools", "memberOrder": -10, "management": "managed", "order": 49 }
+      "nxnative": { "groupId": "nxnative", "tabLabel": "nxnative", "sectionLabel": "nxnative", "componentGroup": true, "memberOrder": -20, "management": "managed", "order": 48, "category": "platforms" },
+      "nxnative-tools": { "groupId": "nxnative", "tabLabel": "nxnative", "sectionLabel": "Native tools", "memberOrder": -10, "management": "managed", "order": 49 }
     },
     "entries": {
-      "nxnative": { "label": "Switch / Switch 2 (nxnative)", "graphicsHost": "window", "graphicsArchitecture": "arm64", "settings": {
+      "nxnative": { "label": "nxnative", "graphicsHost": "window", "graphicsArchitecture": "arm64", "settings": {
         "defaults": { "keysPath": "", "buildUpstreamHost": false, "packageVersion": "latest" },
         "provider": { "readAction": "readGameSettings", "writeAction": "writeGameSettings", "gameOnly": true },
         "fields": [

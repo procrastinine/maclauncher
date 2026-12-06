@@ -86,7 +86,7 @@ async function terminalDownload(session, { signal, execute = run, timeout = 30 *
       }
       await delay(500, undefined, { signal });
     }
-    throw new Error("Steam sign-in or download timed out. Try Download from Steam again.");
+    throw new Error("Steam sign-in or download timed out. Try Download with Steam again.");
   } finally {
     fs.writeFileSync(path.join(session, "cancel"), "", { mode: 0o600 });
     fs.rmSync(path.join(session, "active"), { force: true });

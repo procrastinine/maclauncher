@@ -59,7 +59,7 @@ The second kind, scene generators, use the game's depth, motion vectors and came
 
 - <span id="metalfx-frame-interpolation"></span>**MetalFX frame interpolation** needs macOS 26 or later and a supported GPU.
 - <span id="fsr-3-frame-interpolation"></span>**[FSR 3](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) frame interpolation** is AMD's optical-flow and interpolation passes, ported to [Metal](https://developer.apple.com/metal/).
-- <span id="anr-frame-generation"></span>**[Apex Neural Rendering](https://github.com/apex-compute/ANR)** runs on Apple Silicon with macOS 26 or later. Its macOS kit is downloaded after consent or imported locally, then prepared and checked against its reference images. **Manage** beside it in **Runtimes → Effects → Providers** lists every Apex release that has a macOS kit: any of them can be installed, removed or set as the default, and a prepared model folder can be added as a custom version. Play uses an installed release without asking and downloads one only when none is installed. Its depth input can use a finite far plane or one at infinity, as many current engines do. The prepared graphs support exact 1080p, 1440p and 2160p output, and the row shows which of these sizes it needs and whether its models are installed. The [provider reference](https://github.com/procrastinine/maclauncher/blob/master/docs/graphics/PROVIDERS.md#apex-neural-rendering) lists its scene and color requirements.
+- <span id="anr-frame-generation"></span>**[Apex Neural Rendering](https://github.com/apex-compute/ANR)** runs on Apple Silicon with macOS 26 or later. Its macOS kit is downloaded after consent or imported locally, then prepared and checked against its reference images. Its row in **Runtimes → Effects → Upscaling and frame generation** opens a list of every Apex release that has a macOS kit: any of them can be installed, removed or set as the default, and a prepared model folder can be added as a custom version. Play uses an installed release without asking and downloads one only when none is installed. Its depth input can use a finite far plane or one at infinity, as many current engines do. The prepared graphs support exact 1080p, 1440p and 2160p output, and the row shows which of these sizes it needs and whether its models are installed. The [provider reference](https://github.com/procrastinine/maclauncher/blob/master/docs/graphics/PROVIDERS.md#apex-neural-rendering) lists its scene and color requirements.
 - <span id="xess-frame-generation"></span>**[Intel XeSS](https://github.com/intel/xess) frame generation** uses XeSS-FG components that you import separately. It runs on Apple Silicon through D3DMetal, Apple's translator from Windows Direct3D to Metal.
 
 ## Automatic
@@ -86,12 +86,13 @@ A frame generation row can sit anywhere in the chain. Placed after an expensive 
 
 ## Getting Lossless Scaling files
 
-Both LSFG and LS1, the [Lossless Scaling upscaler](/maclauncher/graphics/upscaling/#lossless-scaling-ls1), need model files from a copy of Lossless Scaling that you own. **Manage** beside Lossless Scaling in **Runtimes → Effects → Providers** offers four ways to get them:
+Both LSFG and LS1, the [Lossless Scaling upscaler](/maclauncher/graphics/upscaling/#lossless-scaling-ls1), need model files from a copy of Lossless Scaling that you own. Clicking the Lossless Scaling row in **Runtimes → Effects → Upscaling and frame generation** opens it, with a button for each way to get them:
 
-- **Import Lossless Scaling DLL…** reads the DLL from a local copy, including one installed through [CrossOver](https://www.codeweavers.com/crossover/), CodeWeavers' app for running Windows software on the Mac.
-- **Find in Steam / CrossOver** searches Steam libraries and standard CrossOver bottles (the separate Windows environments CrossOver keeps) on your Mac, without going online.
-- **Download from Steam…** downloads the Windows version through the Mac [Steam](https://store.steampowered.com/) app, which must be signed in to an account that owns Lossless Scaling.
-- **Use SteamCMD…** is for Macs without the Steam app. It downloads the files with SteamCMD, Valve's command-line Steam client, and you sign in through Terminal.
+- **Find in Steam or CrossOver** searches Steam libraries and standard CrossOver bottles (the separate Windows environments [CrossOver](https://www.codeweavers.com/crossover/), CodeWeavers' app for running Windows software on the Mac, keeps) on your Mac, without going online.
+- **Download with Steam…** downloads the Windows version through the Mac [Steam](https://store.steampowered.com/) app, which must be signed in to an account that owns Lossless Scaling.
+- **Download with SteamCMD…** is for Macs without the Steam app. It downloads the files with SteamCMD, Valve's command-line Steam client, and you sign in through Terminal.
+- **Import DLL…** copies the models from a DLL you choose, such as one in a CrossOver bottle. The copy keeps working after Steam updates or removes the original.
+- **Use DLL in place…** uses a DLL where it is, without copying it. If Steam updates or moves that file, you choose it again.
 
 MacLauncher reads the DLL without running or changing it, and it never sees your Steam password or Steam Guard code. Imported models are shared by every game.
 

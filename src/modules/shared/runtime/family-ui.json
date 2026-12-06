@@ -1,0 +1,8 @@
+{
+  "dxvk": { "sectionGroupId": "dxvk", "sectionGroupLabel": "DXVK", "familySourceLabel": "MacLauncher Builds", "memberOrder": 1.9 },
+  "translator-dxvk": { "sectionGroupId": "dxvk", "sectionGroupLabel": "DXVK", "familySourceLabel": "Upstream" },
+  "dxmt": { "sectionGroupId": "dxmt", "sectionGroupLabel": "DXMT", "familySourceLabel": "MacLauncher Builds", "memberOrder": -0.5 },
+  "sikarugir-graphics-bridge": { "sectionGroupId": "dxmt", "sectionGroupLabel": "DXMT", "familySourceLabel": "Upstream" },
+  "maclauncher-kosmickrisp": { "sectionGroupId": "kosmickrisp", "sectionGroupLabel": "KosmicKrisp", "familySourceLabel": "MacLauncher Builds", "memberOrder": 20.9 },
+  "vulkan-kosmickrisp": { "sectionGroupId": "kosmickrisp", "sectionGroupLabel": "KosmicKrisp", "familySourceLabel": "Upstream" }
+}

@@ -35,7 +35,7 @@ const READERS: Record<string, Reader> = {
     return { kind: "section", id: "settings", moduleId, detail: runtimeId || undefined };
   },
   // A section tab names its manager, and a tab that groups several managers,
-  // such as Providers, names the first one it shows; a group without tabs has one.
+  // such as Upscaling and frame generation, names the first one it shows; a group without tabs has one.
   runtimes(state, { section, tab }) {
     let managerId = "";
     try {

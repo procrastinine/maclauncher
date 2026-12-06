@@ -25,6 +25,7 @@ function getState({ userDataDir, settings } = {}) {
       installed: installed.map(row => ({ ...row, versionLabel: labels[row.version], removalLabel: "Remove",
         removalConfirm: "Remove this installed shader pack version? Existing game settings are retained." })),
       installing: null, variants: [], defaultVersion: selected.defaultVersions[pack.id] || null,
+      defaultSource: selected.defaultVersions[pack.id] ? "saved" : "manager",
       versionLabels: labels,
       catalog: { status: status?.status || (previous ? "success" : "idle"), error: status?.error || null,
         emptyLabel: "No collection versions installed.",

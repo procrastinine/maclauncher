@@ -56,7 +56,7 @@ test("explicit discovery handles Steam libraries, CrossOver paths, duplicates an
   for (const file of [native, depot, clientDepot, external, cross, secondary]) assert.ok(fs.existsSync(file));
 });
 test("empty discovery is actionable and never downloads or changes defaults", async t => {
-  const home = fixture(t); await assert.rejects(Sources.importFound({ home, clientRoots: [] }), /Import.*Download from Steam/);
+  const home = fixture(t); await assert.rejects(Sources.importFound({ home, clientRoots: [] }), /Import DLL.*Download with Steam/);
 });
 // A managed SteamCMD package is accepted only with Valve's Developer ID signature on its executable.
 function steamcmdPackage(t, { executable = true } = {}) {

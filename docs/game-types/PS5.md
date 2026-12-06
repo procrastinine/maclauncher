@@ -24,12 +24,12 @@ Once an AnyPS5 conversion exists, **Inspect program** exports the program metada
 
 | Runtime | Delivery | Requirements |
 | --- | --- | --- |
-| **PS5 (AnyPS5)**, default | Managed versions from MacLauncher Builds, including Apple Silicon FEX and Intel converted-game packages | Converted games require macOS 26 or later and Vulkan with Intel support, using Rosetta on Apple Silicon. The MCLv14 FEX host requires macOS 26 or later and an Apple Silicon Vulkan build |
+| **AnyPS5**, default | Managed versions from MacLauncher Builds, including Apple Silicon FEX and Intel converted-game packages | Converted games require macOS 26 or later and Vulkan with Intel support, using Rosetta on Apple Silicon. The MCLv14 FEX host requires macOS 26 or later and an Apple Silicon Vulkan build |
 | **Prosper** | Packages from MacLauncher Builds or a local build registered in Runtimes | macOS 26 or later on Intel or Apple Silicon; Vulkan 1.4 with Intel support |
 
 ### AnyPS5
 
-[AnyPS5](https://github.com/boykopovar/AnyPS5) appears in Runtimes as **PS5 (AnyPS5)**. Its versions include an Apple Silicon host using [FEX](https://github.com/FEX-Emu/FEX) and packages for converted Intel games. The game's runtime-version choice selects the execution route; there is no separate CPU setting.
+[AnyPS5](https://github.com/boykopovar/AnyPS5) has its own entry, **AnyPS5**, in Runtimes. Its versions include an Apple Silicon host using [FEX](https://github.com/FEX-Emu/FEX) and packages for converted Intel games. The game's runtime-version choice selects the execution route; there is no separate CPU setting.
 
 Automatic prefers a ready FEX version on Apple Silicon. If only a usable converted-game version is installed, Play uses it without a download. A saved default or an explicit game version remains selected. Both routes use the same preparation, input, runtime-status and process-lifecycle contracts and the same save folder. Each prepares a game-owned macOS application with the library title for its application, menu and window name. Custom library artwork takes precedence; otherwise the imported game icon supplies the Dock artwork.
 
@@ -39,7 +39,7 @@ The Apple Silicon FEX package contains AnyPS5's PS5 system libraries built for A
 
 Each game has one working folder, `fex/` inside its private data. It holds the staged `app0/`, the `data` and `_sd` links to the game's saves and the files AnyPS5 creates as the game runs: save-data memory in `_sd_mem/`, the `devlog/`, `temp0/` and `download0/` folders, and the shader cache in `shader_cache/`. The `application/` folder holds a game-named macOS application containing a copy of the native host entry. Only the native files the runtime package declares beside the host are linked from the selected immutable runtime. AnyPS5 writes its run report, `anyps5-report.json`, beside the game's own copy of the host. The original runtime and game files stay unchanged, and no root filesystem is copied into the game folder.
 
-The package is a managed version in the **PS5 (AnyPS5)** section of Runtimes: versions come from the MacLauncher Builds catalog through **Refresh**, and each version can be installed, removed or made the default, or replaced by a local build at a custom path. When the FEX route needs a package or an Apple Silicon Vulkan build that is missing, Play asks once for both, installs them and continues.
+The package is a managed version in the **AnyPS5** section of Runtimes: versions come from the MacLauncher Builds catalog through **Refresh**, and each version can be installed, removed or made the default, or replaced by a local build at a custom path. When the FEX route needs a package or an Apple Silicon Vulkan build that is missing, Play asks once for both, installs them and continues.
 
 #### Converted route
 
@@ -63,7 +63,7 @@ A game can also carry PlayGo metadata, which describes which game chunks are ins
 
 #### Vulkan
 
-The **Vulkan** setting follows the selected AnyPS5 version. With the Apple Silicon version (FEX), the game process is an Apple Silicon program and the setting selects an installed Apple Silicon Vulkan implementation. ARM-only Vulkan libraries cannot load into a converted game's x86-64 process, so with an Intel version the setting selects an installed Vulkan implementation with Intel support. The list shows the installed implementations. Automatic prefers MacLauncher KosmicKrisp, then LWJGL's KosmicKrisp, then MoltenVK, and offers MacLauncher KosmicKrisp's download for the game process's CPU when none of them is installed. **Settings → PlayStation 5 → PS5 (AnyPS5)** sets the default for all games, and each game's runtime settings can override it.
+The **Vulkan** setting follows the selected AnyPS5 version. With the Apple Silicon version (FEX), the game process is an Apple Silicon program and the setting selects an installed Apple Silicon Vulkan implementation. ARM-only Vulkan libraries cannot load into a converted game's x86-64 process, so with an Intel version the setting selects an installed Vulkan implementation with Intel support. The list shows the installed implementations. Automatic prefers MacLauncher KosmicKrisp, then LWJGL's KosmicKrisp, then MoltenVK, and offers MacLauncher KosmicKrisp's download for the game process's CPU when none of them is installed. **Settings → PlayStation 5 → AnyPS5** sets the default for all games, and each game's runtime settings can override it.
 
 With KosmicKrisp, AnyPS5 uses `KK_EMULATION=performance,-denorm_preserve,-denorm_flush` to turn off the software denormal controls, which the emulator requests when they are offered. A game-set environment value overrides this default.
 

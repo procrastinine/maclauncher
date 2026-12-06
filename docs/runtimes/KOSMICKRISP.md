@@ -57,7 +57,7 @@ LWJGL's KosmicKrisp builds contain only arm64 code, so Android and ARM64 Wine ca
 
 ## Selection and loading
 
-MoltenVK, KosmicKrisp and MacLauncher KosmicKrisp are listed in **Runtimes → Graphics → Vulkan drivers**, and each consumer chooses its driver in its own settings:
+MoltenVK, KosmicKrisp and MacLauncher KosmicKrisp are listed in **Runtimes → Graphics → Vulkan drivers**, where KosmicKrisp and MacLauncher KosmicKrisp share the **KosmicKrisp** tab as its **Upstream** and **MacLauncher Builds** sources, each with its own installed list and default. Each consumer chooses its driver in its own settings:
 
 | Consumer | Setting | Automatic choice |
 | --- | --- | --- |

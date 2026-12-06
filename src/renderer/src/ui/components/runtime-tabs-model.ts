@@ -1,15 +1,16 @@
 import type { RuntimeManagerState, RuntimeRefreshOptions } from "../types";
 import { sanitizeErrorMessage } from "../../../../core/runtime-errors.mjs";
 import packageInfo from "../../../../../package.json";
-import { compareDisplayLabels, isPrereleaseVersion } from "../ui-helpers";
+import { compareDisplayLabels, formatUserError, isPrereleaseVersion } from "../ui-helpers";
 import { cpuId, cpuLabel } from "../../../../core/cpu-labels.mjs";
 
-// Shared by initial UI state and the source/import controls. An explicit
-// choice stays selected; automatic choices prefer stable published releases.
+// Shared by initial UI state and the source/import controls. The choice is
+// one of the catalog's own versions, since the Version menu installs from the
+// catalog; an installed version the catalog does not list is under Installed.
+// An explicit choice stays selected; automatic choices prefer stable published releases.
 export function runtimeInstallVersion(section: Record<string, any> | null | undefined, requested?: string, recommended: unknown = section?.catalog?.recommendedVersion): string {
   const versions: string[] = Array.isArray(section?.catalog?.versions)
     ? section.catalog.versions.filter((value: unknown) => typeof value === "string" && value.trim()) : [];
-  for (const row of section?.installed || []) if (row.version && !versions.includes(row.version)) versions.push(row.version);
   if (requested && versions.includes(requested)) return requested;
   // A version whose installed copies are all unusable is chosen only on request,
   // so a newer listed version is the offer and a damaged one is never preselected.
@@ -66,11 +67,14 @@ export function runtimeMinimumDetail(minimum: unknown) {
   return runtimeMinimumNotice(minimum).replace(/\.$/, "");
 }
 
-export function runtimeRefreshFailure(catalog: Record<string, any> | null | undefined) {
+// A failed refresh reads as one line: when it failed, if an earlier session
+// recorded the time, and what the source answered.
+export function runtimeRefreshFailure(catalog: Record<string, any> | null | undefined, error?: unknown) {
   const failedAt = catalog?.failedAt;
-  return typeof failedAt === "number" && failedAt > 0 && failedAt <= 8.64e15
-    ? `Last refresh failed on ${new Date(failedAt).toLocaleString()}.`
-    : "Last refresh failed (date unavailable).";
+  const when = typeof failedAt === "number" && failedAt > 0 && failedAt <= 8.64e15 ? ` on ${new Date(failedAt).toLocaleString()}` : "";
+  const message = error == null || error === false || error === "" ? "" : formatUserError(error);
+  const lead = when ? `Last refresh failed${when}` : "Refresh failed";
+  return message ? `${lead}: ${message}` : `${lead}.`;
 }
 
 export type RuntimeTabGroup = {
@@ -159,11 +163,12 @@ export function runtimeCatalogSources(catalog: Record<string, any> | null | unde
   });
 }
 
-/** Installed versions a source's menu lists besides its own: every installed download when the panel has one source, none
- * when it has several, so each menu offers only what its source publishes. A registered folder is never a download version. */
-export function runtimeSourceInstalledVersions(installed: unknown, sourceCount: number): string[] {
-  if (sourceCount > 1 || !Array.isArray(installed)) return [];
-  return installed.filter((item: any) => item && !item.custom && typeof item.version === "string" && item.version.trim()).map((item: any) => item.version);
+/** A listed version that is on this Mac although no installed row carries its
+ * name, such as a Steam manifest whose model file is stored under its content
+ * hash: its source marks it available without a download. */
+export function runtimeListedVersionPresent(source: Record<string, any> | null | undefined, version: string) {
+  const requirement = source?.versionRequirements?.[version];
+  return requirement?.available === true && requirement?.requiresDownload === false && requirement?.included !== true;
 }
 
 export function isRuntimeManageable(manager: RuntimeManagerState | null | undefined, sectionId?: string | null): boolean {
@@ -394,12 +399,15 @@ export function runtimeDefaultMenu(section: Record<string, any> | null | undefin
 }
 
 /** A row's Make default choice: every usable installed row that is not the
- * current default, with the variant and CPU the Default menu passes. None where
+ * saved default, the automatic default included, with the variant and CPU the
+ * Default menu passes. None where
  * the runtime has no default, keeps a default per operation, or for a row that
  * cannot be a default (runtimeRowDefaultable). */
-export function runtimeMakeDefaultChoice(row: RuntimeDefaultRow, { supportsDefault = true, perOperation = false }: { supportsDefault?: boolean; perOperation?: boolean } = {}): RuntimeDefaultChoice | null {
+export function runtimeMakeDefaultChoice(row: RuntimeDefaultRow, { supportsDefault = true, perOperation = false, saved = true }: { supportsDefault?: boolean; perOperation?: boolean; saved?: boolean } = {}): RuntimeDefaultChoice | null {
   const { install } = row;
-  if (!supportsDefault || perOperation || row.isDefault || !runtimeRowDefaultable(install) || !text(install.version)) return null;
+  // The automatic default can still be made the default: it then stays chosen
+  // when MacLauncher would choose another version.
+  if (!supportsDefault || perOperation || row.isDefault && saved || !runtimeRowDefaultable(install) || !text(install.version)) return null;
   return { value: JSON.stringify([install.version, text(install.variant), text(install.architecture)]), version: install.version, label: row.label,
     ...(text(install.variant) ? { variant: text(install.variant) } : {}),
     ...(text(install.architecture) ? { architecture: text(install.architecture) } : {}) };
@@ -480,7 +488,6 @@ export function runtimeSummaryPresentation(section: Record<string, any> | null |
   const messageIncludesTime = Boolean(message?.startsWith("Versions updated at "));
   return {
     versionCount: versions.length, includedCount, installedCount,
-    installedTitle: text(section?.installedTitle) || (localFiles ? "Imported files" : local ? "Registered applications" : includedCount ? installedCount ? "Included & installed" : "Included" : "Installed"),
     latestAvailableVersion: !local && latestAvailable !== selected ? latestAvailable : "",
     latestInstalledVersion: !local && latestInstalled !== latestAvailable && latestInstalled !== selected ? latestInstalled : "",
     checkedAt: typeof checkedAt === "number" && checkedAt > 0 && checkedAt <= 8.64e15 ? checkedAt : null,

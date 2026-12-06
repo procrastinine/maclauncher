@@ -11,7 +11,7 @@ const { build } = require('vite');
 const { react, componentHarness } = require('./helpers/renderer-component');
 const Keys = require('../src/modules/nxnative/prepare');
 const { DownloadManager, runDownloadTask } = require('../src/modules/shared/runtime/download-manager');
-let RuntimeFileSetting, GameActions, DownloadProgress, RuntimeComponentGroup, RuntimesView;
+let RuntimeFileSetting, GameActions, DownloadProgress, RuntimeComponentList, RuntimesView;
 test.before(async () => {
   async function load(name) {
     const result = await build({ configFile: false, logLevel: 'silent', build: {
@@ -24,7 +24,7 @@ test.before(async () => {
     compiled._compile(result.output.find(chunk => chunk.type === 'chunk').code, compiled.id);
     return compiled.exports[name];
   }
-  [RuntimeFileSetting, GameActions, DownloadProgress, RuntimeComponentGroup, RuntimesView] = await Promise.all(['RuntimeFileSetting', 'GameActions', 'DownloadProgress', 'RuntimeComponentGroup', 'RuntimesView'].map(load));
+  [RuntimeFileSetting, GameActions, DownloadProgress, RuntimeComponentList, RuntimesView] = await Promise.all(['RuntimeFileSetting', 'GameActions', 'DownloadProgress', 'RuntimeComponentList', 'RuntimesView'].map(load));
 });
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nxnative-onboarding-'));
@@ -143,24 +143,32 @@ test('Play and Runtimes visibly name the component, byte progress and current st
   const runtime = renderToStaticMarkup(React.createElement(DownloadProgress, { task: { id: 'example', label: 'Metal compiler', detail: 'Extracting compiler…', downloaded: 4096, total: 4096 }, onCancel() {} }));
   assert.match(runtime, /Extracting compiler/); assert.match(runtime, /100%/); assert.match(runtime, /Cancel Metal compiler/);
 });
-test('component overview keeps advanced controls collapsed and preserves each manager/section action target', t => {
+test('component rows open their own controls in place and preserve each manager/section action target', () => {
   const choices = ['engine', 'tools', 'compiler'].map((name, index) => ({ id: JSON.stringify([name, 'default']),
     label: name, managerId: name, sectionId: 'default', manager: { id: name }, section: { installed: index ? [] : [{ version: 'example', ready: true }] } }));
-  const selections = [], canceled = [];
+  const toggled = [], canceled = [], panels = [];
   const task = { id: 'download', managerId: 'compiler', sectionId: 'default', label: 'Compiler', downloaded: 64, total: 128, detail: 'Downloading…' };
-  const props = { enabled: true, label: 'Example runtime', choices, selectedId: choices[0].id, downloads: [task], onSelect: row => selections.push(row), onCancel: id => canceled.push(id), children: React.createElement('div', { key: 'controls' }, 'Existing exact-version controls') };
-  const harness = componentHarness(RuntimeComponentGroup, props); t.after(() => harness.close());
-  let tree = harness.render(), markup = renderToStaticMarkup(tree);
-  assert.match(markup, /<details>/); assert.doesNotMatch(markup, /<details open/);
-  assert.match(markup, /downloads ask for approval/); assert.match(markup, /Existing exact-version controls/);
-  const manage = find(tree, row => row.type === 'button' && row.props['aria-label'] === 'Manage compiler');
-  manage.props.onClick(); tree = harness.render();
-  assert.equal(selections[0], choices[2]); assert.match(renderToStaticMarkup(tree), /<details open="">/);
+  const rows = choices.map(choice => ({ id: choice.id, label: choice.label, choice, status: 'Installed', tasks: choice.managerId === 'compiler' ? [task] : [] }));
+  const props = { label: 'Example runtime components', title: 'Components', description: 'Missing downloads ask for approval.', rows, expandedId: null,
+    onToggle: row => toggled.push(row), onCancel: id => canceled.push(id),
+    renderPanel: choice => { panels.push(choice); return React.createElement('div', null, 'Existing exact-version controls'); } };
+  let tree = RuntimeComponentList(props), markup = renderToStaticMarkup(tree);
+  // Every row is a disclosure, collapsed until chosen; no panel renders.
+  assert.equal((markup.match(/class="runtimeComponentHeader" aria-expanded="false"/g) || []).length, 3); assert.doesNotMatch(markup, /aria-expanded="true"|role="region"/);
+  assert.doesNotMatch(markup, /Existing exact-version controls/); assert.match(markup, /Missing downloads ask for approval/);
+  // A collapsed row keeps its download visible and cancellable.
+  assert.match(markup, /Cancel Compiler/);
   const progress = find(tree, row => row.type?.name === 'DownloadProgress');
   find(progress.type(progress.props), row => row.type === 'button').props.onClick();
   assert.deepEqual(canceled, ['download']);
-  props.enabled = false;
-  assert.equal(renderToStaticMarkup(harness.render()), '<div>Existing exact-version controls</div>');
+  find(tree, row => row.type === 'button' && row.props['data-runtime-component'] === choices[2].id).props.onClick();
+  assert.equal(toggled[0].choice, choices[2]);
+  tree = RuntimeComponentList({ ...props, expandedId: choices[2].id }); markup = renderToStaticMarkup(tree);
+  assert.equal((markup.match(/class="runtimeComponentHeader" aria-expanded="true"/g) || []).length, 1);
+  assert.match(markup, /role="region" aria-label="compiler"><div>Existing exact-version controls<\/div>/);
+  assert.equal(panels.at(-1), choices[2]);
+  // The open row's panel shows its download, so the row does not repeat it.
+  assert.doesNotMatch(markup, /Cancel Compiler/);
 });
 test('Runtimes uses the declared shared component layout without changing version or action choices', () => {
   const managers = ['engine', 'tools', 'compiler'].map((id, index) => ({ id, label: id,
@@ -171,9 +179,11 @@ test('Runtimes uses the declared shared component layout without changing versio
     downloadTasks: [{ id: 'example', managerId: 'compiler', sectionId: 'default', label: 'Compiler', detail: 'Extracting files…', downloaded: 256, total: 256 }],
     setRuntimeManagerId() {}, setRuntimeSectionId() {}, updateRuntimeUiSection() {}, onRuntimeRefresh: offline, onRuntimeInstall: offline,
     onRuntimeSetDefault: offline, onRuntimeUninstall: offline, onCancelDownload() {} }));
-  assert.match(markup, /Example runtime components/); assert.match(markup, /<details>/); assert.doesNotMatch(markup, /<details open/);
-  assert.doesNotMatch(markup, /role="tab"/);
-  assert.match(markup, /Extracting files…/); assert.match(markup, /Cancel Compiler/);
+  assert.match(markup, /aria-label="Example runtime components"/); assert.doesNotMatch(markup, /role="tab"/);
+  // Opening Runtimes at a component opens its row with its version and action choices.
+  assert.equal((markup.match(/class="runtimeComponentHeader" aria-expanded="true"/g) || []).length, 1);
+  assert.match(markup, /aria-expanded="true"[^>]*data-runtime-component="[^"]*engine/);
   assert.match(markup, /value="exact-version"/);
-  for (const name of ['engine', 'tools', 'compiler']) assert.match(markup, new RegExp('Manage ' + name));
+  assert.match(markup, /Extracting files…/); assert.match(markup, /Cancel Compiler/);
+  for (const name of ['engine', 'tools', 'compiler']) assert.match(markup, new RegExp('data-runtime-component="[^"]*' + name));
 });

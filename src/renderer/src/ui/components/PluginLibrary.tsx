@@ -175,10 +175,13 @@ export function PluginLibrary({ manager, sections, state, api, ui, downloads, on
         {versionRows.length > 0 && <div className="saveList" aria-label={`Installed ${name} versions`}>
           {versionRows.map((row: Record<string, any>) => {
             const tag = versionTag(row.version), isDefault = supportsDefault && row.version === section.defaultVersion;
-            const makeDefault = runtimeMakeDefaultChoice({ install: row, label: tag, isDefault }, { supportsDefault });
+            const saved = section.defaultSource === "saved";
+            const makeDefault = runtimeMakeDefaultChoice({ install: row, label: tag, isDefault }, { supportsDefault, saved });
             return <div className="saveRow" key={row.version}>
               <div className="saveRowMain"><div className="saveName">{tag}
-                {isDefault && <span className="badge badgeAccent">Default</span>}
+                {isDefault && <span className="badge badgeAccent" data-runtime-default={saved ? "saved" : "automatic"}
+                  title={saved ? undefined : "MacLauncher chose this version. It can choose another after updates until a default is chosen."}>
+                  {saved ? "Default" : "Automatic default"}</span>}
                 {row.ready === false && <StatusBadge tone="warning">{availabilityLabel("needsRepair")}</StatusBadge>}
               </div></div>
               <div className="saveRowActions">

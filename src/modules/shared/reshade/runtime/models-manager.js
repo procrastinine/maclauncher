@@ -40,28 +40,35 @@ function getState({ userDataDir, settings, runtimeSettings, root, platform, macO
   const releaseCatalog = Releases.read(userDataDir), releases = releaseCatalog?.entries || [];
   for (const row of releases) versionLabels[row.version] = row.versionLabel;
   const catalog = { status: "success", delivery: "local-files", versions, versionLabels, installable: false, importable: Models.inspectionAvailable(),
-    importLabel: "Import Lossless Scaling DLL…", importBusyLabel: "Inspecting models…",
+    importLabel: "Import DLL…", importBusyLabel: "Inspecting models…",
     importInputKinds: ["file"], importExtensions: ["dll"],
-    importDescription: "Copy compatible models from an installed Lossless Scaling DLL. The original file remains unchanged. Graphics methods depend on the active renderer.",
+    importDescription: "Copies the compatible models of a Lossless Scaling DLL into MacLauncher. The copy stays usable when Steam updates or removes the original, which remains unchanged.",
     refreshLabel: "Reload installed models", supportsLatestOnly: false, fetchedAt: null, error: null,
     latestInstalledVersion: versions[0] || null, latestAvailableVersion: null, updateAvailable: false };
+  // A default chosen in Runtimes is kept; otherwise MacLauncher uses the first ready model.
+  const saved = normalizeSettings(settings).defaultVersion;
   const section = { id: "default", label: "Lossless Scaling", supportsDefault: true, installed, installing: null,
-    managementTitle: "Lossless Scaling models", capabilities: modelFamilies(installed),
+    capabilities: modelFamilies(installed),
+    registrationPresentation: { label: "Use DLL in place…",
+      description: "Uses a Lossless Scaling DLL where it is, without copying it. When Steam updates or moves that file, it has to be chosen again." },
     components: require("./components").getComponents({ root, platform, macOSVersion, userDataDir, settings: runtimeSettings ? { runtimes: runtimeSettings } : undefined, installed: installed.filter(item => item.ready !== false) }),
-    componentsTitle: "Upscaling and frame generation",
     componentsDescription: "Included components follow MacLauncher updates; MetalFX follows macOS updates. Available game options depend on the renderer and the inputs it provides.",
     description: "Lossless Scaling provides LS1 spatial upscaling and LSFG frame generation models. They can be downloaded through Steam, found in an existing installation or imported from a DLL. An account that owns Lossless Scaling is required.",
     setupActions: [
-      { id: "findInstalled", label: "Installed copies", buttonLabel: "Find in Steam / CrossOver", available: Models.inspectionAvailable(),
-        description: "Find and import compatible DLLs in standard Steam libraries, Steam console downloads and CrossOver bottles. No network access." },
-      { id: "downloadSteam", label: "Steam download", buttonLabel: "Download from Steam…", available: Models.inspectionAvailable() && process.platform === "darwin",
+      { id: "findInstalled", label: "Installed copies", buttonLabel: "Find in Steam or CrossOver", available: Models.inspectionAvailable(),
+        description: "Finds compatible DLLs in standard Steam libraries, Steam console downloads and CrossOver bottles, and imports them. No network access." },
+      { id: "downloadSteam", label: "Steam download", buttonLabel: "Download with Steam…", available: Models.inspectionAvailable() && process.platform === "darwin",
         description: steamClient ? "Uses the installed Mac Steam client and its signed-in account to download Windows files, then imports compatible models automatically. The account must own Lossless Scaling. Steam keeps the downloaded files. Cancel stops waiting and importing; Steam may finish its own download. CrossOver is not required." : STEAMCMD_DESCRIPTION },
-      ...(steamClient ? [{ id: "downloadSteamCMD", label: "SteamCMD alternative", buttonLabel: "Use SteamCMD…",
+      ...(steamClient ? [{ id: "downloadSteamCMD", label: "SteamCMD download", buttonLabel: "Download with SteamCMD…",
         available: Models.inspectionAvailable(), description: STEAMCMD_DESCRIPTION }] : [])
     ],
-    defaultVersion: normalizeSettings(settings).defaultVersion, versionLabels, catalog, variants: [] };
+    defaultVersion: saved || installed.find(item => item.ready !== false)?.version || null, defaultSource: saved ? "saved" : "manager",
+    versionLabels, catalog, variants: [] };
   catalog.sourceUrl = Sources.STORE_URL; catalog.source = Sources.STORE_URL;
-  Object.assign(catalog, {versions: [...new Set([...releases.map(row => row.version), ...versions])], versionLabels,
+  // The version menu downloads exact Steam manifests, so it lists only those;
+  // imported and found files are installed rows. A listed manifest whose model
+  // is installed is marked available without a download.
+  Object.assign(catalog, {versions: releases.map(row => row.version), versionLabels,
     delivery: 'download', fetchedAt: releaseCatalog?.fetchedAt || null, refreshLabel: 'Refresh Steam manifest history',
     installable: Boolean(steamClient && releases.length), installableVersions: steamClient ? releases.map(row => row.version) : [],
     latestAvailableVersion: releases[0]?.version || null,

@@ -1,25 +1,25 @@
 {
   "graphics-models": {
-    "sectionGroupId": "providers",
-    "sectionGroupLabel": "Providers",
+    "sectionGroupId": "upscaling",
+    "sectionGroupLabel": "Upscaling and frame generation",
     "sectionLabel": "Lossless Scaling",
     "componentId": "lossless"
   },
   "graphics-xess": {
-    "sectionGroupId": "providers",
-    "sectionGroupLabel": "Providers",
+    "sectionGroupId": "upscaling",
+    "sectionGroupLabel": "Upscaling and frame generation",
     "sectionLabel": "XeSS",
     "componentId": "xess"
   },
   "graphics-fsr4-models": {
-    "sectionGroupId": "providers",
-    "sectionGroupLabel": "Providers",
+    "sectionGroupId": "upscaling",
+    "sectionGroupLabel": "Upscaling and frame generation",
     "sectionLabel": "FSR 4 models",
     "componentId": "fsr4"
   },
   "anr": {
-    "sectionGroupId": "providers",
-    "sectionGroupLabel": "Providers",
+    "sectionGroupId": "upscaling",
+    "sectionGroupLabel": "Upscaling and frame generation",
     "sectionLabel": "Apex Neural Rendering",
     "componentId": "anr"
   }

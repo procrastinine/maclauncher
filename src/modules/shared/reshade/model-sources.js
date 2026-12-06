@@ -54,7 +54,7 @@ function findModels({ home = os.homedir(), clientRoots = require("./steam-client
 }
 async function importFound(context = {}) {
   const candidates = findModels(context);
-  if (!candidates.length) throw new Error("No Lossless Scaling DLL was found in Steam or CrossOver. Choose a DLL with Import, or use Download from Steam.");
+  if (!candidates.length) throw new Error("No Lossless Scaling DLL was found in Steam or CrossOver. Choose a DLL with Import DLL, or use Download with Steam.");
   const installed = [], errors = [];
   for (const runtimePath of candidates) {
     context.signal?.throwIfAborted();

@@ -494,7 +494,10 @@ export type RuntimeManagerState = {
     category?: string;
     hidden?: boolean;
     componentGroup?: boolean;
-    sectionGroupId?:string;sectionGroupLabel?:string;
+    /** Runtimes shown together in one tab: a component list, or one runtime with each manager as a source. */
+    sectionGroupId?: string; sectionGroupLabel?: string;
+    /** A grouped manager's name as a source of its tab, such as MacLauncher Builds or Upstream. */
+    familySourceLabel?: string;
     /** Graphics component row that selects this grouped provider. */
     componentId?: string;
     /** One introductory sentence shown above a library. */

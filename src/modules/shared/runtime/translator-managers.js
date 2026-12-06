@@ -211,7 +211,7 @@ function createManager(engine, { dependencies = {} } = {}) {
     manager.getState = function(options = {}) {
       const state = getState.call(this, options);
       const local = section => ({ ...section, sourceLinks: [{ label: definition.sourceName, url: section.catalog.sourceUrl }, ...(definition.sourceLinks || [])],
-        ...(definition.referenceOnly ? { managementTitle: "Included copies", installedTitle: "Included" } : { managementTitle: "Codec sources", installedTitle: "Codecs" }),
+        managementTitle: definition.referenceOnly ? "Included copies" : "Codec sources",
         catalog: { ...section.catalog, delivery: "local-files", status: "success", installable: false, importable: false,
           refreshLabel: definition.referenceOnly ? "Refresh included copies" : "Refresh registrations",
           emptyLabel: definition.referenceOnly ? "No included copies found in registered runtimes." : "No codec folders registered.", error: null } });

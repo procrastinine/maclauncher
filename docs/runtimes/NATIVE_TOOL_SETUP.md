@@ -18,7 +18,7 @@ Intel-only runtimes on Apple silicon run through Rosetta, Apple's system transla
 
 ### Metal compiler
 
-Some versions of the Nintendo Switch native tools need Apple's Metal compiler to prepare a game. The **Metal compiler** component of **Runtimes → Switch / Switch 2 (nxnative)** chooses where it comes from: either MacLauncher downloads it from Apple's public macOS MobileAsset catalog, or a toolchain already installed on the Mac is used. A downloaded compiler is kept in private launcher storage and changes no system developer settings. [Nintendo Switch](../game-types/SWITCH.md) describes the runtime.
+Some versions of the Nintendo Switch native tools need Apple's Metal compiler to prepare a game. The **Metal compiler** component of **Runtimes → nxnative** chooses where it comes from: either MacLauncher downloads it from Apple's public macOS MobileAsset catalog, or a toolchain already installed on the Mac is used. A downloaded compiler is kept in private launcher storage and changes no system developer settings. [Nintendo Switch](../game-types/SWITCH.md) describes the runtime.
 
 ### Python
 

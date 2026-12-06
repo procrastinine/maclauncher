@@ -5,7 +5,7 @@ const Module = require('node:module');
 const React = require('react');
 const { renderToStaticMarkup, renderToReadableStream } = require('react-dom/server');
 const { build } = require('vite');
-const { react, componentHarness } = require('./helpers/renderer-component');
+const { react, componentHarness, expand } = require('./helpers/renderer-component');
 let RuntimesView, SettingsView, CreditsView, GameDetails, ReShadeFilterLibrary, RuntimeSettingsWindow, RuntimeCatalogSources, runtimeInstallVersion, SearchableSidebar;
 test('cached runtime refresh failures show their failure date and redact errors and install tooltips', () => {
   const failedAt = Date.UTC(2026, 9, 24, 12), fetchedAt = Date.UTC(2026, 9, 20, 12);
@@ -13,11 +13,13 @@ test('cached runtime refresh failures show their failure date and redact errors 
   const runtime = manager('cached-failure', {}, { status: 'error', error, failedAt, fetchedAt,
     versions: ['1'], installable: false, versionRequirements: { '1': { installReason: error } } });
   const markup = render([runtime]);
-  assert.ok(markup.includes(`Last refresh failed on ${new Date(failedAt).toLocaleString()}.`));
-  assert.match(markup, /Could not connect to GitHub/);
+  // One line names the failure's date and its reason; no second box repeats the reason.
+  assert.ok(markup.includes(`role="alert">Last refresh failed on ${new Date(failedAt).toLocaleString()}: Could not connect to GitHub`));
+  assert.equal((markup.match(/Could not connect to GitHub/g) || []).length, 1);
   assert.doesNotMatch(markup, /fixture-user|fixture-password/);
   delete runtime.catalog.failedAt;
-  assert.match(render([runtime]), /Last refresh failed \(date unavailable\)/);
+  assert.match(render([runtime]), /role="alert">Refresh failed: Could not connect to GitHub/);
+  assert.doesNotMatch(render([runtime]), /date unavailable/);
   runtime.catalog.status = 'loading';
   assert.doesNotMatch(render([runtime]), /Last refresh failed/);
   runtime.catalog.status = 'success'; runtime.catalog.error = null;
@@ -96,7 +98,7 @@ test('recommended installation uses the declared exact version without selecting
     onRuntimeRefresh() { assert.fail('Rendering/install action does not refresh'); },
     onRuntimeInstall: (...args) => calls.push(args), onRuntimeSetDefault() { assert.fail('Install does not call Set default'); },
     onRuntimeUninstall() {}, onCancelDownload() {} };
-  const harness = componentHarness(RuntimesView, props); t.after(() => harness.close());
+  const harness = componentHarness(p => expand(RuntimesView(p)), props); t.after(() => harness.close());
   const find = (node, predicate) => {
     if (!React.isValidElement(node)) return null;
     if (predicate(node)) return node;
@@ -385,8 +387,10 @@ test('empty catalogs expose a labeled Load versions action without a render-time
   const markup = render([runtime], runtime.id, { onRuntimeRegister() {} });
   assert.match(markup, /<button[^>]*class="btn small"[^>]*aria-label="Load versions"[^>]*>Load versions<\/button>/);
   assert.doesNotMatch(markup, /No versions loaded|iconOnly runtimeRefresh|<select[^>]*aria-label="Version"/);
-  assert.ok(markup.indexOf('>Load versions</button>') < markup.indexOf('>Installed</span>'));
-  assert.ok(markup.indexOf('>Installed</span>') < markup.indexOf('>Register custom…</button>'));
+  // Every way to add a version sits in the Versions card: the source's Load versions, then Register custom.
+  assert.ok(markup.indexOf('>Load versions</button>') < markup.indexOf('>Register custom…</button>'));
+  assert.ok(markup.indexOf('>Register custom…</button>') < markup.indexOf('>Installed</span>'));
+  assert.match(markup, /<div class="runtimeAddActions" role="group" aria-label="Add a version"><button[^>]*>Register custom…<\/button><\/div>/);
   assert.equal((markup.match(/class="saveSectionTitle runtimeInstalledHeader"/g) || []).length, 2);
 });
 // Rows sit 12 px in from the header's left edge; their actions end at its right edge, under the
@@ -399,10 +403,10 @@ test('Runtimes rows keep a left inset and end at the header\'s right edge (GUI 0
     header: [panel, { tag: 'div', classes: ['saveSection', 'runtimeSection'] }, { tag: 'div', classes: ['saveSectionTitle', 'runtimeInstalledHeader'] }],
     versions: [panel, { tag: 'div', classes: ['runtimeSectionCard'] }, { tag: 'div', classes: ['runtimeSectionBody'] }],
     installed: [panel, { tag: 'div', classes: ['saveSection', 'runtimeSection'] }, { tag: 'div', classes: ['saveRow'] }],
-    footer: [panel, { tag: 'div', classes: ['saveSection', 'runtimeSection'] }, { tag: 'div', classes: ['runtimeInstalledFooter'] }]
+    group: [panel, { tag: 'div', classes: ['saveSection', 'runtimeSection'] }, { tag: 'div', classes: ['runtimeInstalledGroup'] }]
   };
   assert.equal(computedValue(css, chains.header, 'padding-right')?.value, '0');
-  for (const name of ['versions', 'installed', 'footer']) {
+  for (const name of ['versions', 'installed', 'group']) {
     assert.equal(computedValue(css, chains[name], 'padding-right')?.value, '0', name + ' ends at the header edge');
     assert.equal(computedValue(css, chains[name], 'padding-left')?.value, '12px', name + ' keeps its inset');
   }
@@ -514,13 +518,14 @@ test('local application versions show paths and independent defaults without dow
     importDescription: 'Register an installed application.', refreshLabel: 'Find installed applications',
     versionLabels: { 'local-stable': '26.0 · Player.app', 'local-beta': '26.0 · Player Beta.app' }
   }, versions.map((version, index) => ({ version, external: true, ready: true,
-    installDir: index ? '/Applications/Player Beta.app' : '/Applications/Player.app' }))), defaultVersion: 'local-beta' };
+    installDir: index ? '/Applications/Player Beta.app' : '/Applications/Player.app' }))), defaultVersion: 'local-beta', defaultSource: 'saved' };
   const markup = render([runtime], runtime.id, { onRuntimeImport() {} });
   assert.match(markup, /runtimeSectionTitle">Applications/);
   assert.match(markup, /2 applications/);
-  assert.match(markup, /Registered applications/);
+  // Every runtime names its list Installed, whatever put the versions there.
+  assert.match(markup, /runtimeInstalledHeader"><span>Installed<\/span>/);
   assert.match(markup, /26.0 · Player</);
-  assert.match(markup, /26.0 · Player Beta<\/span><span class="badge badgeAccent">Default/);
+  assert.match(markup, /26.0 · Player Beta<\/span><span class="badge badgeAccent" data-runtime-default="saved">Default/);
   assert.match(markup, /\/Applications\/Player Beta\.app/);
   assert.match(markup, /aria-label="Find installed applications"/);
   // The header's refresh is a small control, so the Applications header is as tall as the Versions header (GUI 0877 R29).
@@ -607,7 +612,8 @@ test('included runtime versions stay selectable without install, removal or repe
   assert.match(markup, /v1.2.3 · Included/);
   assert.match(markup, />Included<\/span>/); assert.equal(setDefaultActions(markup), 1);
   assert.match(markup, /class="runtimeSectionTitle">Versions/);
-  assert.match(markup, /runtimeInstalledHeader"><span>Included<\/span>/);
+  // The list is Installed; the row's Included badge says where the copy comes from.
+  assert.match(markup, /runtimeInstalledHeader"><span>Installed<\/span>/);
   assert.doesNotMatch(markup, /Available versions|Latest available|Latest installed|class="btn small primary"|aria-label="Uninstall"|\/application\/resources\/native-runtime/);
   const registration = { ...runtime, installed: [{ version: '1.2.3', source: 'local', installDir: '/registered/runtime' }],
     catalog: { ...runtime.catalog, includedVersions: [], versionRequirements: { '1.2.3': { included: false } } } };
@@ -629,7 +635,7 @@ test('included resources needing a private execution copy stay ready without an 
   const runtime = manager('copy-at-launch', {}, { versions: ['1.2.3'] }, [shipped]);
   const included = render([runtime]);
   assert.match(included, /v1.2.3 · Included/);
-  assert.match(included, /runtimeInstalledHeader"><span>Included<\/span>/);
+  assert.match(included, /runtimeInstalledHeader"><span>Installed<\/span>/); assert.match(included, />Included<\/span>/);
   assert.doesNotMatch(included, /class="btn small primary"|aria-label="Uninstall"|\/application\/resources\/runtime/);
   const managed = render([{ ...runtime, installed: [{ version: '1.2.3', source: 'download', ready: true,
     installDir: '/managed/runtime' }] }]);
@@ -685,9 +691,9 @@ test('the Build override defaults to the launcher CPU and lists only CPUs with t
   assert.doesNotMatch(stale, /aria-label="Build architecture"/);
   assert.doesNotMatch(stale, /<option[^>]*value="0\.9"/);
 });
-test('a refreshed catalog names each listed version in the Version menu beside a newer unpublished installation', () => {
-  // A refreshed Builds catalog lists an older published version for both CPUs,
-  // while a newer installed version that was never published stays a retained entry.
+test('a refreshed catalog names only its own versions in the Version menu; a newer unpublished installation stays in Installed', () => {
+  // A refreshed Builds catalog lists an older published version for both CPUs. A newer installed version
+  // that was never published cannot be downloaded, so the menu leaves it out and Installed lists it.
   const requirement = architecture => ({ architecture, hostArchitectures: [architecture], minimumMacOS: '26.0',
     requiresDownload: true, requiresBuild: false, available: false, installLabel: 'Install' });
   const catalog = architecture => {
@@ -706,7 +712,7 @@ test('a refreshed catalog names each listed version in the Version menu beside a
       installArchitecture: { default: build }, installedSort: {}, error: null } } });
     const menu = /<select[^>]*aria-label="MacLauncher Builds version"[^>]*>(.*?)<\/select>/.exec(markup)?.[1] || '';
     const options = [...menu.matchAll(/<option[^>]*value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map(match => match.slice(1));
-    assert.deepEqual(options.map(([value]) => value), ['MCLv8', 'MCLv9'], build || 'automatic build');
+    assert.deepEqual(options.map(([value]) => value), ['MCLv8'], build || 'automatic build');
     // The visible text names the version itself, not a generic or relative description.
     for (const [value, text] of options) assert.ok(text.includes(value), `${value} reads "${text}"`);
     assert.match(markup, /class="saveName"><span[^>]*>MCLv9</);
@@ -715,7 +721,7 @@ test('a refreshed catalog names each listed version in the Version menu beside a
 test('an Intel-only build installed on Apple Silicon is installed and can be the default', () => {
   const runtime = { ...manager('intel-only', {}, { versions: ['1.0'], installableVersions: ['1.0'], architecture: 'arm64',
     versionRequirements: { '1.0': { architecture: 'x64', installLabel: 'Install' } } },
-    [{ version: '1.0', architecture: 'x64', ready: true, removable: true }]), launcherArchitecture: 'arm64', defaultVersion: '1.0' };
+    [{ version: '1.0', architecture: 'x64', ready: true, removable: true }]), launcherArchitecture: 'arm64', defaultVersion: '1.0', defaultSource: 'saved' };
   const markup = render([runtime], runtime.id);
   assert.match(markup, /<span class="badge badgeAccent"[^>]*>Default<\/span>/);
   assert.doesNotMatch(markup, /<button[^>]*class="btn small primary"[^>]*>Install<\/button>/);
@@ -825,9 +831,11 @@ test('the discovered ILSpy tool exposes versions and defaults through the shared
     runtimeUi: { ilspy: { remoteOpen: { decompiler: true }, installVersion: {}, installVariant: {}, installedSort: {}, error: null } } });
   assert.match(markup, /runtime-panel-ilspy-decompiler/);
   assert.match(markup, /<option value="11\.1\.0\.9782"/); assert.match(markup, /<option value="9\.1\.0\.7988"/);
-  assert.match(markup, /\.NET 10\.0/); assert.match(markup, /badge badgeAccent[^>]*>Default<\/span>/);
+  assert.match(markup, /\.NET 10\.0/); assert.match(markup, /badge badgeAccent" data-runtime-default="automatic"[^>]*>Automatic default<\/span>/);
   assert.equal(state.sections.find(section=>section.id==='decompiler').defaultVersion,pin.version,'usable installed tool is the automatic default');
-  assert.doesNotMatch(markup,/Set default<\/button>/,'the automatic installed default has no redundant default action');
+  // The automatic default can be chosen, so later releases do not replace it.
+  assert.equal((markup.match(/>Make default<\/button>/g) || []).length, 1);
+  assert.doesNotMatch(markup,/Set default<\/button>/);
   assert.match(markup, /aria-label="Reload versions"/);
   assert.doesNotMatch(markup, /runtime-panel-fna|fixed-fna|All versions<\/button>|Load versions/);
 });
@@ -877,11 +885,11 @@ test('native local imports require a visible matching version while application 
   const markup = render([runtime], runtime.id, { onRuntimeImport() {}, runtimeUi: { 'local-native': {
     remoteOpen: {}, installVersion: { default: '1.1' }, installVariant: {}, installedSort: {} } } });
   assert.match(markup, /<option value="1.1" selected="">/);
-  assert.match(markup, /<button class="btn small">Import local build…<\/button>/);
+  assert.match(markup, /<button type="button" class="btn small">Import local build…<\/button>/);
   const unavailable = render([{ ...runtime, catalog: { ...runtime.catalog, versions: [] } }], runtime.id, { onRuntimeImport() {} });
-  assert.match(unavailable, /<button class="btn small" disabled="">Import local build…<\/button>/);
+  assert.match(unavailable, /<button type="button" class="btn small" disabled="">Import local build…<\/button>/);
   const detected = render([manager('local-app', {}, { importable: true, managementKind: 'local-applications' })], 'local-app', { onRuntimeImport() {} });
-  assert.match(detected, /<button class="btn small">Import runtime…<\/button>/);
+  assert.match(detected, /<button type="button" class="btn small">Import runtime…<\/button>/);
 });
 
 test('Sikarugir downloads and local CrossOver applications are separate tabs of one Wine entry', () => {
@@ -908,7 +916,7 @@ test('imported graphics model files expose import and removal without download o
     importLabel: 'Import model…', refreshLabel: 'Reload installed models'
   }, [{ version: 'model-1', imported: true, removalLabel: 'Remove' }]);
   const markup = render([model], model.id, { onRuntimeImport() {} });
-  assert.match(markup, /Import model…/); assert.match(markup, /Imported files/);
+  assert.match(markup, /Import model…/); assert.match(markup, /runtimeInstalledHeader"><span>Installed<\/span>/);
   assert.match(markup, /aria-label="Reload installed models"/);
   assert.doesNotMatch(markup, /runtimeRemote|>Install<|No versions loaded|Registered applications/);
 });
@@ -921,15 +929,18 @@ test('Graphics has its own sidebar section with component information and model 
   t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
   const state = models.getState({ userDataDir });
   const runtimes = [manager('engine', { tabLabel: 'Engine', order: 10 }),
-    { ...state, id: models.id, label: models.label, ui: models.ui }];
-  const markup = render(runtimes, models.id, { onRuntimeImport() {}, onRuntimeSetupAction() {} });
+    { ...state, id: models.id, label: models.label, ui: models.ui, sections: state.sections.map(section => ({ ...section, customRuntime: true })) }];
+  const markup = render(runtimes, models.id, { onRuntimeImport() {}, onRuntimeSetupAction() {}, onRuntimeRegister() {} });
   // Graphics follows the game engines in its own section.
   assert.ok(markup.indexOf('>Engine</button>') < markup.indexOf('>Effects</button>'));
   assert.match(markup, /class="launcherSidebarHeading"[^>]*>Graphics<\/h2><ul class="launcherSidebarList"><li><button[^>]*>Effects<\/button>/);
   assert.doesNotMatch(markup, /ReShade ·|Shader packs|SweetFX|qUINT/);
   for (const label of ['Apple MetalFX', 'AMD FSR 1', 'AMD FSR 2.2', 'AMD FSR 3.1', 'AMD FSR 4.1', 'Lossless Scaling models']) assert.ok(markup.includes(label));
-  assert.match(markup, /Download from Steam…/); assert.match(markup, /Find in Steam \/ CrossOver/);
-  assert.match(markup, /Import Lossless Scaling DLL…/);
+  // Every way to get the models is one button in one row.
+  const add = /<div class="runtimeAddActions" role="group" aria-label="Add a version">(.*?)<\/div>/.exec(markup)?.[1] || '';
+  for (const label of ['Find in Steam or CrossOver', 'Download with Steam…', 'Import DLL…', 'Use DLL in place…'])
+    assert.match(add, new RegExp(`>${label}</button>`), label);
+  assert.doesNotMatch(markup, /runtimeSetupRow|Installed copies|Register custom…/);
   assert.doesNotMatch(markup, />Install<\/button>/);
 });
 
@@ -1121,8 +1132,8 @@ test('included translator references use host records and shared release facts w
   assert.doesNotMatch(markup,/Set default|aria-label="(?:Uninstall|Remove|Delete)|>Reinstall<|>Repair<|<option[^>]*value="reference:|btn small iconOnly danger/);
   // The two Sikarugir copies offer Make default and nothing else; the CrossOver copies offer nothing.
   assert.equal((markup.match(/>Make default<\/button>/g)||[]).length,2);
-  // An attached action cannot turn a reference into another control; a default marker shows the Default badge.
-  const row=section.references.find(item=>item.supportsDefault);row.actions=[{id:'repair',label:'Repair reference'}];section.defaultVersion=row.version;
+  // An attached action cannot turn a reference into another control; a chosen default shows the Default badge and needs no Make default.
+  const row=section.references.find(item=>item.supportsDefault);row.actions=[{id:'repair',label:'Repair reference'}];section.defaultVersion=row.version;section.defaultSource='saved';
   const protectedMarkup=render([{...state,id:dxmt.id,label:dxmt.label,ui:dxmt.ui}],dxmt.id,{onRuntimeInstalledAction(){assert.fail('No reference action');}});
   assert.doesNotMatch(protectedMarkup,/Repair reference|Set default|btn small iconOnly danger/);
   assert.equal((protectedMarkup.match(/>Make default<\/button>/g)||[]).length,1);
@@ -1516,7 +1527,7 @@ test('fresh runtime UI initialization and source controls use the same stable ch
   assert.equal(runtimeInstallVersion({catalog:{versions:['1.29.2-universal'],versionRequirements:{'1.29.2-universal':{prerelease:true}}}}),'1.29.2-universal','a development-only catalog remains usable');
   assert.equal(runtimeInstallVersion({catalog:{versions:[null,17,'', '1.28.8-universal'],recommendedVersion:{unknown:true}}}),'1.28.8-universal','malformed optional choices cannot suppress usable siblings');
   const unusable={installed:[{version:'1.0.0',ready:false,status:'unsupported-package'},{version:'1.0.3',ready:true}],catalog:{versions:['1.0.0']}};
-  assert.equal(runtimeInstallVersion(unusable),'1.0.3','the usable installed copy stays in the menu and is selected');
+  assert.equal(runtimeInstallVersion(unusable),'','a copy the catalog does not list is not a menu choice, and the unusable listed version is not preselected');
   assert.equal(runtimeInstallVersion(unusable,'1.0.0'),'1.0.0','it stays choosable on request');
   assert.equal(runtimeInstallVersion({...unusable,catalog:{versions:['1.0.0','1.0.4']}}),'1.0.4','a newer listed version is the offer');
   assert.equal(runtimeInstallVersion({...unusable,catalog:{versions:['1.0.0','1.0.4'],recommendedVersion:'1.0.0'}}),'1.0.4','even over a recommendation');
@@ -1653,17 +1664,25 @@ test('an installed version this launcher cannot use reads as incompatible and is
   assert.match(markup, /v1\.0\.0 · Incompatible/, 'the version chooser names the copy incompatible');
   assert.doesNotMatch(markup, /Needs repair|Reinstall/, 'nothing offers to repair the copy by installing it again');
   assert.doesNotMatch(markup, /value="1\.0\.0" selected/, 'the unusable version is not preselected');
-  assert.match(markup, /<option value="1\.0\.3" selected="">/);
+  // The usable copy is installed but no longer listed, so Installed shows it and the Version menu does not.
+  assert.doesNotMatch(markup, /<option value="1\.0\.3"/);
+  assert.match(markup, /class="saveName"><span[^>]*>v1\.0\.3</);
 });
 
- test('installed versions remain in the catalog menu and local client files are preselected', () => {
+ test('the catalog menu lists only the catalog, and preselects a listed version already installed', () => {
+  // The Version menu installs from the catalog: an installed version the catalog no longer lists is under Installed only.
   const runtime = manager('local-client', {}, {label:'Versions', source:'https://cdn.example/client', sourceLabel:'Valve CDN',description:'Current Windows client files.',versions:['new'],preferInstalled:true}, [{version:'old',ready:true}]);
   const markup=render([runtime]);
-  assert.match(markup, /<option value="old" selected="">/);
-  assert.doesNotMatch(markup, />Install<\/button>/);
+  assert.doesNotMatch(markup, /<option value="old"/);
+  assert.match(markup, /<option value="new" selected="">/);
+  assert.match(markup, /class="saveName"><span[^>]*>old</);
   assert.match(markup, /runtimeSourceName" for="[^"]+">Version</);
   assert.match(markup, /class="runtimeSourceLink"[^>]*>Valve CDN<\/a>/);
-  assert.equal(runtimeInstallVersion({...runtime,catalog:{versions:['new']}},'old'),'old');
+  assert.equal(runtimeInstallVersion({...runtime,catalog:{versions:['new']}},'old'),'new');
+  // A local copy of a listed version is the menu's choice, so it reads installed instead of offering a download.
+  const listed = render([{ ...runtime, catalog: { ...runtime.catalog, versions: ['new', 'old'] } }]);
+  assert.match(listed, /<option value="old" selected="">/);
+  assert.doesNotMatch(listed, />Install<\/button>/);
  });
  test('Windows PE translator rows carry no Mac CPU badge',()=>{
   const runtime=manager('pe-component',{cpuBuildLabels:true},{versions:['1']},[{version:'1',ready:true,architecture:'x86_64',translator:{files:[{format:'pe'}]}}]);

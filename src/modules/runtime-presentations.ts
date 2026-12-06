@@ -4,12 +4,16 @@ import shaders from "./shared/reshade/runtime/shader-library-ui.json";
 import components from "./shared/runtime/components-library-ui.json";
 import shaderPacks from "./shared/reshade/managed-shader-packs.json";
 import graphicsProviders from "./shared/reshade/runtime/provider-library-ui.json";
+// A runtime that MacLauncher Builds packages beside its upstream releases is one
+// tab: each manager is a source of it, as one manager's sources are.
+import families from "./shared/runtime/family-ui.json";
 import groups from "./shared/runtime/group-ui.json";
 import categories from "./shared/runtime/category-ui.json";
 
 // Current owned presentation metadata also applies to a cached backend state.
 // Versions, installation records and action identities remain backend-owned.
-const managerUi: Record<string, Record<string, any>> = { ...android.runtime.managerUi, ...video.runtime.managerUi,...graphicsProviders, [shaders.id]: shaders.ui };
+const managerUi: Record<string, Record<string, any>> = { ...android.runtime.managerUi, ...video.runtime.managerUi, ...graphicsProviders, [shaders.id]: shaders.ui };
+for (const [id, ui] of Object.entries(families)) managerUi[id] = { ...managerUi[id], ...ui };
 const sectionUi: Record<string, Record<string, Record<string, any>>> = {
   [shaders.id]: Object.fromEntries(shaderPacks.packs.map(pack => [pack.id, { shaderFamily: pack.family }]))
 };

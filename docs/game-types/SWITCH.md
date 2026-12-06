@@ -46,7 +46,7 @@ The inspector can export program metadata and decompiled code. **Inspect program
 
 ### nxnative
 
-nxnative appears in MacLauncher as **Switch / Switch 2 (nxnative)** and is the only runtime for this game type. Its Runtimes entry has the same name and holds the nxnative runtime together with its native tools for Switch and Switch 2 games.
+nxnative is the only runtime for this game type. Its Runtimes entry, **nxnative**, holds the nxnative runtime together with its native tools for Switch and Switch 2 games.
 
 #### Versions and components
 
@@ -54,7 +54,7 @@ nxnative versions correspond to upstream commits and are downloaded directly fro
 
 A working setup has three components: the nxnative runtime, the native tools and the Metal compiler. Play prepares the game application with the scripts of the selected nxnative snapshot, whereas the native host, the preparation tools and the launcher adapters are separate packages from MacLauncher Builds that are downloaded when needed.
 
-**Runtimes → Switch / Switch 2 (nxnative)** opens with an overview of the components, each marked **Installed** or **Automatic on Play**, and Play checks the required components and installs any that are missing. The version, source, default, custom registration, import and removal controls are under **Advanced · versions and components**. While a component downloads, its progress shows the component name, percentage, bytes and current step (download, check, extract or installation check). The download can be cancelled from the component row, the runtime panel, Downloads or the Play progress.
+**Runtimes → nxnative** opens with an overview of the components, each marked **Installed** or **Automatic on Play**, and Play checks the required components and installs any that are missing. Clicking a component's row opens its versions and installed copies beneath it: the version, source, default, custom registration, import and removal controls. Clicking the row again closes it. While a component downloads, its progress shows the component name, percentage, bytes and current step (download, check, extract or installation check). The download can be cancelled from the component row, the runtime panel, Downloads or the Play progress.
 
 On a first Play with nothing installed, MacLauncher asks before listing upstream commits and installing a snapshot, and it asks again before downloading the native tools.
 
@@ -88,7 +88,7 @@ Temporary launch environment overrides take precedence over saved choices, and `
 
 #### Keyboard and controller mapping
 
-nxnative reads physical key positions and has no keyboard or controller remapping. Its fixed layouts can still be viewed for reference under **Fixed keyboard mapping** and **Fixed controller mapping**, in Settings → Nintendo Switch and in each game's Switch / Switch 2 (nxnative) settings. They are as follows, with key names from the US keyboard layout:
+nxnative reads physical key positions and has no keyboard or controller remapping. Its fixed layouts can still be viewed for reference under **Fixed keyboard mapping** and **Fixed controller mapping**, in Settings → Nintendo Switch and in each game's nxnative settings. They are as follows, with key names from the US keyboard layout:
 
 | Switch input | Keyboard | Controller |
 | --- | --- | --- |

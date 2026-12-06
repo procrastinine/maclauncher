@@ -36,7 +36,7 @@ function getState(context = {}) {
     sourceUrl: Releases.sourceUrl, source: Releases.sourceUrl, refreshLabel: 'Refresh upstream releases', supportsLatestOnly: false,
     fetchedAt: Releases.read(context.userDataDir)?.fetchedAt || null, error: null,
     latestInstalledVersion: installed[0]?.version || null, latestAvailableVersion: sourceRows[0]?.version || null, updateAvailable: false};
-  const section = {id: 'default', label: 'FSR 4 models', managementTitle: descriptor.label, supportsDefault: true,
+  const section = {id: 'default', label: 'FSR 4 models', supportsDefault: true,
     defaultVersion: normalizeSettings(context.settings).defaultVersion, defaultSource: selected.automatic ? 'manager' : 'saved',
     installed, variants: [], capabilities: PROFILES.map(profile => ({...profile, available: current?.profiles.includes(profile.id) === true})), installing: null, catalog,
     sourceLinks: [{label: 'Upstream releases', url: Releases.sourceUrl}],

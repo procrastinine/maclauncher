@@ -114,9 +114,13 @@ test('one Default menu in the Installed header replaces Set default and Use auto
   // Newest first; a registration's folder has no release to compare and follows.
   assert.deepEqual(menu(automatic), [['', 'Automatic (v1.0)', true, false], ['["2.0","",""]', 'v2.0', false, false],
     ['["1.0","",""]', 'v1.0', false, false], ['["/Apps/Fixture 2","",""]', 'v2.0 · Custom', false, false]]);
-  assert.match(automatic, /<span>v1\.0<\/span><span class="badge badgeAccent">Default<\/span>/, 'rows keep the Default badge');
+  // MacLauncher's choice reads Automatic default, and the row offers Make default to keep it.
+  assert.match(automatic, /<span>v1\.0<\/span><span class="badge badgeAccent" data-runtime-default="automatic" title="[^"]+">Automatic default<\/span>/, 'rows keep the Default badge');
+  assert.match(automatic, /title="Make v1\.0 the default">Make default<\/button>/);
   const saved = render([runtime(rows.slice(0, 2), { defaultVersion: '2.0', defaultSource: 'saved' })], 'fixture');
   assert.deepEqual(menu(saved), [['', 'Automatic', false, false], ['["2.0","",""]', 'v2.0', true, false], ['["1.0","",""]', 'v1.0', false, false]]);
+  assert.match(saved, /<span>v2\.0<\/span><span class="badge badgeAccent" data-runtime-default="saved">Default<\/span>/);
+  assert.doesNotMatch(saved, /title="Make v2\.0 the default"/);
   const missing = render([runtime(rows.slice(0, 1), { defaultVersion: '3.0', defaultSource: 'saved' })], 'fixture');
   assert.deepEqual(menu(missing).at(-1), ['saved', 'v3.0 (not installed)', true, true]);
   assert.match(missing, /data-runtime-default-missing="true">The default version, v3\.0, is not installed\./);
@@ -128,7 +132,7 @@ test('every usable installed row that is not the default has a Make default butt
   const rows = [{ version: '2.0', ready: true }, { version: '1.0', variant: 'mono', architecture: 'x64', ready: true },
     { version: '0.9', ready: false }, { version: '0.8', ready: true, supportsDefault: false }, { version: '0.7', ready: true, reference: true }];
   const calls = [], overrides = { onRuntimeSetDefault: (...args) => calls.push(args) };
-  const harness = componentHarness(ui.RuntimesView, props([runtime(rows, { defaultVersion: '2.0', defaultSource: 'saved' })], 'fixture', overrides));
+  const harness = componentHarness(p => expand(ui.RuntimesView(p)), props([runtime(rows, { defaultVersion: '2.0', defaultSource: 'saved' })], 'fixture', overrides));
   try {
     const tree = harness.render(), markup = renderToStaticMarkup(tree);
     const buttons = treeElements(tree).filter(node => node.type === 'button' && node.props.children === 'Make default');
@@ -151,7 +155,7 @@ test('rows of a runtime with a default per operation offer Make default for each
   const selections = [{ id: 'op', label: 'Operation', version: '2.0', compatibleVersions: ['2.0', '1.0', '0.9'] },
     { id: 'other', label: 'Other', version: '1.0', compatibleVersions: ['2.0', '1.0'] }];
   const calls = [], overrides = { onRuntimeSetDefault: (...args) => calls.push(args) };
-  const harness = componentHarness(ui.RuntimesView, props([runtime(rows, { defaultVersion: '2.0', defaultSelections: selections })], 'fixture', overrides));
+  const harness = componentHarness(p => expand(ui.RuntimesView(p)), props([runtime(rows, { defaultVersion: '2.0', defaultSelections: selections })], 'fixture', overrides));
   try {
     const tree = harness.render(), markup = renderToStaticMarkup(tree);
     const buttons = treeElements(tree).filter(node => node.type === 'button' && /^Make default/.test([].concat(node.props.children).join('')));
@@ -179,14 +183,16 @@ test('an included copy its manager marks selectable offers Make default and can 
   const unmarked = { ...selectable, version: 'reference:["winecx","/X","dxvk","/X/dxvk"]', versionLabel: 'DXVK 2.4 · WineCX' };
   delete unmarked.supportsDefault;
   const calls = [], overrides = { onRuntimeSetDefault: (...args) => calls.push(args) };
-  const harness = componentHarness(ui.RuntimesView, props([runtime(installed, { defaultVersion: '2.0', defaultSource: 'manager',
+  const harness = componentHarness(p => expand(ui.RuntimesView(p)), props([runtime(installed, { defaultVersion: '2.0', defaultSource: 'manager',
     references: [selectable, own, unmarked] })], 'fixture', overrides));
   try {
     const tree = harness.render();
     const buttons = treeElements(tree).filter(node => node.type === 'button' && node.props.children === 'Make default');
-    assert.equal(buttons.length, 1, 'only the selectable Sikarugir copy: v2.0 is the default, CrossOver keeps its copy, the WineCX copy is unmarked');
-    buttons[0].props.onClick();
-    assert.deepEqual(calls, [['fixture', 'default', selectable.version, undefined, undefined, undefined]]);
+    // v2.0 is MacLauncher's choice and can be kept; CrossOver keeps its copy, the WineCX copy is unmarked.
+    assert.equal(buttons.length, 2, 'v2.0 and the selectable Sikarugir copy');
+    for (const button of buttons) button.props.onClick();
+    assert.deepEqual(calls.map(call => call[2]).sort(), ['2.0', selectable.version].sort());
+    assert.ok(calls.every(call => call[0] === 'fixture' && call[1] === 'default' && call.slice(3).every(value => value === undefined)));
   } finally { harness.close(); }
   const saved = render([runtime(installed, { defaultVersion: selectable.version, defaultSource: 'saved', references: [selectable, own] })], 'fixture');
   assert.doesNotMatch(saved, /runtimeDefaultMissing/, 'an included copy that is the default is present');
@@ -254,9 +260,11 @@ test('each source menu offers its own versions, never another source\'s installe
   const split = render({ status: 'success', sources: [{ id: 'builds', label: 'MacLauncher Builds', status: 'success', versions: ['0.41.0-MCLv8'] },
     { id: 'upstream', label: 'Upstream', status: 'success', versions: ['0.41.0-macos-14-arm64'] }] });
   assert.deepEqual(menus(split), [['', '0.41.0-MCLv8 *'], ['', '0.41.0-macos-14-arm64 *']]);
-  // One source still lists every installed download, but never a registered folder's path.
+  // One source lists only what it publishes: installed versions it does not list, and registered folders, stay under Installed.
   const single = render({ status: 'success', versions: ['0.41.0-MCLv8'] });
-  assert.deepEqual(menus(single), [['', '0.41.0-MCLv8 *', '0.41.0-macos-14-arm64', '0.41.0-MCLv6']]);
+  assert.deepEqual(menus(single), [['', '0.41.0-MCLv8 *']]);
+  // Without a catalog the menu has no versions to offer.
+  assert.doesNotMatch(render({ status: 'idle', versions: [] }), /<option value="0\.41/);
 });
 
 test('one help button per panel; row details and the Register custom explanation are tooltips', () => {
@@ -265,7 +273,9 @@ test('one help button per panel; row details and the Register custom explanation
   assert.equal((markup.match(/class="helpTipButton"/g) || []).length, 1);
   assert.match(markup, /<span title="mac-arm64\n\/Runtimes\/1\.0">v1\.0<\/span>/);
   assert.match(markup, /<div class="dim">Requires macOS 14\.0 or later<\/div>/, 'a platform requirement stays visible, as a detail without a period');
-  assert.match(markup, /<div class="runtimeInstalledFooter"><button class="btn small" title="Register a compatible executable[^"]*">Register custom…<\/button><\/div>/);
+  // Register custom sits with the other ways to add a version, in the Versions card.
+  assert.match(markup, /<div class="runtimeAddActions" role="group" aria-label="Add a version"><button type="button" class="btn small" title="Registers a compatible executable[^"]*">Register custom…<\/button><\/div>/);
+  assert.doesNotMatch(markup, /runtimeInstalledFooter/);
 });
 
 test('Steamworks4j joins Compatibility, sidebar rows are compact and an empty model list draws nothing', () => {
@@ -285,7 +295,7 @@ test('the Windows Steam client files section is titled like every other version 
 
 // GUI 0877 review (11-17): entry-keeping tabs, group members' CPUs, the reveal,
 // the empty list, row detail punctuation, tab strip edges and source rows.
-const { componentHarness } = require('./helpers/renderer-component');
+const { componentHarness, expand } = require('./helpers/renderer-component');
 const treeElements = node => react.isValidElement(node) ? [node, ...react.Children.toArray(node.props.children).flatMap(treeElements)] : [];
 
 test('a tab chosen inside Wine · Intel keeps Wine · Intel, even for a source whose automatic CPU is Apple Silicon', () => {
@@ -293,7 +303,7 @@ test('a tab chosen inside Wine · Intel keeps Wine · Intel, even for a source w
     updateRuntimeUiSection() {}, onRuntimeRefresh() {}, onRuntimeInstall() {}, onRuntimeSetDefault() {}, onRuntimeUninstall() {}, onCancelDownload() {} };
   props.setRuntimeManagerId = id => { props.runtimeManagerId = id; };
   props.setRuntimeSectionId = id => { props.runtimeSectionId = id; };
-  const harness = componentHarness(ui.RuntimesView, props);
+  const harness = componentHarness(p => expand(ui.RuntimesView(p)), props);
   try {
     const entry = tree => treeElements(tree).find(node => node.props?.items && 'selectedId' in node.props).props;
     let tree = harness.render();
@@ -402,7 +412,7 @@ test('a deep link to a runtime whose sections arrive late keeps that runtime ins
     updateRuntimeUiSection() {}, onRuntimeRefresh() {}, onRuntimeInstall() {}, onRuntimeSetDefault() {}, onRuntimeUninstall() {}, onCancelDownload() {} };
   props.setRuntimeManagerId = id => { props.runtimeManagerId = id; };
   props.setRuntimeSectionId = id => { props.runtimeSectionId = id; };
-  const harness = componentHarness(ui.RuntimesView, props);
+  const harness = componentHarness(p => expand(ui.RuntimesView(p)), props);
   try {
     harness.render(); harness.render();
     props.runtimeManagerId = 'ilspy'; props.runtimeSectionId = null; props.navigationKey = 2;

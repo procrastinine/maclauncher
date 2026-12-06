@@ -230,7 +230,7 @@ test('setup progress belongs to the activated setup row only', () => {
   assert.match(markup, /disabled="">Setting up…<\/button>/);
 });
 
-test('Graphics providers list Lossless Scaling model families beside their component without a provider select', () => {
+test('Graphics providers list Lossless Scaling model families beside their component, and a managed component opens in place', () => {
   const component = (id, label, available) => ({ id, label, available, status: available ? 'Ready' : 'Not imported', description: `${label} component` });
   const section = { id: 'default', label: 'Lossless Scaling', installed: [], catalog: { status: 'success', versions: [], delivery: 'local-files' },
     capabilities: [{ id: 'ls1', label: 'LS1 spatial upscaling', available: true }, { id: 'lsfg', label: 'LSFG frame generation', available: false }],
@@ -241,26 +241,32 @@ test('Graphics providers list Lossless Scaling model families beside their compo
   const xessSection = { id: 'default', label: 'XeSS', installed: [], catalog: { status: 'idle', versions: [] } };
   const xess = { id: 'graphics-xess', label: 'XeSS', ui: { groupId: 'graphics', tabLabel: 'Graphics', sectionLabel: 'XeSS', memberOrder: 1 }, sections: [xessSection] };
   const markup = renderRuntimes([models, xess], models.id);
-  assert.match(markup, /<button type="button" class="btn small" aria-pressed="true" aria-label="Manage Lossless Scaling">Manage<\/button>/);
-  assert.match(markup, /<button type="button" class="btn small" aria-pressed="false" aria-label="Manage Intel XeSS">Manage<\/button>/);
-  assert.doesNotMatch(markup, /aria-label="Manage Apple MetalFX"/, 'components without their own library have no Manage button');
+  // A component whose files MacLauncher manages is a row that opens its versions beneath it; the one Runtimes was opened at is open.
+  assert.match(markup, /<button type="button" class="runtimeComponentHeader" aria-expanded="true" aria-controls="runtime-component-panel-[^"]+" data-runtime-component="lossless">/);
+  assert.match(markup, /<button type="button" class="runtimeComponentHeader" aria-expanded="false" data-runtime-component="xess">/);
+  assert.match(markup, /<div class="runtimeComponentHeader" data-runtime-component="metalfx">/, 'components without their own library are plain rows');
+  assert.equal((markup.match(/class="runtimeComponentPanel"/g) || []).length, 1);
+  assert.match(markup, /role="region" aria-label="Lossless Scaling"><div class="runtimeTabPanel" id="runtime-panel-graphics-models-default">/);
+  assert.doesNotMatch(markup, />Manage<\/button>|aria-pressed/);
   assert.match(markup, /<ul class="runtimeComponentCapabilities" aria-label="Lossless Scaling models"><li><span>LS1 spatial upscaling<\/span><span class="badge badgeAccent">Installed<\/span><\/li><li><span>LSFG frame generation<\/span><span class="badge">Not installed<\/span><\/li><\/ul>/);
   assert.doesNotMatch(markup, /aria-label="Provider"|>Upscaling</);
   assert.doesNotMatch(markup, />Presets<\/button>/, 'presets are settings in Settings → Graphics, not a Runtimes tab');
   // One help button beside the heading lists each component; each name keeps its explanation as a tooltip (GUI 0877 R25).
   assert.doesNotMatch(markup, /aria-label="About Apple MetalFX"|aria-label="About Lossless Scaling"/);
   assert.match(markup, /<span class="runtimeComponentName" title="Apple MetalFX component">Apple MetalFX<\/span>/);
-  assert.match(markup, /aria-label="About runtime components"[\s\S]*<dt>Apple MetalFX<\/dt><dd>Apple MetalFX component<\/dd>/);
+  assert.match(markup, /aria-label="About graphics components"[\s\S]*<dt>Apple MetalFX<\/dt><dd>Apple MetalFX component<\/dd>/);
   const css = require('node:fs').readFileSync(path.join(__dirname, '../src/renderer/src/ui/styles.css'), 'utf8');
   const header = /\n\.runtimeSectionHeader \{([^}]*)\}/.exec(css)[1];
   assert.doesNotMatch(header, /background/, 'a component header has no tinted band');
   assert.match(header, /padding: 0 0 6px;/);
-  assert.match(css, /\.runtimeComponents \{ margin: 0; padding: 0; \}/);
+  assert.match(css, /\.runtimeComponents \{ margin: 0; padding: 0; list-style: none; \}/);
   // Component rows keep the Runtimes rows' 12 px left inset and end at the header's right edge (GUI 0945 R32).
   const { computedValue } = require('./helpers/css-cascade.cjs');
-  const row = [{ tag: 'dl', classes: ['runtimeComponents'] }, { tag: 'div', classes: ['runtimeComponent'] }];
-  assert.equal(computedValue(css, row, 'padding-left')?.value, '12px');
-  assert.equal(computedValue(css, row, 'padding-right')?.value, '0', 'a component row ends at the header edge');
+  for (const tag of ['div', 'button']) {
+    const row = [{ tag: 'ul', classes: ['runtimeComponents'] }, { tag: 'li', classes: ['runtimeComponent'] }, { tag, classes: ['runtimeComponentHeader'] }];
+    assert.equal(computedValue(css, row, 'padding-left')?.value, '12px', tag);
+    assert.equal(computedValue(css, row, 'padding-right')?.value, '0', `a component row ends at the header edge (${tag})`);
+  }
   assert.match(css, /\.runtimeComponentStatus \{[^}]*font-weight: 400;/);
 });
 
@@ -287,8 +293,9 @@ test('the Lossless Scaling section reports LS1 and LSFG families separately', t 
   assert.equal(models.ui.sectionLabel, 'Lossless Scaling');
   assert.deepEqual(section.capabilities, [{ id: 'ls1', label: 'LS1 spatial upscaling', available: false },
     { id: 'lsfg', label: 'LSFG frame generation', available: false }]);
-  // The providers card covers both upscaling and frame generation components.
-  assert.equal(section.componentsTitle, 'Upscaling and frame generation');
+  // The tab, Upscaling and frame generation, names the components; the list keeps its generic title.
+  assert.equal(section.componentsTitle, undefined);
+  assert.equal(require('../src/modules/shared/reshade/runtime/provider-library-ui.json')['graphics-models'].sectionGroupLabel, 'Upscaling and frame generation');
   assert.match(section.components.find(row => row.id === 'lossless').description, /LS1 spatial upscaling and LSFG frame generation/);
 });
 

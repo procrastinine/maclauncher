@@ -475,10 +475,10 @@ test('runtime headers omit repeated tab names and empty defaults while retaining
   assert.match(empty, /role="tab" aria-selected="true"[^>]*title="Runtime backend"[^>]*>Runtime line<\/button>/, 'compact tabs retain the actual backend name');
   assert.doesNotMatch(empty, /class="runtimePanelTitle"|Default version not set|0 installed/);
   assert.equal((empty.match(/>Runtime line</g) || []).length, 1, 'the selected subtab already identifies its line');
-  const installed = { ...manager, sections: [{ ...manager.sections[0], defaultVersion: '1.2.3',
+  const installed = { ...manager, sections: [{ ...manager.sections[0], defaultVersion: '1.2.3', defaultSource: 'saved',
     installed: [{ version: '1.2.3', platformKey: 'darwin-arm64', installDir: '/runtime' }] }] };
   const populated = renderToStaticMarkup(React.createElement(components.RuntimesView, { ...props, runtimeManagers: [installed, secondManager, otherGroup] }));
-  assert.match(populated, /class="badge badgeAccent">Default<\/span>/);
+  assert.match(populated, /class="badge badgeAccent" data-runtime-default="saved">Default<\/span>/);
   assert.match(populated, /title="Runtime backend"[^>]*>Runtime line<\/button>/);
   assert.doesNotMatch(populated, /runtimePanelSubtitle|class="runtimePanelTitle"|Default version not set|0 installed/);
   const single = renderToStaticMarkup(React.createElement(components.RuntimesView, { ...props, runtimeManagers: [manager] }));

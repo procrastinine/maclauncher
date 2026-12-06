@@ -39,10 +39,10 @@ Under each game type, the line that starts with "Runtimes tabs" names the tabs i
 | [MAGES.](#mages) | Impacto Windows HD | Impacto Windows HD, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Minori](#minori) | ReMinori | ReMinori, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [MUGEN / Ikemen GO](#mugen--ikemen-go) | Ikemen GO | Ikemen GO, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
-| [Nintendo Switch](#nintendo-switch) | Switch / Switch 2 (nxnative) | Switch / Switch 2 (nxnative), Inspect only |
+| [Nintendo Switch](#nintendo-switch) | nxnative | nxnative, Inspect only |
 | [Nitroplus](#nitroplus) | Nitroplus | Nitroplus, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [NScripter](#nscripter) | ONScripter-Yuri | ONScripter-Yuri, ONScripter-EN, ONScripter-Yuri Web, External runtime, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
-| [PlayStation 5](#playstation-5) | PS5 (AnyPS5) | PS5 (AnyPS5), Inspect only, Prosper *(provider)* |
+| [PlayStation 5](#playstation-5) | AnyPS5 | AnyPS5, Inspect only, Prosper *(provider)* |
 | [Prosper](#prosper) | Prosper | Prosper |
 | [Ren'Py](#renpy) | Ren'Py SDK | Ren'Py Patch, Ren'Py SDK, Game's macOS app, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [RPG Maker 2000/2003](#rpg-maker-20002003) | EasyRPG Player | EasyRPG Player, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
@@ -663,11 +663,11 @@ Inspector details: Source format, Motif, Declared content requirement, Version s
 
 Module `nxnative`.
 
-Backends: Switch / Switch 2 (nxnative) (default), Inspect only.
+Backends: nxnative (default), Inspect only.
 
-Runtimes tabs: Switch / Switch 2 (nxnative); Switch / Switch 2 (nxnative) → Native tools.
+Runtimes tabs: nxnative; nxnative → Native tools.
 
-### Switch / Switch 2 (nxnative) settings
+### nxnative settings
 
 | Setting | Values | Default | Description |
 | --- | --- | --- | --- |
@@ -734,13 +734,13 @@ Module `anyps5`.
 
 | Backend | Description and requirements |
 | --- | --- |
-| PS5 (AnyPS5) (default) | macOS 26 · Vulkan matching the selected runtime version · Apple Silicon FEX or converted Intel games |
+| AnyPS5 (default) | macOS 26 · Vulkan matching the selected runtime version · Apple Silicon FEX or converted Intel games |
 | Inspect only |  |
 | Prosper *(provider)* |  |
 
-Runtimes tabs: PS5 (AnyPS5).
+Runtimes tabs: AnyPS5.
 
-### PS5 (AnyPS5) settings
+### AnyPS5 settings
 
 | Setting | Values | Default | Description |
 | --- | --- | --- | --- |

@@ -244,7 +244,12 @@ test("MacLauncher's Electron is an included version and the default until anothe
   assert.deepEqual({ version: refused.version, ready: refused.ready }, { version: null, ready: false });
   assert.match(refused.reason, /Electron 45\.5\.0 runs a game's own Electron app, and this game has none/);
 
-  assert.equal(Manager.applySettingsUpdate("setDefault", { version: "included" }, { defaultVersion: "45.5.0" }, { userDataDir }).defaultVersion, null);
+  // Choosing the included Electron saves it as the default: it then stays chosen rather than automatic.
+  const pinned = Manager.applySettingsUpdate("setDefault", { version: "included" }, { defaultVersion: "45.5.0" }, { userDataDir });
+  assert.equal(pinned.defaultVersion, "included");
+  assert.deepEqual([Manager.getState({ userDataDir, settings: pinned }).defaultSource, Manager.getState({ userDataDir, settings: {} }).defaultSource], ["saved", "manager"]);
+  assert.equal(Manager.resolveSelection(entry, { runtimes: { electron: pinned } }, userDataDir).version, "included");
+  assert.equal(Manager.applySettingsUpdate("setDefault", { version: null }, pinned, { userDataDir }).defaultVersion, null);
   assert.equal(Manager.applySettingsUpdate("setDefault", { version: "45.5.0" }, {}, { userDataDir }).defaultVersion, "45.5.0");
   assert.equal(Manager.updateSettingsAfterInstall({}, { version: "45.5.0" }), undefined);
   assert.deepEqual(Manager.updateSettingsAfterUninstall({ defaultVersion: "45.5.0" }, { version: "45.5.0" }), { defaultVersion: null });
