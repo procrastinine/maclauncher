@@ -184,6 +184,23 @@ test("concurrent cold publishers atomically share one healthy generation without
   assert.equal(Assets.getAssetsStatus(f.options).assetsStaged, true);
 });
 
+test("a publisher that finds no first generation shares one another publisher completes before its rename", t => {
+  const f = fixture(t), first = Assets.ensureAssetsStaged(f.options).generationRoot;
+  const assets = path.dirname(path.dirname(first)), held = path.join(path.dirname(first), ".held-by-other-publisher");
+  // Take the completed tree aside and forget it, so the next call publishes cold.
+  fs.renameSync(first, held); fs.unlinkSync(path.join(assets, ".maclauncher-assets.json"));
+  const exists = fs.existsSync;
+  let looked = 0;
+  t.mock.method(fs, "existsSync", file => {
+    // The other publisher's rename lands right after this publisher's first look.
+    if (file === first && looked++ === 0) { const absent = !exists(first); fs.renameSync(held, first); return !absent; }
+    return exists(file);
+  });
+  const status = Assets.ensureAssetsStaged(f.options);
+  assert.equal(status.generationRoot, first, "the completed first generation is shared");
+  assert.deepEqual(fs.readdirSync(path.dirname(first)).filter(name => !name.startsWith(".")), [path.basename(first)]);
+});
+
 test("manager-wide explicit removal rejects while a different MKXP version uses shared assets", { timeout: 10000 }, async t => {
   const f = fixture(t), staged = Assets.ensureAssetsStaged(f.options);
   const coordinator = createRuntimeCoordinator({ userDataDir: f.userDataDir });

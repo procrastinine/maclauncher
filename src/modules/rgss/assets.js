@@ -481,8 +481,12 @@ function ensureAssetsStaged({ userDataDir, logger, force, resourceRoot, kawariki
     const frozen = inventory(staging, { force: true });
     writeRecord(path.join(staging, GENERATION_FILE), { version: ASSETS_VERSION, hash: after.hash, output: frozen, outputHash: contentIdentity(frozen) });
     fs.chmodSync(path.join(staging, GENERATION_FILE), 0o444);
-    const completedFirst = fs.existsSync(path.join(generations, firstGeneration)) && validateGeneration(path.join(generations, firstGeneration), after, force);
-    let generation = !completedFirst && fs.existsSync(path.join(generations, firstGeneration)) ? after.hash + "-" + crypto.randomUUID() : firstGeneration;
+    // One look at the first generation decides. A publisher that renames it
+    // into place after this look makes the rename below fail, and the catch
+    // shares that tree; a second look could pick a separate generation.
+    const firstExists = fs.existsSync(path.join(generations, firstGeneration));
+    const completedFirst = firstExists && validateGeneration(path.join(generations, firstGeneration), after, force);
+    let generation = firstExists && !completedFirst ? after.hash + "-" + crypto.randomUUID() : firstGeneration;
     let published = path.join(generations, generation);
     try { if (!completedFirst) fs.renameSync(staging, published); }
     catch (error) {
