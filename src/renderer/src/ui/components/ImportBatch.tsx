@@ -10,9 +10,27 @@ import { formatUserError } from "../ui-helpers";
 import { useNoticeTimeout } from "../use-notice-timeout";
 import "./import-batch.css";
 
-type Batch = ImportBatch & { id: number; resolving?: number };
+type Batch = ImportBatch & { id: number; resolving?: number; inputs?: string[] };
 type ImportApi = { addRecent(path: string): Promise<unknown>; openGameDialog(): Promise<string[]>; revealInFinder?(path: string): Promise<boolean> };
 const itemName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+// A batch of one names its item; a larger batch counts its items.
+const singleItem = (batch: Batch) => batch.total === 1 && batch.inputs?.length === 1 ? itemName(batch.inputs[0]) : null;
+
+// Finished items, plus the part of each unfinished item that its import job
+// has reported, so the bar moves while a large game is unpacked or checked.
+// Before any item reports a size the bar is indeterminate.
+export function batchProgress(batch: Pick<ImportBatch, "completed" | "total" | "pendingPaths">, jobs: ImportJob[]): number | undefined {
+  const progress = new Map(jobs.map(job => [job.inputPath, job]));
+  let partial = 0, measured = false;
+  for (const inputPath of batch.pendingPaths || []) {
+    const job = progress.get(inputPath);
+    if (!job?.total || job.total <= 0) continue;
+    measured = true;
+    partial += Math.min(Math.max(job.completed || 0, 0), job.total) / job.total;
+  }
+  if (!batch.completed && !measured) return undefined;
+  return Math.min(batch.total, batch.completed + partial);
+}
 
 export function useImportBatches(api: ImportApi | undefined) {
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -20,9 +38,9 @@ export function useImportBatches(api: ImportApi | undefined) {
   async function addPaths(paths: string[]) {
     if (!api || !paths.length) return;
     const id = ++nextId.current;
-    setBatches(previous => [...previous, { id, total: paths.length, completed: 0, added: 0, currentPath: paths[0], pendingPaths: paths, failures: [] }]);
+    setBatches(previous => [...previous, { id, inputs: paths, total: paths.length, completed: 0, added: 0, currentPath: paths[0], pendingPaths: paths, failures: [] }]);
     await runImportBatch(paths, path => api.addRecent(path), progress => {
-      setBatches(previous => previous.map(batch => batch.id === id ? { id, ...progress } : batch));
+      setBatches(previous => previous.map(batch => batch.id === id ? { ...batch, ...progress } : batch));
     });
   }
   // A failure is resolved by a chosen file (true), a retry (false) or the
@@ -65,7 +83,7 @@ export function ImportBatches({ batches, jobs, onCancel, resolve, dismiss, remov
   const failed = batches.filter(batch => !batch.currentPath && batch.failures.length);
   return <div className="importBatches">
     {batches.filter(batch => !failed.includes(batch)).map(batch =>
-      <ImportBatchNotice key={batch.id} batch={batch} jobs={libraryRows ? [] : jobs} onCancel={onCancel} resolve={resolve} dismiss={dismiss} />)}
+      <ImportBatchNotice key={batch.id} batch={batch} jobs={jobs} listJobs={!libraryRows} onCancel={onCancel} resolve={resolve} dismiss={dismiss} />)}
     {failed.length > 0 && <ImportFailures batches={failed} resolve={resolve} dismiss={dismiss} remove={remove} reveal={reveal} />}
     {!libraryRows && <ImportProgress jobs={jobs.filter(job => !batchPaths.has(job.inputPath))} onCancel={onCancel} />}
   </div>;
@@ -79,9 +97,10 @@ type FailureProps = Pick<Props, "resolve" | "dismiss"> & Pick<ReturnType<typeof 
 function ImportFailures({ batches, resolve, dismiss, remove, reveal }: FailureProps) {
   const busy = batches.some(batch => batch.resolving !== undefined);
   const added = batches.reduce((sum, batch) => sum + batch.added, 0), total = batches.reduce((sum, batch) => sum + batch.total, 0);
+  // Each failed item is listed below with its name and reason.
   return <section className="importBatch" aria-label="Import results">
     <div className="importBatchHeading">
-      <strong role="status">Added {added} of {total}</strong>
+      <strong role="status">{added ? `Added ${added} of ${total}` : total === 1 ? "Not added" : `None of ${total} added`}</strong>
       <button className="btn small" disabled={busy} onClick={() => batches.forEach(batch => dismiss(batch.id))}>Dismiss</button>
     </div>
     <ul className="importBatchFailures">
@@ -119,20 +138,24 @@ function ImportFailures({ batches, resolve, dismiss, remove, reveal }: FailurePr
 
 // A finished batch with every item added closes on its own; running batches and
 // unresolved failures stay until handled. ImportFailures lists the failures.
-type NoticeProps = Pick<Props, "jobs" | "onCancel" | "dismiss"> & Partial<Pick<Props, "resolve">> & { batch: Batch };
-export function ImportBatchNotice({ batch, jobs, onCancel, dismiss }: NoticeProps) {
+// In the library window each item also has its own row (listJobs false), so
+// the notice keeps one line: what is being added and the whole batch's progress.
+type NoticeProps = Pick<Props, "jobs" | "onCancel" | "dismiss"> & Partial<Pick<Props, "resolve">> & { batch: Batch; listJobs?: boolean };
+export function ImportBatchNotice({ batch, jobs, listJobs = true, onCancel, dismiss }: NoticeProps) {
   const hold = useNoticeTimeout(!batch.currentPath && !batch.failures.length, () => dismiss(batch.id));
+  const single = singleItem(batch);
   return <section className="importBatch" aria-label="Import results" {...hold}>
     {batch.currentPath ? <>
       <div className="importBatchHeading" role="status">
-        <strong>Adding {batch.completed + 1} of {batch.total}</strong>
-        <span className="importBatchName">{itemName(batch.currentPath)}</span>
-        <progress aria-label="Batch progress" max={batch.total} value={batch.completed} />
+        <strong>{single ? "Adding" : `Adding ${batch.completed + 1} of ${batch.total}`}</strong>
+        <span className="importBatchName" title={batch.currentPath}>{itemName(batch.currentPath)}</span>
+        <progress aria-label="Batch progress" max={batch.total} value={batchProgress(batch, jobs)} />
       </div>
-      <ImportProgress jobs={jobs.filter(job => job.inputPath === batch.currentPath)} onCancel={onCancel} />
+      {listJobs && <ImportProgress jobs={jobs.filter(job => job.inputPath === batch.currentPath)} onCancel={onCancel} />}
     </> : <>
       <div className="importBatchHeading">
-        <strong role="status">Added {batch.added} of {batch.total}</strong>
+        <strong role="status">{single ? "Added" : `Added ${batch.added} of ${batch.total}`}</strong>
+        {single && <span className="importBatchName" title={batch.inputs![0]}>{single}</span>}
         <button className="btn small" disabled={batch.resolving !== undefined} onClick={() => dismiss(batch.id)}>Dismiss</button>
       </div>
     </>}

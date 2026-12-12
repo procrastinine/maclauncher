@@ -62,6 +62,43 @@ test('batch UI displays current position and every failed item with independent 
   assert.equal((result.match(/Choose game file/g)||[]).length,2);assert.equal((result.match(/>Retry</g)||[]).length,2);
 });
 
+test('a batch of one names its item, and the bar follows the item job while the library rows list the jobs', () => {
+  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+  const shared={addPaths:()=>{},onCancel:()=>{},resolve:()=>{},dismiss:()=>{}};
+  const running={id:1,inputs:['/games/Hollow Knight'],total:1,completed:0,added:0,currentPath:'/games/Hollow Knight',pendingPaths:['/games/Hollow Knight'],failures:[]};
+  const job={inputPath:'/games/Hollow Knight',phase:'extracting',completed:30,total:120};
+  const rows=renderToStaticMarkup(React.createElement(component.ImportBatches,{...shared,libraryRows:true,jobs:[job],batches:[running]}));
+  assert.match(rows,/<strong>Adding<\/strong>/);assert.doesNotMatch(rows,/1 of 1/);assert.match(rows,/>Hollow Knight</);
+  assert.match(rows,/aria-label="Batch progress" max="1" value="0.25"/,'the item job moves the batch bar');
+  assert.doesNotMatch(rows,/importProgressList|>Cancel</,'the library rows carry the job and its Cancel');
+  const utility=renderToStaticMarkup(React.createElement(component.ImportBatches,{...shared,jobs:[job],batches:[running]}));
+  assert.match(utility,/importProgressList/);assert.match(utility,/>Cancel</);
+  const unmeasured=renderToStaticMarkup(React.createElement(component.ImportBatches,{...shared,jobs:[{inputPath:'/games/Hollow Knight',phase:'queued'}],batches:[running]}));
+  assert.match(unmeasured,/aria-label="Batch progress" max="1"><\/progress>/,'an item without a size is indeterminate');
+  const done=renderToStaticMarkup(React.createElement(component.ImportBatches,{...shared,jobs:[],batches:[{...running,completed:1,added:1,currentPath:null,pendingPaths:[]}]}));
+  assert.match(done,/<strong role="status">Added<\/strong>/);assert.match(done,/>Hollow Knight</);assert.match(done,/>Dismiss</);assert.doesNotMatch(done,/1 of 1/);
+  const failed=renderToStaticMarkup(React.createElement(component.ImportBatches,{...shared,jobs:[],batches:[{...running,completed:1,currentPath:null,pendingPaths:[],
+    failures:[{inputPath:'/games/Hollow Knight',reason:'Unreadable file.'}]}]}));
+  assert.match(failed,/<strong role="status">Not added<\/strong>/);assert.match(failed,/Unreadable file/);
+});
+
+test('a batch keeps the inputs it was started with through its progress reports', async () => {
+  const {componentHarness}=require('./helpers/renderer-component');
+  const h=componentHarness(()=>component.useImportBatches({openGameDialog:async()=>[],addRecent:async()=>{}}),{});
+  await h.render().addPaths(['/games/One']);
+  const [batch]=h.render().batches;
+  assert.deepEqual([batch.inputs,batch.added,batch.total,batch.currentPath],[['/games/One'],1,1,null]);h.close();
+});
+
+test('batch progress counts finished items and the reported part of each unfinished one', () => {
+  const {batchProgress}=component;
+  const batch={total:4,completed:1,pendingPaths:['/b','/c','/d']};
+  assert.equal(batchProgress(batch,[]),1);
+  assert.equal(batchProgress(batch,[{inputPath:'/b',phase:'extracting',completed:50,total:100},{inputPath:'/c',phase:'verifying',completed:200,total:100},
+    {inputPath:'/d',phase:'queued'},{inputPath:'/elsewhere',phase:'extracting',completed:1,total:1}]),2.5);
+  assert.equal(batchProgress({total:2,completed:0,pendingPaths:['/a','/b']},[{inputPath:'/a',phase:'queued'}]),undefined);
+});
+
 test('failures from several imports share one banner with one Dismiss, and a damaged game offers Show in Finder and Remove', async () => {
   const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
   const shared={jobs:[],addPaths:()=>{},onCancel:()=>{},resolve:()=>{},dismiss:()=>{}};

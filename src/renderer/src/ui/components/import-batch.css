@@ -1,15 +1,25 @@
 .importBatches:empty { display: none; }
-.importBatches { min-width: 0; }
-.importBatch { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
-.importBatchHeading { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.importBatchHeading > strong { flex-shrink: 0; }
-.importBatchHeading > button { margin-left: auto; }
-.importBatchName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.importBatchHeading progress { margin-left: auto; flex: 1; min-width: 50px; max-width: 240px; height: 6px; }
-.importBatchFailures { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.importBatches { display: grid; gap: 8px; min-width: 0; }
+/* In the library toolbar the notices sit above the search field, one toolbar
+   gap away; in a utility window they sit inside the window's edges. */
+.workspaceToolbar > .importBatches:not(:empty):not(:last-child) { margin-bottom: 8px; }
+.app > .importBatches:not(:empty) { margin: 8px 12px 0; }
+/* The heading row is as tall as a small button, so a notice keeps its height
+   when Dismiss replaces the progress bar. With the padding below, a one-line
+   notice is as tall as the search field. */
+.importBatch { min-width: 0; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-2); font-size: var(--font-sm); }
+.importBatchHeading { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--icon-button-size-sm); }
+.importBatchHeading > strong { flex-shrink: 0; font-weight: 600; }
+.importBatchName { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.importBatchHeading > button { flex-shrink: 0; margin-left: auto; }
+.importBatchHeading progress { flex: 1 1 60px; min-width: 40px; max-width: 240px; height: 6px; margin: 0 6px 0 auto; }
+/* The current item's job row lines up with the heading inside the notice. */
+.importBatch .importProgressList { padding: 4px 0 2px; }
+.importBatchFailures { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
 .importBatchFailures > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
 .importBatchFailures > li > div:first-child { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
-.importBatchActions { display: flex; gap: 6px; }
+.importBatchActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .importBatchFound { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .importBatchFound li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .importBatchFound li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
