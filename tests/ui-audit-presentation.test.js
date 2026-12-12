@@ -598,11 +598,13 @@ test('the Wine tab picks the source whose settings it shows', () => {
     state: { modules, moduleSettings: {}, runtimeDefaults: {}, recents: [] }, sectionId: 'module:crossover',
     showIcons: true, showNonDefaultTags: false, onSetLauncherSettings() {}, onSetModuleSettings() {} }));
   const windows = modules.find(mod => mod.id === 'crossover');
-  assert.match(markup, /id="settings-runtime-heading-crossover-group-Wine">Wine</);
+  // DAISY is a second Windows runtime, so Wine is a tab beside it rather than the section's only heading.
+  assert.match(markup, /id="settings-runtime-tab-crossover-group-Wine"[^>]*>Wine</);
+  assert.match(markup, /id="settings-runtime-tab-crossover-daisy"[^>]*>DAISY</);
   const source = /<select[^>]*aria-label="Wine settings"[^>]*>([\s\S]*?)<\/select>/.exec(markup);
   assert.ok(source, 'the Wine tab has a source menu');
   assert.deepEqual([...source[1].matchAll(/<option[^>]*value="([^"]*)"/g)].map(match => match[1]),
-    windows.runtime.supported.filter(id => windows.runtime.entries[id].launch !== false));
+    windows.runtime.supported.filter(id => windows.runtime.entries[id].launch !== false && windows.runtime.entries[id].hostGroup === 'Wine'));
   assert.match(source[1], /<option value="sikarugir" selected="">Sikarugir<\/option>/, 'the default source is shown first');
 });
 test('a version chosen from the combined inspector list names the section that lists it', () => {

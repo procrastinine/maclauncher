@@ -146,6 +146,80 @@ function element(node, match) {
   return undefined;
 }
 
+test('Wine role menus show automatic, save the CPU source, and drop ARM64-only choices when the Wine changes', async t => {
+  storage(t);
+  const { react, componentHarness } = require('./helpers/renderer-component');
+  const { RuntimeSettingsWindow: Window } = await compile('src/renderer/src/ui/components/RuntimeSettingsWindow.tsx', react);
+  const { projectRuntimeRoles } = require('../src/core/runtime-roles');
+  const source = require('../src/modules/crossover/sources').get('metalsharp-wine'), sources = require('../src/runtime-sources').loadSources();
+  const schema = require('../src/modules/crossover/main').manifest.runtime.entries[source.id].settings;
+  const state = createLibraryFixture(), game = state.recents[0], writes = [], requests = [];
+  const context = { scope: 'game', moduleId: 'fixture', runtimeId: 'managed', gamePath: game.gamePath };
+  const fields = ['translatorCpuX64', 'translatorD3D11'].map(key => schema.fields.find(field => field.key === key));
+  state.modules[0].runtime.entries.managed.settings = { ...schema, fields };
+  game.runtimeData.managed = { version: 'wine-1', architecture: 'arm64' };
+  game.runtimeSettings.managed = { translatorD3D11: 'source:apple-gptk' };
+  const fex = 'source:metalsharp-wine-fex', apple = 'source:apple-crossarch';
+  const options = [fex, apple].map(value => ({ value: value.slice(7), description: { sourceId: value.slice(7) } }));
+  const cpu = tree => element(tree, node => node.props['aria-label'] === fields[0].label && 'value' in node.props);
+  const opened = [], manage = tree => element(tree, node => node.props.children === 'Manage GPTK…');
+  const props = { state, context, error: null, api: {
+    openUtilityWindow: async request => { opened.push(request); return true; },
+    moduleAction: async (_path, action, { runtimeSettings }) => {
+      assert.equal(action, 'listRuntimeRoles');
+      const architecture = game.runtimeData.managed.architecture || props.state.runtimeManagers['fixture-manager'].defaultArchitecture;
+      const arm = architecture === 'arm64' && game.runtimeData.exe?.executableArchitecture !== 'x86';
+      requests.push([arm, runtimeSettings.translatorCpuX64]);
+      return { ...projectRuntimeRoles({ settings: runtimeSettings, source, sources,
+        plan: { roles: [{ id: 'd3d11', options: [{ value: 'source:apple-gptk' }] }], cpu: arm && { id: 'cpu.x86_64', options } } }),
+        ...(arm ? { manageChoices: { managerId: 'translator-d3dmetal', label: 'Manage GPTK…' } } : {}) };
+    },
+    setGameRuntimeSettings: async (_path, runtime, values) => {
+      writes.push(values);
+      game.runtimeSettings[runtime] = values;
+      props.state = { ...props.state, recents: [{ ...game }] };
+    }
+  } };
+  const harness = componentHarness(Window, props);
+  try {
+    assert.equal(cpu(harness.render()).props.value, 'automatic', 'the CPU row shows at once with its automatic choice');
+    const initial = await harness.settle();
+    manage(initial).props.onClick();
+    assert.deepEqual(opened, [{ view: 'runtimes', managerId: 'translator-d3dmetal' }]);
+    let menu = cpu(initial);
+    assert.equal(menu.props.value, 'automatic');
+    assert.ok(element(menu.props.children, node => node.props.value === apple && node.props.children === 'Apple CrossArch'));
+    assert.ok(element(menu.props.children, node => node.props.value === fex && node.props.children === 'MetalSharp FEX'));
+    for (const value of [apple, fex]) {
+      await menu.props.onChange({ target: { value } });
+      harness.render();
+      menu = cpu(await harness.settle());
+      assert.equal(menu.props.value, value);
+      const cached = select(render(props).markup, fields[0].label);
+      assert.match(cached, new RegExp('value="' + value + '" selected=""'));
+    }
+    assert.deepEqual(writes, [apple, fex].map(translatorCpuX64 => ({ translatorCpuX64, translatorD3D11: 'source:apple-gptk' })));
+    game.runtimeData.managed = { version: 'wine-1', architecture: 'x64' };
+    props.state = { ...props.state, recents: [{ ...game }] };
+    assert.equal(cpu(harness.render()).props.value, fex, 'the recorded rows keep their place while the next list loads');
+    assert.equal(manage(harness.render()), undefined, 'management waits for the new list');
+    assert.equal(cpu(await harness.settle()), undefined);
+    assert.deepEqual(requests.at(-1), [false, fex], 'the saved choice survives the change without being offered');
+    game.runtimeData.managed = {};
+    props.state = { ...props.state, runtimeManagers: { 'fixture-manager': { defaultArchitecture: 'x64' } } };
+    harness.render();
+    assert.equal(cpu(await harness.settle()), undefined);
+    props.state = { ...props.state, runtimeManagers: { 'fixture-manager': { defaultArchitecture: 'arm64' } } };
+    harness.render();
+    assert.equal(cpu(await harness.settle()).props.value, fex, 'a new default Wine updates an open settings window');
+    game.runtimeData.exe = { executableArchitecture: 'x86' };
+    props.state = { ...props.state, recents: [{ ...game }] };
+    harness.render();
+    assert.equal(cpu(await harness.settle()), undefined, 'a 32-bit guest has no x64 role');
+    assert.equal(writes.length, 2);
+  } finally { harness.close(); }
+});
+
 test('a select waits for its list while it loads, so static options cannot save without the list\'s linked settings', async t => {
   storage(t); const data = fixture(), game = data.state.recents[0];
   Object.assign(game, { moduleId: 'fixture', runtimeId: 'managed', runtimeSettings: { managed: data.inputs.runtimeSettings },

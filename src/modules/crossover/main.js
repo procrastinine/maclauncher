@@ -19,20 +19,32 @@ function wineSettingInheritance(entry, payload, context) {
   return require('../shared/runtime/wine-setting-inheritance').choices(context.runtimeSettings || {}, manifest.runtime.entries[runtimeId].settings,
     { reference: payload?.environmentReference || context.runtimeSettings?.environmentReference });
 }
+// Local menus use the inventory and its launch-critical files. Play verifies
+// the full Wine tree separately before running any program.
+function selectionForDisplay(runtimeManager, entry, context) {
+  return runtimeManager.resolveSelection(entry, context.settings, context.userDataDir, { ...context.runtimeSettings, verification: "status" });
+}
 async function translatorOptions(entry, payload, context, dependencies = {}) {
   const runtime = context.runtimeId || payload?.runtimeId || entry.runtimeId || manifest.runtime.default;
   const draft = { ...context, runtimeSettings: { ...context.runtimeSettings, ...payload?.runtimeSettings } };
   const preparedContext = Translators.environmentContext(draft);
   const runtimeManager = dependencies.runtimeManager || Sources.get(runtime).manager();
-  const selected = preparedContext.wineEnvironment?.install ? { ready: true, install: preparedContext.wineEnvironment.install } : runtimeManager.resolveSelection(entry, draft.settings, draft.userDataDir, draft.runtimeSettings);
+  const selected = preparedContext.wineEnvironment?.install ? { ready: true, install: preparedContext.wineEnvironment.install } : selectionForDisplay(runtimeManager, entry, draft);
   const install = selected.ready === false ? null : selected.install;
   const consumerArchitecture = selected.architecture;
   const input = await Translators.optionsInventory(install, runtime, preparedContext, { ...dependencies, entry, consumerArchitecture, reuse: true });
-  const plan = Translators.optionsPlan(input, preparedContext);
   const executableArchitecture = Detection.cachedWindowsExecutable(entry)?.executableArchitecture;
+  const plan = Translators.optionsPlan(input, preparedContext, executableArchitecture);
   return { ...Translators.optionLists(install, runtime, preparedContext, { ...dependencies, plan, inventory: input, consumerArchitecture, executableArchitecture }),
-    ...(!install ? { notice: 'Included choices appear when the selected runtime is installed.' +
-      (typeof runtimeManager.installRuntime === 'function' ? ' Play installs it after confirmation.' : '') } : {}), effectiveSettings: [
+    ...translatorDisplay(plan, runtime, runtimeManager, install) };
+}
+// Game settings list only the choices this Wine can use, without a plan
+// summary or reasons; incompatible choices are left out of the lists.
+function translatorDisplay(plan, runtime, runtimeManager, install) {
+  const notice = !install ? "Included choices appear when the selected runtime is installed." +
+    (typeof runtimeManager.installRuntime === "function" ? " Play installs it after confirmation." : "") : null;
+  const manageChoices = plan.cpu && require("../shared/runtime/wine-cpu").management();
+  return { ...(notice ? { notice } : {}), ...(manageChoices ? { manageChoices } : {}), effectiveSettings: [
     { value: 'graphicsBackend', label: Translators.engines(plan)['d3d-renderer'] || 'auto' },
     { value: 'vulkanBackend', label: plan.components['vulkan-driver'].used?.engine || 'auto' }
   ], translatorEnvironments: Translators.environmentIds(plan, runtime) };
@@ -41,11 +53,15 @@ async function listRuntimeRoles(entry, payload, context, dependencies = {}) {
   const runtime = context.runtimeId || payload?.runtimeId || entry.runtimeId || manifest.runtime.default;
   const prepared = Translators.environmentContext({...context,runtimeSettings:{...context.runtimeSettings,...payload?.runtimeSettings}});
   const runtimeManager = dependencies.runtimeManager || Sources.get(runtime).manager();
-  const selected = runtimeManager.resolveSelection(entry, prepared.settings, prepared.userDataDir, prepared.runtimeSettings);
-  const inventory = await Translators.optionsInventory(selected.install, runtime, prepared, {...dependencies,entry,readOnly:true});
-  const plan = Translators.optionsPlan(inventory, prepared);plan.inventory=inventory;
-  const options=Translators.optionLists(selected.install,runtime,prepared,{...dependencies,inventory,plan,executableArchitecture:Detection.cachedWindowsExecutable(entry)?.executableArchitecture});
-  return require('../../core/runtime-roles').projectRuntimeRoles({plan,settings:prepared.runtimeSettings,optionLists:options,source:Sources.get(runtime),sources:require('../../runtime-sources').loadSources()});
+  const selected = prepared.wineEnvironment?.install ? { install: prepared.wineEnvironment.install }
+    : selectionForDisplay(runtimeManager, entry, prepared);
+  const install = selected.ready === false ? null : selected.install;
+  const executableArchitecture = Detection.cachedWindowsExecutable(entry)?.executableArchitecture;
+  const inventory = await Translators.optionsInventory(install, runtime, prepared, {...dependencies,entry,readOnly:true,consumerArchitecture:selected.architecture});
+  const plan = Translators.optionsPlan(inventory, prepared, executableArchitecture);plan.inventory=inventory;
+  const options=Translators.optionLists(install,runtime,prepared,{...dependencies,inventory,plan,executableArchitecture});
+  return { ...require('../../core/runtime-roles').projectRuntimeRoles({plan,settings:prepared.runtimeSettings,optionLists:options,source:Sources.get(runtime),sources:require('../../runtime-sources').loadSources()}),
+    ...translatorDisplay(plan, runtime, runtimeManager, install) };
 }
 // What the last Play recorded applies while the translator settings and the
 // Wine installation are unchanged.
@@ -56,7 +72,8 @@ function recordedLaunch(entry, runtimeId, context, install) {
 // The plan for the current settings from installed descriptions, without
 // Play's file checks.
 async function currentPlan(entry, runtimeId, context, install) {
-  return Translators.optionsPlan(await Translators.optionsInventory(install, runtimeId, context, { entry, reuse: true }), context);
+  return Translators.optionsPlan(await Translators.optionsInventory(install, runtimeId, context, { entry, reuse: true }), context,
+    Detection.cachedWindowsExecutable(entry)?.executableArchitecture);
 }
 // The inspector's backend lane reads the installed default Wine runtimes'
 // translator choices when the launcher starts; the first selected game's
@@ -85,7 +102,7 @@ async function runtimeStatus(entry, _payload, context) {
   const selectedManager = Sources.get(runtime).manager();
   const existing = existingWine(Sources.get(runtime), context);
   const selected = existing ? { ready: true, install: existing.install, version: existing.path, versionLabel: existing.install.engineVersion } :
-    selectedManager.resolveSelection(entry, context.settings, context.userDataDir, context.runtimeSettings);
+    selectionForDisplay(selectedManager, entry, context);
   const preparedContext = selected.install ? Translators.environmentContext(context, selected.install) : context;
   const install = preparedContext.wineEnvironment?.install || selected.install;
   // Rows recorded at the last Play describe unchanged settings; otherwise the
@@ -109,7 +126,7 @@ const graphicsBridgeActions = { runtimeStatus, listRuntimeRoles, listWineSetting
 const graphicsBridgeSettingsActions = { listRuntimeRoles: (payload, context) => listRuntimeRoles({runtimeId:payload?.runtimeId},payload,context), listWineSettingInheritance: (payload, context) => wineSettingInheritance({}, payload, context), listTranslatorOptions: (payload, context) => translatorOptions({runtimeId:payload?.runtimeId}, payload, context), listGraphicsBridgeVersions: (payload, context) => graphicsBridgeVersions(payload?.runtimeId, context) };
 
 function graphicsBackendOptions(entry, context, { runtimeId = context.runtimeId || entry?.runtimeId || manifest.runtime.default, runtimeManager = Sources.get(runtimeId).manager(), host } = {}) {
-  const selected = runtimeManager.resolveSelection(entry, context.settings, context.userDataDir, context.runtimeSettings);
+  const selected = selectionForDisplay(runtimeManager, entry, context);
   const field = manifest.runtime.entries[runtimeId].settings.fields.find(field => field.key === "graphicsBackend");
   const support = require("./runtime/backend-support");
   return { graphicsBackends: field.options.filter(option => !support.reason(selected?.install, option.value, host)) };
@@ -118,7 +135,7 @@ function graphicsBackendOptions(entry, context, { runtimeId = context.runtimeId 
 // version, a downloaded Wine by the modes its wineserver names.
 function wineSynchronizations(entry, context, runtimeId = context.runtimeId || entry?.runtimeId || manifest.runtime.default) {
   const source = Sources.get(runtimeId), existing = existingWine(source, context);
-  const install = existing?.install || source.manager().resolveSelection(entry, context.settings, context.userDataDir, context.runtimeSettings).install;
+  const install = existing?.install || selectionForDisplay(source.manager(), entry, context).install;
   const options = manifest.runtime.entries[runtimeId].settings.fields.find(field => field.key === 'synchronization').options;
   const offered = mode => source.invocation === "crossover" ? mode !== 'esync' || Number.parseInt(install?.upstreamVersion, 10) < 25
     : !install || install.capabilities?.[mode] === true;

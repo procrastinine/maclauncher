@@ -23,6 +23,7 @@ The registry discovers one module per game type, plus provider modules that supp
 | [Build engine (Raze)](../game-types/BUILD_ENGINE.md) | `raze` | `raze` | |
 | [CatSystem2](../game-types/CATSYSTEM2.md) | `catsystem2` | `catsystem2-tools` | Tools only; no native interpreter |
 | [Construct](../game-types/CONSTRUCT.md) | `construct` | `electron`, `nwjs`, `nwjs-patched`, `native` | |
+| [DAISY](../game-types/DAISY.md) | `daisy` | `daisy` | Detects programs, packages and audio plug-ins and provides conversion to other game types |
 | [DOS](../game-types/DOS.md) | `dosbox` | `dosbox-staging` | |
 | [Doom engine (UZDoom)](../game-types/DOOM_ENGINE.md) | `uzdoom` | `uzdoom` | |
 | [FAVORITE / FVP](../game-types/FVP.md) | `fvp` | `rfvp` | |
@@ -162,6 +163,7 @@ The download view can divide a runtime's versions into finer groups than the set
 A runtime provider lets a game that one module detected run on a backend from another module. These modules are providers:
 
 - The Windows module provides Sikarugir, CrossOver and WineCX to modules that accept Windows executables.
+- `daisy` detects Linux programs and packages, archives and audio plug-ins. It provides an alternative runtime for compatible Windows executables, Intel Mac apps, executable JARs and Linux builds recorded by other modules. The converted native process owns the graphics and Stop controls.
 - `mac32` provides its runtime to modules that accept the macOS i386 format.
 - `prosper` provides Prosper for PS5 games.
 - `uzdoom`, `raze` and `dreamm` provide their engines for DOS games whose folder holds one of the engine's main game files, which import records in `runtimeData.<engine>.gameFile`. Their own manifests declare `runtime.providers: []`, so their own game types keep their single runtime.

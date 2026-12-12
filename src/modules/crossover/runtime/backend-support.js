@@ -3,6 +3,7 @@ const path = require("node:path");
 const Host = require("../../shared/runtime/host-capabilities");
 const Requirements = require("../../shared/runtime/feature-requirements");
 const { readMachOLoadCommands } = require("../../shared/runtime/macho-load-commands");
+const { wineLayout } = require("../../shared/runtime/wine-layout");
 
 // Wine's own deployment target is independent of the selected renderer. Inspect
 // renderer libraries without opening Wine or raising the floor of other paths.
@@ -10,7 +11,8 @@ function minimumMacOS(installation, backend) {
   let minimum = (Requirements.WINE_BACKENDS[backend] || Requirements.WINE_BACKENDS.dxmt).minimumMacOS;
   const root = installation?.crossoverRoot;
   if (!root) return minimum;
-  const directory = backend === "dxmt" ? path.join(root, "lib/dxmt/x86_64-unix")
+  const layout = wineLayout(installation);
+  const directory = backend === "dxmt" ? path.join(root, "lib/dxmt", layout.unixName || "x86_64-unix")
     : path.join(root, "lib64/apple_gptk/external/D3DMetal.framework");
   const pending = [{ directory, depth: 0 }], files = new Set();
   while (pending.length && files.size < 128) {
@@ -25,7 +27,7 @@ function minimumMacOS(installation, backend) {
   }
   for (const file of files) {
     try {
-      const image = readMachOLoadCommands(file, { architecture: "x86_64" }).slices[0];
+      const image = readMachOLoadCommands(file, { architecture: layout.architecture || "x86_64" }).slices[0];
       if (image.minimumMacOS && Host.versionAtLeast(image.minimumMacOS, minimum)) minimum = image.minimumMacOS;
     } catch {}
   }

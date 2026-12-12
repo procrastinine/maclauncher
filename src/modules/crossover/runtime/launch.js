@@ -103,7 +103,8 @@ function buildEnvironment(settings, installation, directory, bottlePath, { baseE
   if (!managedRenderer && !["auto", "d3dmetal", "dxmt", "dxvk", "wined3d"].includes(backend)) throw new Error("Unsupported CrossOver graphics backend.");
   const backendReason = translatorPlan?.components["d3d-renderer"].used ? null : require("./backend-support").reason(installation, backend, host);
   if (backendReason) throw new Error(backendReason);
-  const windows = TranslatorFiles.cpuFolder(require("../../shared/runtime/binary-compatibility").requiredMachine(executableArchitecture)) || wineLayout(installation).primaryWindows;
+  const guest = TranslatorFiles.cpuFolder(require("../../shared/runtime/binary-compatibility").requiredMachine(executableArchitecture));
+  const windows = guest === "i386-windows" ? guest : (translatorPlan?.layout || wineLayout(installation)).primaryWindows || guest;
   const vendorLibraries = engine => windows ? DLSS.hasLibraries(path.join(installation.crossoverRoot,
     ...(engine === 'dxmt' ? ['lib', 'dxmt'] : ['lib64', 'apple_gptk', 'wine']), windows)) : false;
   const resolvedGraphics = translatorPlan?.apiMode || translatorPlan?.components['d3d-renderer'].used;

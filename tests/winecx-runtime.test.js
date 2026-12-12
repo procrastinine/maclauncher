@@ -10,6 +10,7 @@ const Catalog = require("../src/modules/crossover/winecx/runtime/catalog");
 const Payload = require("../src/modules/crossover/winecx/runtime/payload");
 const { createManager, verifyChecksumFile } = require("../src/modules/crossover/winecx/runtime/manager");
 const Sources = require("../src/modules/crossover/sources");
+const { INSPECTION_VERSION } = require("../src/modules/crossover/sources/wine-payload");
 const Translators = require("../src/modules/shared/runtime/wine-translators");
 
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -120,7 +121,7 @@ test("WineCX installs only an archive that matches its published checksum file",
   const reread = manager.resolveSelection({}, {}, userDataDir, { version: "4.8.1" });
   assert.equal(reread.ready, true, "the inspection record is not a payload change");
   assert.equal(reread.install.capabilities.adapterIdentity, true);
-  assert.equal(installed.installationMetadata.inspectionVersion, 2, "new installations record the current inspection version");
+  assert.equal(installed.installationMetadata.inspectionVersion, INSPECTION_VERSION, "new installations record the current inspection version");
   assert.equal(manager.resolveSelection({}, {}, userDataDir, { version: "4.8.1" }).install.capabilities.vulkanLibrarySelector, true);
   // A changed file makes the installation unusable until it is installed again.
   fs.appendFileSync(path.join(installed.installDir, "Libraries/Wine/lib/wine/x86_64-unix/ntdll.so"), "changed");

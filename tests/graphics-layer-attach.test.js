@@ -126,6 +126,19 @@ test("a hardened loader that loads unsigned libraries takes the layer through th
     "library validation on: no unsigned library loads");
 });
 
+test("a private GPTK helper can load the layer on ARM64 without a DXMT runtime folder", t => {
+  const Graphics = require("../src/modules/crossover/sources/wine-graphics");
+  const { install, graphics } = runtimeLibraryFixture(t, { readsDirectory: false });
+  const layout = { architecture: "arm64" }, view = { env: { CX_APPLEGPTK_LIBD3DSHARED_PATH: "/gptk/libd3dshared.dylib" } };
+  assert.equal(Graphics.loadsUnsignedLibraries(install, { readSignature: () => metalsharpSignature }), true);
+  const gptkLibrary = Graphics.gptkLayerLibrary(install, layout, view);
+  assert.equal(gptkLibrary, path.join(graphics, "maclauncher-winemetal.so"));
+  assert.equal(Graphics.inProcessGraphics(install, { gptkLibrary }), true);
+  assert.equal(Graphics.gptkLayerLibrary(install, layout, view, { running: true }), null);
+  assert.equal(Graphics.gptkLayerLibrary(install, { architecture: "x86_64" }, view), null);
+  assert.equal(Graphics.gptkLayerLibrary(install, layout, { env: {} }), null);
+});
+
 test("the view's DXMT runtime folder links the runtime's files and holds the layer library as winemetal.so", async t => {
   const Graphics = require("../src/modules/crossover/sources/wine-graphics");
   const fixture = runtimeLibraryFixture(t), view = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "graphics-view-")));

@@ -373,6 +373,20 @@ test('a runtime whose state is still loading says so, with no empty list or Load
   assert.doesNotMatch(loaded, /role="status">Loading…/);
 });
 
+test('the GPTK tab offers registration and Apple’s page while the first inventory is pending', () => {
+  const { id, label, ui: presentation } = require('../src/modules/shared/runtime/translator-managers').createManager('d3dmetal');
+  const pending = { id, label, ui: presentation, installed: [], catalog: { loading: true, versions: [] } };
+  const markup = render([pending], id, { onRuntimeRegister() {} });
+  assert.match(markup, /Reading installed versions…/);
+  assert.match(markup, /<button (?![^>]*disabled)[^>]*>Register Game Porting Toolkit…<\/button>/);
+  assert.match(markup, /href="https:\/\/developer.apple.com\/games\/game-porting-toolkit\/"[^>]*>Source</);
+  assert.match(markup, /x64 CPU translator/);
+  assert.doesNotMatch(markup, /No runtime versions installed yet|Load versions|>Install<|>Loading…/);
+  const choices = [{ manager: pending, managerId: id, label: presentation.sectionLabel, section: {} }];
+  for (const name of ['GPTK', 'Game Porting Toolkit', 'CrossArch', 'D3DMetal'])
+    assert.equal(ui.runtimeChoiceForQuery(choices, name)?.managerId, id);
+});
+
 // GUI 0977 N5 and N6: the Default menu was as wide as its longest entry (468 px for DXVK beside
 // "Automatic (DXVK 3.1.1 · Universal)"), and a one-line row's text sat about 5 px above its Make default text.
 test('the Default menu is as wide as its chosen entry, and a one-line row centres its text on its buttons', () => {

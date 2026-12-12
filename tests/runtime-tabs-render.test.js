@@ -1448,7 +1448,7 @@ test('source-group Refresh fetches each existing variant once and local registra
   await owner.refreshCatalog({userDataDir:root,sourceId:'local',force:true});assert.equal(calls.length,2);
 });
 
-test('Gcenx inspected source metadata declares offered PE forms without changing actual binary facts', t => {
+test('Gcenx inspected source metadata declares offered PE forms without changing actual binary facts', async t => {
   const fs=require('node:fs'),os=require('node:os'),root=fs.mkdtempSync(path.join(os.tmpdir(),'source-forms-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const Pinned=require('../src/modules/shared/runtime/pinned-native-manager'),original=Pinned.createPinnedNativeManager;let config;
   t.mock.method(Pinned,'createPinnedNativeManager',options=>{config=options;return original(options);});
@@ -1458,7 +1458,7 @@ test('Gcenx inspected source metadata declares offered PE forms without changing
   for(const builtin of [true,false]){
     const unpacked=path.join(root,builtin?'builtin':'native'),folder=path.join(unpacked,'dxvk',builtin?'x86_64-windows':'x64');fs.mkdirSync(folder,{recursive:true});
     const fixture=peFixture({is64:true});fixture.bytes.writeUInt16LE(0x2002,fixture.peOffset+22);if(builtin)fixture.bytes.write('Wine builtin DLL\0',64);fs.writeFileSync(path.join(folder,'d3d11.dll'),fixture.bytes);
-    const pin={version:'unchanged-'+builtin,catalogSourceId:builtin?'async':'macos'},prepared=config.prepareInstall({unpacked,pin});
+    const pin={version:'unchanged-'+builtin,catalogSourceId:builtin?'async':'macos'},prepared=await config.prepareInstall({unpacked,pin});
     assert.deepEqual(prepared.translator.source.optionsRuntimeForms,{crossover:'builtin'});
     assert.equal(prepared.translator.files.find(file=>file.format==='pe').form,builtin?'builtin':'native');
     assert.equal(pin.version,'unchanged-'+builtin);

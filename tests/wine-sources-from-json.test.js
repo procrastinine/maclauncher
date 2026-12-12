@@ -123,6 +123,32 @@ test("a zip made on macOS extracts without its AppleDouble metadata members and 
   assert.equal(fs.readFileSync(path.join(output, "Sample.app/Contents/Resources/._notes"), "utf8"), "plain text");
 });
 
+test("Highball installs its runtime-only GStreamer framework and still checks library links", async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wine-framework-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { image } = require("./fixtures/macho-image");
+  const write = relative => {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, image(), { mode: 0o755 });
+  };
+  const unpacked = path.join(root, "payload"), framework = path.join(unpacked, "frameworks/GStreamer.framework");
+  for (const file of ["bin/wine", "bin/wineserver", "lib/wine/aarch64-unix/ntdll.so"]) write("payload/engine/" + file);
+  write("Highball.app/Contents/Helpers/WineLoader.app/Contents/MacOS/wine");
+  fs.mkdirSync(path.join(framework, "Versions/1.0"), { recursive: true });
+  fs.symlinkSync("1.0", path.join(framework, "Versions/Current"));
+  const headers = path.join(framework, "Headers");
+  fs.symlinkSync("Versions/Current/Headers", headers);
+  const source = require("../src/runtime-adapters/wine").definition("highball-wine");
+  const payload = require("../src/runtime-adapters/wine-release").createPayload(source,
+    { systemVersionSync: () => "27.0", applicationDirectories: [root] });
+  const prepare = () => payload.preparePayload({ unpacked, pin: { version: "11.18", asset: { filename: "engine-arm64-wine-11.18.tar.gz" } } });
+  assert.deepEqual((await prepare()).architectures, ["arm64"]);
+  assert.equal(fs.lstatSync(headers, { throwIfNoEntry: false }), undefined);
+  fs.symlinkSync("Versions/Current/Libraries", path.join(framework, "Libraries"));
+  await assert.rejects(prepare(), { code: "ENOENT" });
+});
+
 test("an application's own native files under share do not decide the CPU of the Wine it carries", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wine-share-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -17,6 +17,7 @@ The table lists game types by the name the app shows. In it, *Windows runtimes* 
 | [Build engine (Raze)](BUILD_ENGINE.md) | Raze | |
 | [CatSystem2](CATSYSTEM2.md) | Archive and script tools (inspection only) | Windows runtimes |
 | [Construct](CONSTRUCT.md) | Electron | NW.js, NW.js (Patched), Game's macOS app, Windows runtimes |
+| [DAISY](DAISY.md) | DAISY | Audio plug-ins use Convert |
 | [DOS](DOS.md) | DOSBox Staging | UZDoom, Raze or DREAMM for a game folder that holds one of their main game files, Windows runtimes |
 | [Doom engine (UZDoom)](DOOM_ENGINE.md) | UZDoom | |
 | [FAVORITE / FVP](FVP.md) | RFVP | Windows runtimes |
@@ -30,11 +31,11 @@ The table lists game types by the name the app shows. In it, *Windows runtimes* 
 | [Haxe native build](HAXE.md) | Native build inspection (inspection only) | Windows runtimes |
 | [Infinity Engine (GemRB)](INFINITY_ENGINE.md) | GemRB | Windows runtimes |
 | [iOS / iPadOS](IOS.md) | PlayCover | |
-| [Java](JAVA.md) | Java | |
+| [Java](JAVA.md) | Java | DAISY |
 | [KiriKiri](KIRIKIRI.md) | KiriKiri SDL2 | Windows runtimes |
 | [LÖVE](LOVE.md) | LÖVE | Game's macOS app, Windows runtimes |
 | [LucasArts (DREAMM)](DREAMM.md) | DREAMM | |
-| [macOS Game](MACOS.md) | Native macOS | 32-bit Mac |
+| [macOS Game](MACOS.md) | Native macOS | 32-bit Mac, DAISY |
 | [MAGES.](MAGES.md) | Impacto Windows HD | Windows runtimes |
 | [Minori](MINORI.md) | ReMinori | Windows runtimes |
 | [MUGEN / Ikemen GO](MUGEN.md) | Ikemen GO | Windows runtimes |
@@ -55,7 +56,7 @@ The table lists game types by the name the app shows. In it, *Windows runtimes* 
 | [VNDS](VNDS.md) | VNDS-LOVE | Windows runtimes |
 | [Web](WEB.md) | Electron | NW.js, NW.js (Patched), Game's macOS app, Windows runtimes |
 | [Window capture](WINDOW.md) | Window capture | |
-| [Windows Game](WINDOWS.md) | Sikarugir | CrossOver, WineCX |
+| [Windows Game](WINDOWS.md) | Sikarugir | CrossOver, WineCX, DAISY |
 | [WOLF RPG Editor](WOLFRPG.md) | Browser Woditor | Windows runtimes |
 
 Window capture entries are not imported. MacLauncher creates one for each window graphics session, which applies graphics to another app's window or to a display, and the entry exists only while that session runs.
@@ -63,6 +64,10 @@ Window capture entries are not imported. MacLauncher creates one for each window
 RPG Maker MV and MZ are two versions of one engine with the same runtimes, so they share a page. Prosper and 32-bit Mac have their own sections in the settings reference, although both are runtimes: Prosper belongs to [PlayStation 5](PS5.md#prosper) and 32-bit Mac to [macOS Game](MACOS.md#32-bit-mac).
 
 ## Runtimes shared by several game types
+
+### DAISY
+
+[DAISY](DAISY.md) converts compatible Windows, Intel Mac, Linux and Java programs into Mac apps. It also handles Linux packages and converts audio plug-ins for use with an audio host. The runtime list above groups Wine choices together. An entry with a compatible Windows executable can also offer DAISY.
 
 ### Web runtimes
 

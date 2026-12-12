@@ -326,9 +326,11 @@ test("ordinary Play obtains one consent, prepares the Windows environment and ru
   assert.deepEqual(fs.readFileSync(spawned.args[3]), fs.readFileSync(path.join(installedWine, "bin", "wine")));
   assert.ok(fs.lstatSync(spawned.args[4]).isSymbolicLink());
   assert.ok(fs.lstatSync(path.join(privateWine, "lib", "wine", "x86_64-windows", "d3d11.dll")).isSymbolicLink());
-  assert.deepEqual(spawned.options.env.WINEDLLPATH.split(path.delimiter), [
+  // The view's lib/wine comes first: Wine pairs a builtin found through <arch>-windows
+  // with its <arch>-unix helper only when it searched their common parent.
+  assert.deepEqual(spawned.options.env.WINEDLLPATH.split(path.delimiter), [path.join(privateWine, "lib", "wine"),
     path.join(privateWine, "lib", "wine", "i386-windows"), path.join(privateWine, "lib", "wine", "x86_64-windows"),
-    path.join(privateWine, "lib", "wine"), fs.realpathSync(path.join(installedWine, "lib", "wine"))]);
+    fs.realpathSync(path.join(installedWine, "lib", "wine"))]);
   assert.equal(JSON.parse(fs.readFileSync(spawned.options.env.VK_DRIVER_FILES)).ICD.library_path,
     fs.realpathSync(path.join(root, "runtime-payloads", "engine-12", "support", "Frameworks", "libMoltenVK.dylib")));
   assert.equal(fs.realpathSync(state.gameRoot), fs.realpathSync(source));
@@ -454,8 +456,8 @@ test("Stop ends only the selected private prefix and keeps independently spawned
       assert.equal(fs.realpathSync(path.join(prefix, "dosdevices", "g:")), fs.realpathSync(entry.runtimeData.sikarugir.gameRoot));
       const environment = JSON.parse(fs.readFileSync(path.join(prefix, "windows-environment.json")));
       const privateDllRoot = path.join(entry.runtimeData.sikarugir.viewRoot, "wine", "lib", "wine");
-      assert.deepEqual(environment.dlls.split(path.delimiter), [path.join(privateDllRoot, "i386-windows"),
-        path.join(privateDllRoot, "x86_64-windows"), privateDllRoot, fs.realpathSync(path.join(install.engineRoot, "lib", "wine"))]);
+      assert.deepEqual(environment.dlls.split(path.delimiter), [privateDllRoot, path.join(privateDllRoot, "i386-windows"),
+        path.join(privateDllRoot, "x86_64-windows"), fs.realpathSync(path.join(install.engineRoot, "lib", "wine"))]);
       // Only the private ntdll override is a library override; Wine's own and vendor libraries are fallbacks.
       assert.deepEqual(environment.libraries?.split(path.delimiter), [path.join(entry.runtimeData.sikarugir.viewRoot, "wine", "loader-libraries")],
         "the private ntdll override must survive the protected supervisor shell");

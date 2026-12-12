@@ -25,6 +25,16 @@ macOS [dropped support for 32-bit apps](https://support.apple.com/en-us/103076) 
 
 Guides: [macOS Game](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md), [32-bit Mac](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md#32-bit-mac)
 
+## Converting programs with DAISY
+
+[DAISY](https://github.com/nullmoth/daisy) builds a Mac app for the processor in the current Mac. It appears as a runtime choice for 32-bit Intel Mac apps, compatible Windows programs and executable Java archives. On Apple silicon it can also convert Intel-only 64-bit Mac apps.
+
+Linux programs, AppImages, Debian and RPM packages, Flatpaks and other supported archives can go straight into the library. The first **Play** can take several minutes while DAISY converts the program. MacLauncher keeps the app in its own data folder for later launches. Game files stay in DAISY's usual location.
+
+Audio plug-ins have a **Convert** button. It opens the folder containing the Mac plug-ins so they can be installed for an audio host.
+
+The [DAISY guide](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/DAISY.md) lists the input formats, requirements and storage locations.
+
 ## DOS games
 
 DOS games run on [DOSBox Staging](https://www.dosbox-staging.org/). This one really is an emulator, which is fine: these games are tiny, and the PCs they expect no longer exist. Import the game's folder, or its `.exe`, `.com` or `.bat` file when the folder has several programs, and play.

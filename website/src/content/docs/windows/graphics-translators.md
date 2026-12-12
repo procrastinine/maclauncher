@@ -42,7 +42,7 @@ CrossOver, Sikarugir's Template (the package of translators that comes with each
 
 D3DMetal is Apple's own translator, part of the [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) that Apple publishes for game developers. It turns Direct3D 11 and 12 directly into Metal, which makes it the only Direct3D 12 translator that doesn't pass through Vulkan. Games that call DLSS can get MetalFX upscaling through D3DMetal on macOS 26 or later. In a WINE that supports it, such as WineCX, the game also sees an NVIDIA GeForce RTX 4090 while D3DMetal handles its DLSS, which is what makes the game offer its DLSS option at all.
 
-D3DMetal runs only on Apple Silicon Macs and only with 64-bit games. Its minimum macOS version differs from one D3DMetal version to the next, and MacLauncher reads it from the files. CrossOver includes D3DMetal, and so do Sikarugir's Template downloads. WineCX doesn't include it, but it loads a D3DMetal version installed in Runtimes. Because D3DMetal is Apple's proprietary software, MacLauncher never builds or hosts it: it comes from those downloads or from your own copy of the toolkit, and Apple's license stays with it. Its settings offer a frame-rate limit and, in versions that support it, Metal 4.
+D3DMetal runs only on Apple Silicon Macs and only with 64-bit games. Its minimum macOS version differs from one D3DMetal version to the next, and MacLauncher reads it from the files. CrossOver includes D3DMetal, and so do Sikarugir's Template downloads. WineCX doesn't include it, but it loads a D3DMetal version installed in Runtimes. Because D3DMetal is Apple's proprietary software, MacLauncher never builds it: it comes from those downloads, from Apple's unchanged toolkit images in MacLauncher Builds, or from your own copy of the toolkit, and Apple's license stays with it. Its settings offer a frame-rate limit and, in versions that support it, Metal 4.
 
 ### DXVK, D9VK and the async builds
 
@@ -82,7 +82,7 @@ WINE also has its own Direct3D 12 library, vkd3d. It translates Direct3D 12 into
 
 Every translator above that produces Vulkan, and every game that uses Vulkan directly, needs a Vulkan driver to carry out the Vulkan work on Metal. Two such drivers exist for the Mac, MoltenVK and KosmicKrisp.
 
-A driver has to match the processor that WINE itself is built for. Sikarugir, WineCX and the usual CrossOver releases run WINE as an Intel program, which Apple's Rosetta translates on Apple Silicon, so their drivers must contain Intel code. A CrossOver build whose WINE is an ARM64 program, one that leaves the game's Intel code to the FEX emulator, needs Apple Silicon builds instead. MacLauncher reads which kind of WINE it has from WINE's own files and lists only drivers that fit.
+A driver has to match the processor that WINE itself is built for. Sikarugir, WineCX and the usual CrossOver releases run WINE as an Intel program, which Apple's Rosetta translates on Apple Silicon, so their drivers must contain Intel code. ARM64 Wine, including MetalSharp Wine and Highball Wine, needs an Apple Silicon driver. A game can switch between FEX and [Apple CrossArch](/maclauncher/windows/translator-versions/#game-porting-toolkit) and keep the same MoltenVK or KosmicKrisp build. MacLauncher reads which kind of WINE it has from WINE's own files and lists only drivers that fit.
 
 ### MoltenVK
 

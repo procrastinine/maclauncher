@@ -488,6 +488,28 @@ test("CrossOver renderer floors follow installed libraries without rejecting ord
     "unmeasured host facts do not become a negative compatibility result");
 });
 
+test("CrossOver checks the native Wine loader's DXMT and D3DMetal slices", t => {
+  const root = fixture(t), backend = require("../src/modules/crossover/runtime/backend-support");
+  const { image, X64 } = require("./fixtures/macho-image");
+  function library(relative, options) {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, image(options));
+    return file;
+  }
+  const arm = library("lib/wine/aarch64-unix/wine", { fileType: 2 });
+  const intel = library("lib/wine/x86_64-unix/wine", { cpu: X64, fileType: 2 });
+  library("lib/dxmt/aarch64-unix/winemetal.so", { minimumOS: 0x001a0000 });
+  library("lib/dxmt/x86_64-unix/winemetal.so", { cpu: X64, minimumOS: 0x000f0400 });
+  library("lib64/apple_gptk/external/D3DMetal.framework/D3DMetal", { minimumOS: 0x001b0000 });
+  const installation = { crossoverRoot: root, graphicsExecutablePath: arm };
+  assert.equal(backend.minimumMacOS(installation, "dxmt"), "26.0.0");
+  assert.equal(backend.minimumMacOS(installation, "d3dmetal"), "27.0.0");
+  installation.graphicsExecutablePath = intel;
+  assert.equal(backend.minimumMacOS(installation, "dxmt"), "15.4.0");
+  assert.equal(backend.minimumMacOS(installation, "d3dmetal"), "14.0");
+});
+
 test("CrossOver graphics choices use the selected application's renderer requirements in game and global settings", t => {
   const root = fixture(t), userDataDir = path.join(root, "profile"), appPath = app(path.join(root, "CrossOver.app"));
   Manager.__test.writeRegistry(userDataDir, { applications: [], ignoredPaths: Manager.__test.AUTOMATIC_PATHS });

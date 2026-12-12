@@ -64,6 +64,8 @@ test('real translator options action resolves draft API roles and advertises ato
   t.mock.method(runtimeManager, 'resolveSelection', () => ({ ready: true, install: f.install }));
   const Main = require('../src/modules/crossover/main'), saved = { translatorRenderer: 'included:d3d-renderer:dxmt', translatorD3D9: 'missing-saved-choice' }, context = f.context(saved);
   const result = await Main.actions.listTranslatorOptions(f.entry, { runtimeSettings: { translatorD3D9: 'fixture-dxvk:native' } }, context);
+  assert.equal(result.notice, undefined, 'an installed Wine adds no summary line');
+  assert.equal(result.translatorCpuX64Options, undefined);
   const role = result.translatorRoles.find(item => item.id === 'd3d9');
   assert.equal(role.value, 'fixture-dxvk:native'); assert.equal(role.used.id, 'fixture-dxvk:native');
   assert.equal(role.optionsKey, 'translatorD3D9Options'); assert.ok(Array.isArray(result[role.optionsKey]));
@@ -288,10 +290,13 @@ test('real Sikarugir API graphics view applies exact planned builtin and Unix so
 test('translator schema follows canonical role order and explains CrossOver global Automatic before editing', async t => {
   const Roles = require('../src/modules/shared/runtime/translator-roles'), original = require('../src/modules/crossover/sources/settings').withSources(require('../src/modules/crossover/manifest.json'));
   const before = JSON.stringify(original), manifest = Translators.withSettings(original);
-  const expected = ['translatorRenderer', ...Roles.ROLES.map(role => role.settingsKey)];
+  const expected = ['translatorCpuX64', 'translatorRenderer', ...Roles.ROLES.map(role => role.settingsKey)];
   for (const runtime of ['crossover', 'sikarugir']) {
     const schema = manifest.runtime.entries[runtime].settings, controls = schema.fields.filter(field => field.optionsAction === 'listRuntimeRoles');
     assert.deepEqual(controls.map(field => field.key), expected);
+    assert.equal(controls[0].optionsKey, 'translatorCpuX64Options');
+    assert.equal(controls[0].inheritFrom, undefined);
+    assert.equal(schema.defaults.translatorCpuX64, '');
     assert.ok(expected.indexOf('translatorD3D12') < expected.indexOf('translatorVulkan'));
     assert.equal(schema.visibilityAction, 'listRuntimeRoles');
     assert.equal(schema.environmentAction, 'listRuntimeRoles');

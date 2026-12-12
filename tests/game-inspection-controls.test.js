@@ -109,7 +109,8 @@ const menu = (markup, label) => {
 };
 test('the Wine sources share one Wine runtime entry, and a Wine row picks the source', () => {
   const markup = inspect('unity', { runtimeId: 'sikarugir', nativeAppPath: null });
-  assert.deepEqual(menu(markup, 'Runtime').map(([, label]) => label), ['Unity Mono player', 'Wine'], 'Game\'s macOS app needs an app bundle');
+  // The Windows build can also be converted with DAISY; the game's macOS app needs an app bundle.
+  assert.deepEqual(menu(markup, 'Runtime').map(([, label]) => label), ['Unity Mono player', 'Wine', 'DAISY'], 'Game\'s macOS app needs an app bundle');
   assert.match(markup, /<option value="group:Wine" selected="">Wine<\/option>/);
   assert.deepEqual(menu(markup, 'Wine'), [['crossover', 'CrossOver'], ['sikarugir', 'Sikarugir'], ['winecx', 'WineCX'],
     ['highball-wine', 'Highball Wine'], ['metalsharp-wine', 'MetalSharp Wine']]);

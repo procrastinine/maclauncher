@@ -10,7 +10,7 @@ sidebar:
 
 If you have tried to play a Windows game on a Mac, you have probably met a pile of terms: *[virtual machine](https://en.wikipedia.org/wiki/Virtual_machine)*, *[emulator](https://en.wikipedia.org/wiki/Emulator)*, *[WINE](https://www.winehq.org/)*, *[CrossOver](https://www.codeweavers.com/crossover/)*, *[Rosetta](https://support.apple.com/en-us/102527)*, *port*. Each of them gets a game running somewhere it wasn't built for, but they work in very different ways, and those differences decide how fast the game runs, how well it behaves and what can go wrong.
 
-There are four main approaches, from the heaviest to the lightest, plus a fifth that rebuilds the game itself. MacLauncher uses the lightest approach that works for each game, and that choice explains most of its design.
+There are four main approaches, from the heaviest to the lightest, plus a fifth that rebuilds the program itself, either by hand for one game or automatically with a converter such as DAISY. MacLauncher uses the lightest approach that works for each game, and that choice explains most of its design.
 
 ## What a game actually needs
 
@@ -51,6 +51,8 @@ The best-known compatibility layer is WINE, whose name stands for "Wine Is Not a
 Graphics have to be translated too, because Windows games draw with DirectX while macOS draws with Metal. A *graphics translator* turns DirectX calls into Metal calls. Some go there directly, as Apple's D3DMetal (part of its [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/)) and the open-source [DXMT](https://github.com/3Shain/dxmt) do. Others go by way of Vulkan: [DXVK](https://github.com/doitsujin/dxvk) turns DirectX into Vulkan, and a Vulkan driver such as [MoltenVK](https://github.com/KhronosGroup/MoltenVK) then carries out that Vulkan work with Metal. [Graphics translators](/maclauncher/windows/graphics-translators/) explains each of them.
 
 Apple Silicon adds one more step. Windows games are x86-64 code, while an M-series chip runs ARM64, so Apple's Rosetta 2 translates the x86-64 instructions into ARM64, both ahead of time and while the program runs. On a modern Mac, a Windows game in CrossOver therefore goes through two translations: Rosetta for the CPU and WINE for the operating system.
+
+An Apple Silicon build of WINE takes Rosetta out of that picture. WINE then runs as native ARM64 code, and only the game's own x86-64 instructions still need translating. [FEX](https://github.com/FEX-Emu/FEX), an open-source translator that comes with these WINE builds, does that inside the WINE process, and Apple's CrossArch, part of the Game Porting Toolkit, can do the same job for 64-bit games. [Windows games on Apple Silicon](/maclauncher/rosetta/windows-on-apple-silicon/#fex-and-apple-crossarch) compares the two.
 
 Compatibility layers are much lighter than VMs and much faster than emulators, which is why they are the usual way to play Windows games on a Mac. The translation is never perfect, though. Some Windows behavior has no exact macOS equivalent, and you can notice it in window handling, mouse input, audio or fullscreen switching.
 
@@ -94,6 +96,16 @@ Either way, the result is a true native program, as fast and well behaved as any
 
 A decomp or recomp project is a native runtime for exactly one game, whereas a native runtime is usually an engine shared by many. MacLauncher focuses on shared runtimes and doesn't package individual decomp and recomp games, because there are too many of them. The [awesome-decomp-games](https://github.com/SubmitGame/awesome-decomp-games) list tracks them, and some publish their own macOS builds, Ship of Harkinian and Zelda 64: Recompiled among them.
 
+### DAISY: converting any program ahead of time
+
+[DAISY](https://github.com/nullmoth/daisy) applies the recompilation idea to programs in general. It isn't a project built by hand for one game but a converter that runs on your own Mac. It takes a Windows, Linux or Java program, or an old Mac app that current macOS won't open, rewrites the program's code once for your Mac's processor, and links the result with DAISY's own Mac versions of what the program expects from its home platform: windows, Direct3D, OpenGL and Vulkan graphics, sound, controllers, files and threads. What comes out is an ordinary Mac app.
+
+That puts DAISY between the other approaches. Like a native runtime, the result is native code, with no WINE, emulator or Rosetta, on Apple Silicon and Intel Macs alike. Unlike a native runtime, it doesn't replace the game's engine with a Mac build of that engine; it keeps the game's own program and translates that. Like WINE, it supplies the services of the game's original platform, but they're compiled into the app instead of answering the game's requests through a separate layer. And the processor translation happens once, during the conversion, instead of while the game runs, as it does with Rosetta and FEX.
+
+The conversion has costs of its own. The first launch can take several minutes. Programs that write new machine code while they run, games with kernel anti-cheat and programs whose code is encrypted by DRM can't be converted, and DAISY says so instead of producing a broken app. Its [compatibility notes](https://github.com/nullmoth/daisy#what-works) list what works.
+
+In MacLauncher, DAISY is one more runtime. It's offered beside WINE for compatible Windows executables, beside Java for executable JAR files and beside the 32-bit Mac runtime for old Intel Mac apps, and it's the runtime for Linux programs and packages, which have no other. The first **Play** converts the program, and later launches reuse the app. [Converting programs with DAISY](/maclauncher/games/more/#converting-programs-with-daisy) covers the details.
+
 ## Putting it together
 
 | Approach | What runs the game's code | What it costs | In MacLauncher |
@@ -103,8 +115,9 @@ A decomp or recomp project is a native runtime for exactly one game, whereas a n
 | Compatibility layer | Your real CPU (directly or through Rosetta), with OS calls translated | Translation gaps, some odd behavior | Sikarugir, CrossOver and WineCX for Windows; AnyPS5, nxnative, the Android runtimes and PlayCover for consoles and phones |
 | Native runtime | The engine's own macOS build | Needs the right engine and version | Ren'Py, RPG Maker, Godot, GameMaker, Unity, LÖVE, visual-novel engines and many more |
 | Decompilation / recompilation | The game itself, rebuilt as a native program | A separate project for each game, almost always an older one | Not packaged: one project per game |
+| Ahead-of-time conversion | The game's own program, rewritten once for your Mac's processor and linked with the converter's Mac libraries | A conversion on first launch; programs that make machine code while running can't be converted | DAISY, for Windows, Linux, Java and old Mac programs |
 
-MacLauncher tries native runtimes first and falls back to compatibility layers when there is no native option, keeping both available so you can switch. In MacLauncher's terms, every game belongs to a *game type*, and each runtime is one way to play a game type. [Choosing a runtime](/maclauncher/background/choosing-a-runtime/) explains those terms and how to pick between runtimes, and [Games and runtimes](/maclauncher/games/) lists what's supported.
+MacLauncher tries native runtimes first and falls back to compatibility layers when there is no native option, keeping both available so you can switch. DAISY is offered beside them for the programs it can convert. In MacLauncher's terms, every game belongs to a *game type*, and each runtime is one way to play a game type. [Choosing a runtime](/maclauncher/background/choosing-a-runtime/) explains those terms and how to pick between runtimes, and [Games and runtimes](/maclauncher/games/) lists what's supported.
 
 ## Further reading
 

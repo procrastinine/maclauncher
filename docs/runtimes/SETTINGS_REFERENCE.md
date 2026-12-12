@@ -6,6 +6,8 @@ Backends with a translator choice (CrossOver, Sikarugir, WineCX, MacLauncher And
 
 Some backends belong to another game type but are offered wherever they accept the game's input. These provider backends are marked *(provider)*, and their settings are listed under their own game type.
 
+[DAISY](#daisy) also appears for compatible program files in other game types. The available choices depend on the Windows, Linux and Intel Mac builds found for each entry.
+
 Under each game type, the line that starts with "Runtimes tabs" names the tabs in **Runtimes** where the versions that the game type uses are downloaded, updated or registered.
 
 | Game type | Default backend | Backends |
@@ -18,6 +20,7 @@ Under each game type, the line that starts with "Runtimes tabs" names the tabs i
 | [Build engine (Raze)](#build-engine-raze) | Raze | Raze |
 | [CatSystem2](#catsystem2) | Archive and script tools | Archive and script tools, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Construct](#construct) | Electron | Electron, NW.js, NW.js (Patched), Game's macOS app, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
+| [DAISY](#daisy) | DAISY | DAISY |
 | [DOS](#dos) | DOSBox Staging | DOSBox Staging, UZDoom *(provider)*, Raze *(provider)*, DREAMM *(provider)*, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Doom engine (UZDoom)](#doom-engine-uzdoom) | UZDoom | UZDoom |
 | [FAVORITE / FVP](#favorite--fvp) | RFVP | RFVP, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
@@ -31,10 +34,10 @@ Under each game type, the line that starts with "Runtimes tabs" names the tabs i
 | [Haxe native build](#haxe-native-build) | Native build inspection | Native build inspection, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Infinity Engine (GemRB)](#infinity-engine-gemrb) | GemRB | GemRB, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [iOS / iPadOS](#ios--ipados) | PlayCover | PlayCover |
-| [Java](#java) | Java | Java |
+| [Java](#java) | Java | Java, DAISY *(provider)* |
 | [KiriKiri](#kirikiri) | KiriKiri SDL2 | KiriKiri SDL2, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [LÖVE](#löve) | LÖVE | LÖVE, Game's macOS app, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
-| [macOS Game](#macos-game) | Native macOS | Native macOS, 32-bit Mac *(provider)* |
+| [macOS Game](#macos-game) | Native macOS | Native macOS, 32-bit Mac *(provider)*, DAISY *(provider)* |
 | [LucasArts (DREAMM)](#lucasarts-dreamm) | DREAMM | DREAMM |
 | [MAGES.](#mages) | Impacto Windows HD | Impacto Windows HD, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Minori](#minori) | ReMinori | ReMinori, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
@@ -57,7 +60,7 @@ Under each game type, the line that starts with "Runtimes tabs" names the tabs i
 | [VNDS](#vnds) | VNDS-LOVE | VNDS-LOVE, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Web](#web) | Electron | Electron, NW.js, NW.js (Patched), Game's macOS app, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Window capture](#window-capture) | Window capture | Window capture |
-| [Windows Game](#windows-game) | Sikarugir | Sikarugir, CrossOver, WineCX |
+| [Windows Game](#windows-game) | Sikarugir | Sikarugir, CrossOver, WineCX, DAISY *(provider)* |
 | [WOLF RPG Editor](#wolf-rpg-editor) | Browser Woditor | Browser Woditor, Electron *(provider)*, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 
 ## 32-bit Mac
@@ -267,6 +270,14 @@ Inspector details: Construct runtime.
 | Action group | Actions |
 | --- | --- |
 | Bundle | Refresh status; Extract bundle; Reveal extracted files; Remove extracted files |
+
+## DAISY
+
+Module `daisy` supplies the [DAISY runtime](../game-types/DAISY.md) and its version manager. It has no additional runtime settings. The inspector shows the input format and, for a folder with a selected executable, the program path.
+
+| Action group | Actions |
+| --- | --- |
+| Audio plug-ins | Convert creates plug-ins in launcher data and opens the folder. Reveal reopens the folder. |
 
 ## DOS
 
@@ -533,7 +544,7 @@ Inspector details: Application identifier, Version, Architecture, Compatibility.
 
 Module `java`.
 
-Backends: Java (default).
+Backends: Java (default), DAISY *(provider)*.
 
 Runtimes tabs: Java (Temurin).
 
@@ -588,7 +599,7 @@ Inspector details: LÖVE version, AppImage extracted, AppImage extracted at, App
 
 Module `generic-app`.
 
-Backends: Native macOS (default), 32-bit Mac *(provider)*.
+Backends: Native macOS (default), 32-bit Mac *(provider)*, DAISY *(provider)*.
 
 Inspector details: App version, Bundle ID, Executable.
 
@@ -1210,7 +1221,7 @@ Backends: Window capture (default).
 
 Module `crossover`.
 
-Backends: Sikarugir (default), CrossOver, WineCX.
+Backends: Sikarugir (default), CrossOver, WineCX, DAISY *(provider)*.
 
 Runtimes tabs: CrossOver; Sikarugir; WineCX; Graphics → DirectX → Vulkan, DirectX → Metal, Vulkan drivers and Video codecs.
 
@@ -1218,6 +1229,7 @@ Runtimes tabs: CrossOver; Sikarugir; WineCX; Graphics → DirectX → Vulkan, Di
 
 | Setting | Values | Default | Description |
 | --- | --- | --- | --- |
+| x64 CPU translator | Automatic, included FEX, Apple CrossArch from an installed or registered toolkit | Runtime automatic | [x64 programs in ARM64 Wine](WINE.md#x64-cpu-translator). CrossArch requires macOS 27 or later. The 32-bit translator is independent. |
 | Default Direct3D engine | Runtime automatic, the runtime's named engines and versions installed in Runtimes | Runtime automatic | Applies to every Direct3D API without a choice of its own. [Translator selection](TRANSLATORS.md). |
 | Direct3D 8 / 9 / 10 / 11 | Installed implementations of that API, Automatic, or the wrapper's own setting | Default Direct3D engine | Without a choice of its own, the API uses the default Direct3D engine. The list marks this on its automatic entry, or as **Default Direct3D engine** when that default names a specific engine. Choices that share DXGI or native modules change together. A missing or incompatible choice falls back to a consistent set of components, and the inspector shows the selected and used components with the reason. |
 | Direct3D 12 | Automatic, Wine vkd3d, D3DMetal and versions installed in Runtimes | Runtime automatic | KosmicKrisp is recommended for vkd3d-proton. |

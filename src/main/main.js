@@ -1436,7 +1436,8 @@ function provisionalEntryChecks(entry, settings) {
   const relative = typeof saveDir === "string" && path.isAbsolute(saveDir) ? path.relative(userDataDir, saveDir) : null;
   const launchRequirement = require("../core/launch-capability").hostRequirement(mod)?.message || null;
   return { runtimeId, runtimeSupport: Array.isArray(info.runtime?.supported) ? info.runtime.supported.slice() : [],
-    launch: !launchRequirement && (info.supports?.launch !== false || info.runtime?.entries?.[runtimeId]?.runtimeProvider === true),
+    launch: !launchRequirement && entry.moduleData?.inspectionOnly !== true &&
+      (info.supports?.launch !== false || info.runtime?.entries?.[runtimeId]?.runtimeProvider === true),
     launchRequirement,
     managedSaveDir: relative !== null && !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep) };
 }

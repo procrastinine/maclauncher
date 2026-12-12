@@ -7,12 +7,24 @@ MacLauncher runs [Windows games](../game-types/WINDOWS.md), and the compatible W
 | [Sikarugir](SIKARUGIR.md) | **Sikarugir** | Sikarugir Wine engines with their Templates | Downloaded after consent; the default for Windows games |
 | [CrossOver](CROSSOVER.md) | **CrossOver** | CodeWeavers' CrossOver application | Registered from an installed, licensed application; never downloaded |
 | [WineCX](WINECX.md) | **WineCX** | dappermint's winecx-gptk runtime: CodeWeavers' CrossOver Wine changes on a current Wine release | Downloaded after consent |
-| MetalSharp Wine | **MetalSharp Wine** | The signed arm64 MetalSharp Wine application from metalsharp/MetalSharp-Wine, with its FEX x86 translation | Downloaded after consent |
-| Highball Wine | **Highball Wine** | Highball engine releases from gauthierpiarrette/highball-engine: arm64 builds that run through the installed Highball application's signed Wine loader. Intel builds cannot be installed, because their downloads do not include the GStreamer and FFmpeg libraries Highball installs beside them | Downloaded after consent; arm64 builds only while Highball is installed. While no build of a CPU can be installed, its Runtimes tab states the reason once in place of the version menu |
+| MetalSharp Wine | **MetalSharp Wine** | The signed Apple Silicon application from metalsharp/MetalSharp-Wine with FEX and optional [CrossArch](#x64-cpu-translator) for x64 programs | Downloaded after consent |
+| Highball Wine | **Highball Wine** | Highball engine releases from gauthierpiarrette/highball-engine run through the signed ARM64 loader of the installed Highball application. They include FEX and can use [CrossArch](#x64-cpu-translator) for x64 programs. Intel builds cannot be installed, because their downloads do not include the GStreamer and FFmpeg libraries Highball installs beside them | Downloaded after consent; arm64 builds only while Highball is installed. While no build of a CPU can be installed, its Runtimes tab states the reason once in place of the version menu |
 
 The sources share one Wine layer, so its settings, translator choices, graphics effects, DLSS support, Steam client bridge and private Windows environments work the same way with each of them. The page for each source covers only what differs: where its Wine tree comes from, how its versions are listed and installed, and the kind of existing environment it can use.
 
 ## Shared behavior
+
+### x64 CPU translator
+
+The architecture of the native Wine loader determines which Mac libraries Wine can load. An Intel Wine process uses Rosetta on Apple Silicon. An ARM64 Wine process runs natively and needs a CPU translator for x64 Windows code. The same x64 Windows executable can run in either kind of Wine. Runtime Settings shows the Wine processor and, where available, the active translator above the Direct3D controls.
+
+In a private ARM64 environment with MetalSharp Wine or Highball Wine, **x64 CPU translator** offers the runtime's FEX and, when installed and compatible, **Apple CrossArch**. Automatic uses the included FEX. The choice applies to x64 Windows programs, including x64 libraries loaded by those programs. The 32-bit x86 path keeps its own FEX module. The selector is absent for an Intel Wine, a known 32-bit executable or an existing external environment.
+
+**Manage GPTK…** opens the **D3DMetal & CrossArch** tab in Runtimes and leaves Runtime Settings open. The Apple source link, registration button and drop target are available while installed versions load.
+
+[Registering Game Porting Toolkit](TRANSLATORS.md#game-porting-toolkit) supplies CrossArch and D3DMetal in one operation. Each has its own selection. Changing CPU translator leaves the chosen Direct3D engine and Vulkan driver in place. The native Wine loader, Vulkan driver, Unix helpers and graphics processing libraries still need matching processor builds. If a saved CrossArch version becomes unavailable, Play uses the included FEX and shows the fallback in the inspector.
+
+On a private prefix, Wine reads the x64 translator from the default value under `HKLM\Software\Microsoft\Wow64\amd64`. MacLauncher changes that value when switching translators. CrossArch loads its Windows client, ARM64 Unix helper and framework from the game's Wine view. The `x86` registry key remains unchanged. Automatic restores the Wine build's FEX client after CrossArch. CrossArch uses 4 KiB pages and requires macOS 27 or later.
 
 ### .NET and XNA
 
@@ -81,10 +93,13 @@ Which features a source can offer depends on its installed Wine tree. When a ver
 | MSync, ESync | The variables that `wineserver` reads | The **Synchronization** values that are offered |
 | CrossOver graphics selector | `CX_GRAPHICS_BACKEND` in `ntdll.so` | When present, the source chooses among its own Direct3D engines; without it, MacLauncher places the selected libraries |
 | Vulkan library selector | `CX_LIBVULKAN` in `winevulkan.so` or `win32u.so` | The selected Vulkan driver is also named through this variable, which these Wine builds read only while the WineD3D backend is active. The library link under the name that Wine opens applies with every backend. |
-| D3DMetal bridge | `CX_APPLEGPTK_LIBD3DSHARED_PATH` in `ntdll.so` | A D3DMetal version from Runtimes can load in a source that does not include one |
+| D3DMetal bridge | `CX_APPLEGPTK_LIBD3DSHARED_PATH` in `ntdll.so` | The loader can redirect Direct3D calls to a registered copy of `libd3dshared.dylib` |
+| D3DMetal window support | `macdrv_functions` in `winemac.so` for the native Wine architecture | A driver missing this export cannot present D3DMetal windows. CrossArch remains available independently. |
 | Reported graphics adapter | `D3DM_VENDOR_ID` in `win32u.so` | While D3DMetal performs a game's DLSS through [game temporal integration](SIKARUGIR.md#game-temporal-integration), the game sees an NVIDIA GeForce RTX 4090 adapter and therefore offers DLSS. `D3DM_VENDOR_ID`, `D3DM_DEVICE_ID` and `D3DM_DEVICE_DESCRIPTION` set in the [environment variables](TRANSLATOR_ENVIRONMENT.md) replace these values. |
 
 The Wine trees of Sikarugir and WineCX run as Intel (x86-64) processes, which need Rosetta on Apple Silicon. For CrossOver, the loader's architecture is read from the registered application.
+
+For private ARM64 Wine installations with D3DMetal window support, the Wine view pairs the selected GPTK Windows builtins with their own Unix helpers. Wine placeholder DLLs refer to distinct builtin names so the publisher's Direct3D libraries cannot shadow the selection. For a signed loader that needs in-process graphics attachment, the selected helpers use the graphics layer's forwarding library in `gptk-runtime`, which re-exports the call table from the selected `libd3dshared.dylib`. Switching back removes the private prefix placements. The original toolkit and Wine files remain intact.
 
 ## OpenGL through WineMetalGL
 

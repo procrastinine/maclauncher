@@ -47,12 +47,16 @@ test('fields marked advanced follow the common fields inside one collapsed group
 });
 
 test('a module with one runtime names it in a heading without a one-choice menu or tab strip', () => {
-  const markup = renderModule('java');
+  // Java also offers DAISY, so a module with a single runtime is Raze's Build engine.
+  const markup = renderModule('raze');
   assert.doesNotMatch(markup, /aria-label="Default runtime"/);
-  assert.doesNotMatch(markup, /settings-runtime-tab-java-|role="tab"/);
-  assert.match(markup, /<div class="settingsRuntimeHeading" role="heading" aria-level="3" id="settings-runtime-heading-java-java">Java \(Temurin\)<\/div>/);
-  assert.match(markup, /<div id="settings-runtime-panel-java-java" aria-labelledby="settings-runtime-heading-java-java">/);
-  const saved = renderModule('java', { defaultRuntime: 'retired-runtime' });
+  assert.doesNotMatch(markup, /settings-runtime-tab-raze-|role="tab"/);
+  assert.match(markup, /<div class="settingsRuntimeHeading" role="heading" aria-level="3" id="settings-runtime-heading-raze-raze">Raze<\/div>/);
+  assert.match(markup, /<div id="settings-runtime-panel-raze-raze" aria-labelledby="settings-runtime-heading-raze-raze">/);
+  const java = renderModule('java');
+  assert.match(java, /aria-label="Default runtime"/);
+  assert.match(java, /id="settings-runtime-tab-java-daisy"/);
+  const saved = renderModule('raze', { defaultRuntime: 'retired-runtime' });
   assert.match(saved, /aria-label="Default runtime"/);
   assert.match(saved, /\(saved; choose a compatible runtime\)/);
   // GUI run-13 (b0d4a3ec): renamed Window capture, the window-capture section read "Window capture" over a runtime

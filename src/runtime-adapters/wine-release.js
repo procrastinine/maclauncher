@@ -139,6 +139,15 @@ function createPayload(source, dependencies = {}) {
     const loader = applicationLoader(source, architecture, dependencies);
     if (loader === null) throw new Error(missingApplication(source, pin?.version || ''));
     const external = loader ? [loader, fs.realpathSync(loader)] : [];
+    // Highball's runtime-only GStreamer framework can omit the development
+    // headers while retaining their convenience link. Drop just that dangling
+    // link in staging. All runtime links still undergo the inventory check.
+    const framework = path.join(unpacked, 'frameworks', 'GStreamer.framework');
+    const headers = path.join(framework, 'Headers');
+    if (fs.lstatSync(path.dirname(framework), {throwIfNoEntry: false})?.isDirectory() &&
+        fs.lstatSync(framework, {throwIfNoEntry: false})?.isDirectory() &&
+        fs.lstatSync(headers, {throwIfNoEntry: false})?.isSymbolicLink() &&
+        fs.readlinkSync(headers) === 'Versions/Current/Headers' && !fs.existsSync(headers)) fs.unlinkSync(headers);
     if (loader) {
       const link = path.join(unpacked, tree.root, 'lib', 'wine', UNIX[architecture], 'wine');
       fs.rmSync(link, {force: true}); fs.symlinkSync(loader, link);

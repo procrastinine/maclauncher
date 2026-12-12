@@ -101,6 +101,19 @@ test('tool results reveal legacy untyped paths without printing absolute paths, 
   }));
   assert.ok(fallback.includes(outputPath), 'a host without Reveal still exposes the result location');
 });
+test('DAISY offers cancellable conversion and Finder access only for audio plug-ins', () => {
+  const { actions, actionGroups } = require('../src/modules/daisy/manifest.json').ui;
+  const props = { game: { gamePath: '/Audio/Gain.dll', moduleData: { plugin: true } },
+    actions, groups: ui.moduleToolGroups(actions, actionGroups), busy: {}, results: {},
+    onAction() {}, onCancel() {}, onRevealPath() {} };
+  const render = overrides => renderToStaticMarkup(React.createElement(ui.ModuleTools, { ...props, ...overrides }));
+  const markup = render({ results: { convertPlugin: { directory: '/output/Plug-Ins' } } });
+  assert.match(markup, /aria-label="Convert"/);
+  assert.match(markup, /aria-label="Reveal"/);
+  assert.match(markup, /aria-label="Reveal converted plug-ins"/);
+  assert.match(render({ busy: { convertPlugin: true } }), /aria-label="Cancel Convert"/);
+  assert.equal(render({ game: { gamePath: '/Game/demo', moduleData: { format: 'Linux ELF' } } }), '');
+});
 test('inline video graphics actions keep Preview and Export visible with cancellation and revealable output', () => {
   const manifest = require('../src/modules/video/manifest.json'), actions = manifest.ui.actions;
   const properties = {game:{gamePath:'/Video/source.mp4'},groups:ui.moduleToolGroups(actions,manifest.ui.actionGroups),

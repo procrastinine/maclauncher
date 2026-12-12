@@ -14,7 +14,7 @@ const { throwIfAborted } = require("./download-utils");
 // downloads; they keep their own reproducible records.
 
 const KINDS = Object.freeze({
-  github: ["repository", "prerelease", "recognize", "allArchitectures"],
+  github: ["repository", "tag", "prerelease", "recognize", "allArchitectures"],
   githubCommits: ["repository", "branch", "recognize", "limit"],
   githubActions: ["repository", "workflow", "branch", "event", "recognize", "limit", "maxRuns", "allArchitectures"],
   index: ["locations", "hosts", "parse", "allArchitectures"],
@@ -85,15 +85,16 @@ function repository(value) {
 function source(kind, spec, discover, extra = {}) {
   return Object.freeze({ kind, ...spec, discover, download, ...extra });
 }
-// GitHub releases: `recognize(release, { arch, sourceUrl, revision, readSource })`
+// GitHub releases, or with `tag` the one release of that name:
+// `recognize(release, { arch, sourceUrl, revision, readSource })`
 // returns rows whose `assets` are objects from `release.assets`. Their URL,
 // size and digest are the publisher's; a release `recognize` cannot read is
 // skipped. `readSource(path)` reads a text file of the repository at the
 // release's revision, for a version the publisher states only in its source.
 function github(spec) {
-  const { repository: name, prerelease = false, recognize, allArchitectures = false } = pick("github", spec);
+  const { repository: name, tag, prerelease = false, recognize, allArchitectures = false } = pick("github", spec);
   const { owner, repo } = repository(name) || {};
-  const discover = options => require("./github-runtime-catalog").createGithubReleaseDiscovery({ owner, repo, includePrerelease: prerelease, allArchitectures,
+  const discover = options => require("./github-runtime-catalog").createGithubReleaseDiscovery({ owner, repo, ...(tag ? { tag } : {}), includePrerelease: prerelease, allArchitectures,
     mapRelease: async (release, context) => {
       const revision = await context.resolveRevision(release);
       const assets = new Set(release.assets || []);
@@ -107,7 +108,7 @@ function github(spec) {
         publishedAt: release.published_at, prerelease: release.prerelease, ...item }, many(item?.assets).filter(asset => assets.has(asset)).map(asset =>
         file({ name: asset.name, url: asset.browser_download_url, bytes: asset.size, digest: asset.digest, id: asset.id }, true)), "github")).filter(Boolean);
     } })(options);
-  return source("github", { repository: name }, Object.assign(discover, { allArchitectures }));
+  return source("github", { repository: name, ...(tag ? { tag } : {}) }, Object.assign(discover, { allArchitectures }));
 }
 // Commits of a branch: each listed revision is immutable. `recognize(commit)`
 // returns rows; `paths` become raw files and `archive: true` the source archive

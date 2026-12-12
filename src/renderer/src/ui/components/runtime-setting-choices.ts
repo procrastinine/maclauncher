@@ -1,5 +1,6 @@
 import type { LauncherApi, RuntimeSettingField, RuntimeSettingOption, RuntimeSettingsContext } from "../types";
 import { isRuntimeSettingChoiceValue } from "../../../../core/runtime-setting-values.mjs";
+import { choiceListKey } from "./runtime-role-options";
 
 export type SettingChoices = Record<string, any>;
 
@@ -69,7 +70,7 @@ function settingChoiceGroups(action: string, result: unknown, fields: RuntimeSet
       responseType: result === null ? "null" : Array.isArray(result) ? "array" : typeof result
     });
   const groups: SettingChoices = { ...result };
-  for (const key of new Set(fields.filter(field => field.optionsAction === action).map(field => field.optionsKey || field.key))) {
+  for (const key of new Set(fields.filter(field => field.optionsAction === action).map(field => choiceListKey(groups, field)))) {
     const options = groups[key];
     if (options === undefined) continue;
     if (!Array.isArray(options)) {

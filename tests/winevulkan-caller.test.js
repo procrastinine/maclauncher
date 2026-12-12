@@ -304,7 +304,7 @@ test('the game process loads the graphics libraries through the WineVulkan clien
   const strict=moduleFixture(t);hardenedLoader(strict,metalsharpSignature.replace('disable-library-validation','allow-unsigned-executable-memory'));
   assert.equal(Graphics.inProcessGraphics(strict.install,{vulkanSelection:carrying}),false,'library validation refuses an unsigned client');
   assert.match(fs.readFileSync(path.join(__dirname,'../src/modules/crossover/sources/wine-graphics.js'),'utf8'),
-    /inProcessGraphics\(install, \{ runtimeLibraryRoot, vulkanSelection, environment \}\) \? \{ inProcessGraphics: true \} : \{\}/);
+    /inProcessGraphics\(install, \{ runtimeLibraryRoot, gptkLibrary, vulkanSelection, environment \}\) \? \{ inProcessGraphics: true \} : \{\}/);
 });
 
 // A module built for a Wine release binds to the release in the Wine's ntdll.so build string, which any build

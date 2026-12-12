@@ -35,7 +35,7 @@ Some code has to match the game it works with, whatever the default. A library t
 Many runtimes have builds for both processors, or a universal build, and work the same on any Mac. Some depend on the processor:
 
 - [Android, iPhone and iPad, and Nintendo Switch games](/maclauncher/games/mobile-and-consoles/) run their original ARM code directly on the Mac's processor, so they need an Apple Silicon Mac.
-- The WINE runtimes, [Sikarugir, CrossOver and WineCX](/maclauncher/windows/crossover-and-sikarugir/), are the apps that run Windows games on a Mac. They usually run those games as Intel programs, which use Rosetta on Apple Silicon. A CrossOver build with ARM64 WINE runs natively instead and translates the game's Intel code with FEX, a translator similar to Rosetta. Current WineCX releases also need macOS 26 or later.
+- An Intel build of [WINE](/maclauncher/windows/) uses Rosetta on Apple Silicon. ARM64 WINE runs natively and translates Windows code inside that process. MetalSharp Wine and Highball Wine include FEX for x86 and x64 games. [Apple CrossArch](/maclauncher/windows/translator-versions/#game-porting-toolkit) is another choice for x64 games on macOS 27 or later. Current WineCX releases need macOS 26 or later.
 - The [32-bit Mac runtime](/maclauncher/games/more/#32-bit-mac-apps), the [HashLink](/maclauncher/games/more/#hashlink-and-haxe) virtual machine, PlayStation 5 games and Java 8 also run Intel code, through Rosetta on Apple Silicon.
 
 Starting with macOS 28, Apple makes Rosetta available only for certain older games, and [Rosetta and Apple Silicon](/maclauncher/rosetta-and-apple-silicon/) covers how each of these Intel parts is moving to Apple Silicon.

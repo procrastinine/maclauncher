@@ -25,12 +25,12 @@ import { ErrorText } from "./ErrorText";
 import { Toggle } from "./FieldRow";
 import { createQueuedWriter, type QueuedWriter } from "./queued-write-model";
 import { inventoryChoiceLabel, loadSettingChoices, readSettingChoices, storeSettingChoices, settingChoiceRequest, settingChoiceScope, type SettingChoices } from "./runtime-setting-choices";
-import { isRoleFieldShown, isRoleList, roleOptionLabel, roleRowOptions } from "./runtime-role-options";
+import { choiceListKey, isRoleFieldShown, isRoleList, roleOptionLabel, roleRowOptions } from "./runtime-role-options";
 import { RuntimeFileSetting } from "./RuntimeFileSetting";
 import { GameTranslatorEnvironment } from "./TranslatorEnvironmentEditor";
 
 export type RuntimeSettingsApi = Pick<LauncherApi, "setModuleRuntimeSettings" | "setGameRuntimeSettings"> &
-  Partial<Pick<LauncherApi, "moduleAction" | "moduleSettingsAction" | "setTranslatorEnvironment" | "setGameTranslatorEnvironment">>;
+  Partial<Pick<LauncherApi, "moduleAction" | "moduleSettingsAction" | "setTranslatorEnvironment" | "setGameTranslatorEnvironment" | "openUtilityWindow">>;
 
 type RuntimeSettingsWindowProps = {
   api: RuntimeSettingsApi | undefined;
@@ -199,16 +199,27 @@ export function RuntimeSettingsWindow({
   const canEdit = Boolean(api && schema && displaySettings);
   const inheritanceReference = schema?.fields.find(field => field.inheritFrom)?.inheritFrom;
   const inheritanceValue = inheritanceReference ? displaySettings?.[inheritanceReference] : undefined;
-  const choiceContext = JSON.stringify([context.scope, context.moduleId, context.runtimeId, context.gamePath]);
+  // An inspector version or architecture change can replace the entire set
+  // of available roles while this settings window stays open.
+  const managerId = moduleInfo?.runtime.manager?.[context.runtimeId];
+  const manager = managerId ? state?.runtimeManagers?.[managerId] : undefined;
+  const roleScope = schema?.visibilityAction === "listRuntimeRoles" ? [
+    launchRecord?.version, launchRecord?.architecture, launchRecord?.variant, inheritanceValue,
+    [manager, ...(manager?.sections || [])].map(row => [row?.defaultVersion, row?.defaultArchitecture, row?.defaultVariant]),
+    Object.values(gameEntry?.runtimeData || {}).map(row => row?.executableArchitecture).filter(Boolean)
+  ] : undefined;
+  const choiceContext = JSON.stringify([context.scope, context.moduleId, context.runtimeId, context.gamePath, roleScope]);
   const choiceInputs = { environmentReference: inheritanceValue, runtimeSettings: displaySettings };
-  const choiceInputsKey = JSON.stringify(choiceInputs);
+  const cacheInputs = { ...choiceInputs, roleScope };
+  const choiceInputsKey = JSON.stringify(cacheInputs);
   const recordedChoices = useMemo(() => readSettingChoices(context, undefined, schema?.fields), [choiceContext, schema]);
-  const cachedChoices = useMemo(() => readSettingChoices(context, choiceInputs, schema?.fields), [choiceContext, choiceInputsKey, schema]);
+  const cachedChoices = useMemo(() => readSettingChoices(context, cacheInputs, schema?.fields), [choiceContext, choiceInputsKey, schema]);
   const choices = { ...cachedChoices, ...(choiceScope.current === choiceContext ? liveChoices : {}) };
   const visibilitySettings = { ...displaySettings };
   for (const row of choices[schema?.inheritanceAction || ""]?.effectiveSettings || []) if (visibilitySettings[row.value] === "inherit") visibilitySettings[row.value] = row.label;
   for (const row of choices[schema?.visibilityAction || ""]?.effectiveSettings || []) visibilitySettings[row.value] = row.label;
   const visibleFields = (schema?.fields || []).filter(field => !field.hidden && field.key !== "networkIsolation" &&
+    (!field.optionsAction || isRoleFieldShown(choices[field.optionsAction] ?? recordedChoices[field.optionsAction], field)) &&
     (isGameScope || !field.gameOnly) && shownForGame(field) && isRuntimeSettingVisible(field, visibilitySettings) && (!fieldKeys || fieldKeys.includes(field.key)));
   const fileRequest = useMemo(() => settingChoiceRequest(api, context),
     [api?.moduleAction, api?.moduleSettingsAction, context.scope, context.moduleId, context.runtimeId, context.gamePath]);
@@ -246,7 +257,7 @@ export function RuntimeSettingsWindow({
     setChoiceLoading(Object.fromEntries(actions.map(action => [action, true])));
     return loadSettingChoices(actions, action => request(action, choiceInputs),
       (action, groups) => {
-        storeSettingChoices(context, choiceInputs, action, groups);
+        storeSettingChoices(context, cacheInputs, action, groups);
         setChoices(previous => ({ ...previous, [action]: groups }));
       },
       (action, error) => {
@@ -255,7 +266,7 @@ export function RuntimeSettingsWindow({
         setChoiceError((label ? label + ": " : "") + (error instanceof Error ? error.message : String(error)));
       },
       action => setChoiceLoading(previous => ({ ...previous, [action]: false })), schema?.fields);
-  }, [api?.moduleAction, api?.moduleSettingsAction, context.moduleId, context.gamePath, context.runtimeId, isGameScope, choiceActions, choiceRevision, inheritanceValue, visibilityRevision, state?.runtimeInventoryRevision]);
+  }, [api?.moduleAction, api?.moduleSettingsAction, choiceContext, choiceActions, choiceRevision, inheritanceValue, visibilityRevision, state?.runtimeInventoryRevision]);
 
   saveCallback.current = async currentDraft => {
     if (!api || !schema) return;
@@ -330,8 +341,7 @@ export function RuntimeSettingsWindow({
     revision={JSON.stringify([gameEntry?.runtimeData, gameEntry?.moduleData])} onHelpChange={setProviderHelp} /> : null;
   const showsStatic = Boolean(api && state && schema && displaySettings);
   // Each row's explanation, in row order, followed by the game's own settings.
-  const formHelp = [...helpItems(visibleFields.map(field => field.type === "display" ||
-    (field.optionsAction && !isRoleFieldShown(choices[field.optionsAction], field.key)) ? null
+  const formHelp = [...helpItems(visibleFields.map(field => field.type === "display" ? null
     : { label: field.label, text: field.description || (field.key === "enableProtections" && displaySettings
       ? formatProtectionStatus(Boolean((displaySettings as any)[field.key]) === (field.checkedValue !== false)) : "") })), ...providerHelp];
   const formHelpKey = JSON.stringify(formHelp);
@@ -375,37 +385,50 @@ export function RuntimeSettingsWindow({
                   key={field.key} field={field} value={String(displaySettings[field.key] || "")} disabled={fieldsDisabled}
                   request={fileRequest} onChange={value => onFieldChange(field.key, value)} />;
                 if (field.optionsAction) {
-                  if (!isRoleFieldShown(choices[field.optionsAction], field.key)) return null;
-                  const firstInGroup = visibleFields.find(row => row.optionsAction === field.optionsAction && isRoleFieldShown(choices[field.optionsAction!], row.key))?.key === field.key;
-                  const notice = firstInGroup && choices[field.optionsAction]?.notice;
-                  const selected = String((displaySettings as any)[field.key] || "");
-                  const listed: RuntimeSettingOption[] = choices[field.optionsAction]?.[field.optionsKey || field.key] || field.options || [];
-                  const roles = isRoleList(choices[field.optionsAction]);
+                  const groups = choices[field.optionsAction], recorded = recordedChoices[field.optionsAction];
+                  const firstInGroup = visibleFields.find(row => row.optionsAction === field.optionsAction)?.key === field.key;
+                  const notice = firstInGroup && groups?.notice;
+                  const listed: RuntimeSettingOption[] = groups?.[choiceListKey(groups, field)] || field.options || [];
+                  const roles = isRoleList(groups);
+                  // Role rows keep one layout while their list loads, so nothing moves when it arrives.
+                  const roleField = roles || field.optionsAction === "listRuntimeRoles";
+                  // An unset role is the automatic choice, before and after its list arrives.
+                  const selected = String(displaySettings[field.key] || (roleField && (listed.find(option => option.kind === "automatic")?.value || "automatic")) || "");
                   const options = field.optionsAction === "listRuntimeVersions" ? runtimeVersionOptions(listed) : roles ? roleRowOptions(listed, selected) : listed;
-                  const scope = settingChoiceScope(choices[field.optionsAction], field, options.find(option => option.value === selected));
+                  const scope = settingChoiceScope(groups, field, options.find(option => option.value === selected));
                   // A cached list, the game's last launch or the installed runtime inventories
                   // name a saved choice before its list arrives.
-                  const recordedLabel = recordedChoices[field.optionsAction]?.[field.optionsKey || field.key]?.find((option: RuntimeSettingOption) => option.value === selected)?.label ||
+                  const recordedLabel = recorded?.[choiceListKey(recorded, field)]?.find((option: RuntimeSettingOption) => option.value === selected)?.label ||
                     (selected && launchSettings?.[field.key] === selected ? launchRows.find((row: any) => row?.id === field.key)?.selected : undefined) ||
                     inventoryChoiceLabel(selected, context.runtimeId, state.runtimeManagers);
                   const loading = choiceLoading[field.optionsAction] === true;
                   // Static options lack the list's linked settings, so a select waits for its list and keeps the saved label meanwhile.
-                  const disabled = fieldsDisabled || (field.gameOnly === true && !isGameScope) || (loading && !choices[field.optionsAction]);
+                  const disabled = fieldsDisabled || (field.gameOnly === true && !isGameScope) || (loading && !groups);
+                  const manage = roles && firstInGroup && groups?.manageChoices;
+                  const refresh = firstInGroup && <button type="button" className="btn iconOnly" title="Refresh choices" aria-label="Refresh choices" disabled={disabled || loading}
+                    onClick={() => setChoiceRevision(value => value + 1)}><RefreshIcon /></button>;
                   return <React.Fragment key={field.key}>
-                    {typeof notice === "string" && notice && <div className="dim">{notice}</div>}
-                    <div className="settingsRow">
+                    {roleField && firstInGroup ? <div className="roleChoicesHeader">
+                      <div className="roleChoicesActions">
+                        {typeof notice === "string" && notice && <span className="dim">{notice}</span>}
+                        {manage && api.openUtilityWindow && <button type="button" className="btn small"
+                          onClick={() => { void api.openUtilityWindow!({ view: "runtimes", managerId: manage.managerId })
+                            .catch(error => setChoiceError(String(error.message || error))); }}>{manage.label}</button>}
+                        {refresh}
+                      </div>
+                    </div> : typeof notice === "string" && notice && <div className="dim">{notice}</div>}
+                    <div className={roleField ? "settingsRow roleChoiceRow" : "settingsRow"}>
                     <div className="settingsLabel" title={field.description || undefined}>{field.label}
                       {scope && <div className="dim">{scope}</div>}</div>
                     <div className="settingsControl">
                       <Select className="input" aria-label={field.label} value={selected} disabled={disabled}
                         onChange={event => { const value = event.target.value, option = options.find(option => option.value === value);
                           return onFieldsChange(option?.runtimeSettingsPatch || { [field.key]: value }); }}>
-                        {!options.some(option => option.value === selected) && <option value={selected}>{recordedLabel || (selected ? (loading || !choices[field.optionsAction] ? "Loading saved selection…" : "Selected option unavailable") : "Off")}</option>}
+                        {!options.some(option => option.value === selected) && <option value={selected}>{recordedLabel || (roleField && selected === "automatic" ? "Automatic" : selected ? (loading || !groups ? "Loading saved selection…" : "Selected option unavailable") : "Off")}</option>}
                         {options.map(option => <option key={option.value} value={option.value} disabled={roles && option.disabled === true}
-                          title={settingChoiceScope(choices[field.optionsAction!], field, option) || undefined}>{roles ? roleOptionLabel(option) : option.label}</option>)}
+                          title={settingChoiceScope(groups, field, option) || undefined}>{roles ? roleOptionLabel(option) : option.label}</option>)}
                       </Select>
-                      {firstInGroup && <button type="button" className="btn iconOnly" title="Refresh choices" aria-label="Refresh choices" disabled={disabled || loading}
-                        onClick={() => setChoiceRevision(value => value + 1)}><RefreshIcon /></button>}
+                      {!roleField && refresh}
                       {field.pickerAction && <button type="button" className="btn" disabled={disabled || pickingField === field.key}
                         onClick={() => void pickSettingFile(field.key, field.pickerAction!, field.pickerResultKey || "filePath")}>
                         {field.pickerLabel || "Choose…"}

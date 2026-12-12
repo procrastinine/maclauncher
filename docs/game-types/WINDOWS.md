@@ -2,7 +2,9 @@
 
 This game type covers Windows games with no recognized engine, that is, an x86 or x64 Windows executable that no other game type claims. MacLauncher plays these games through Wine, with one of three [Wine runtimes](../runtimes/WINE.md): [Sikarugir](../runtimes/SIKARUGIR.md), the default, a locally installed [CrossOver](../runtimes/CROSSOVER.md) application, or [WineCX](../runtimes/WINECX.md). All three also serve games of other types that include a compatible Windows executable, as [Windows executables in other game types](#windows-executables-in-other-game-types) describes. The game type's module is `crossover`.
 
-Beyond running Wine, MacLauncher prepares a private Windows environment for each game or uses an existing CrossOver bottle or Sikarugir wrapper instead, and each game can choose its own [graphics translators](../runtimes/TRANSLATORS.md).
+[DAISY](DAISY.md) offers a separate conversion route for the selected Windows executable. It creates a Mac application and uses DAISY's normal data folder. **Open Windows files** then opens that folder.
+
+For Wine, MacLauncher prepares a private Windows environment for each game or uses an existing CrossOver bottle or Sikarugir wrapper instead, and each game can choose its own [graphics translators](../runtimes/TRANSLATORS.md).
 
 ## Accepted inputs
 
@@ -34,7 +36,7 @@ Windows-only auxiliary tools of some engines, such as alice-tools, WolfTL, UberW
 
 ## Preparation and storage
 
-All three runtimes play from the original game files. Play starts the original Windows executable with its own folder as the working directory, so assets, portable saves and configuration stay at their original paths and no copy of the game folder is made. The one exception is a camera, FidelityFX or XeSS adapter that has to replace a DLL beside the executable. Such an adapter runs the game from a small, separate launch folder with copies of the executable, the program an Unreal bootstrap executable declares, and the selected DLLs, while other assets are referenced from the originals. Because the working directory is still the game's own folder, files that the game writes relative to it land there, and only files written next to the adapted executable's own path stay in the launch folder until the next Play replaces it. Each game has one launch folder for each runtime, so repeated Play uses no further space or Windows drive letters.
+All three Wine runtimes play from the original game files. Play starts the original Windows executable with its own folder as the working directory, so assets, portable saves and configuration stay at their original paths and no copy of the game folder is made. The one exception is a camera, FidelityFX or XeSS adapter that has to replace a DLL beside the executable. Such an adapter runs the game from a small, separate launch folder with copies of the executable, the program an Unreal bootstrap executable declares, and the selected DLLs, while other assets are referenced from the originals. Because the working directory is still the game's own folder, files that the game writes relative to it land there, and only files written next to the adapted executable's own path stay in the launch folder until the next Play replaces it. Each game has one launch folder for each runtime, so repeated Play uses no further space or Windows drive letters.
 
 By default, each game has its own Windows environment, a private CrossOver bottle or Wine prefix kept in launcher data. With CrossOver or Sikarugir, Runtime Settings can select an existing CrossOver bottle or Sikarugir wrapper instead. MacLauncher uses such an external environment by reference and never deletes, recreates or moves it. Stop closes the game's programs gracefully before forcing them to end, and in an external environment, other programs keep running unless a bottle-wide close is confirmed. Forgetting a game removes its private files and the environments that MacLauncher created for it, but leaves the original game files and the external environments it referenced. The [Sikarugir](../runtimes/SIKARUGIR.md#private-game-files-and-prefixes), [CrossOver](../runtimes/CROSSOVER.md#bottles-and-private-game-files) and [WineCX](../runtimes/WINECX.md#private-environments) pages describe each runtime's layout.
 
@@ -44,7 +46,7 @@ Saves written next to the game's files stay in the original game folder, while s
 
 ## Settings
 
-All three runtimes have defaults in Settings and per-game overrides in Runtime Settings. Their shared settings are the translator controls (default Direct3D engine, Direct3D 8 through 12, Vulkan driver and video codecs), game temporal integration, synchronization, language locale, Windows version, Windows executable, BepInEx winhttp override, Wine DLL overrides, game arguments and Wine debug channels. CrossOver and Sikarugir add the **Environment** choice for an existing bottle or wrapper, and Sikarugir also adds DirectDraw compatibility. Environment variables for the runtime and each translator have global values in Runtimes and per-game values in Runtime Settings, as [translator environment variables](../runtimes/TRANSLATOR_ENVIRONMENT.md) describes. The [Sikarugir settings](../runtimes/SIKARUGIR.md#runtime-settings) and [CrossOver settings](../runtimes/CROSSOVER.md#runtime-settings) describe each one, and WineCX uses the same controls as Sikarugir.
+All three Wine runtimes have defaults in Settings and per-game overrides in Runtime Settings. Their shared settings are the translator controls (default Direct3D engine, Direct3D 8 through 12, Vulkan driver and video codecs), game temporal integration, synchronization, language locale, Windows version, Windows executable, BepInEx winhttp override, Wine DLL overrides, game arguments and Wine debug channels. CrossOver and Sikarugir add the **Environment** choice for an existing bottle or wrapper, and Sikarugir also adds DirectDraw compatibility. Environment variables for the runtime and each translator have global values in Runtimes and per-game values in Runtime Settings, as [translator environment variables](../runtimes/TRANSLATOR_ENVIRONMENT.md) describes. The [Sikarugir settings](../runtimes/SIKARUGIR.md#runtime-settings) and [CrossOver settings](../runtimes/CROSSOVER.md#runtime-settings) describe each one, and WineCX uses the same controls as Sikarugir.
 
 Beyond the Basic group, the controls of all three runtimes are arranged in advanced Display, Input, Compatibility and Diagnostics groups. They cover Retina and DPI, keyboard mapping, mouse and fullscreen capture, vertical sync, virtual desktops with custom sizes, Rosetta AVX advertisement, WineD3D options, tuning for particular engines and diagnostic HUDs. When an existing bottle or wrapper is selected, each control offers that environment's current setting as its default. A Windows version that has no environment type of its own does not create another bottle or prefix. Instead, CrossOver reports its per-launch version inside the current bottle, and the additional versions of Sikarugir and WineCX are set for the game's executable inside the Windows 10 prefix, or inside the selected wrapper with Sikarugir.
 
@@ -52,7 +54,7 @@ Beyond the Basic group, the controls of all three runtimes are arranged in advan
 
 The inspector details show the Windows CPU, the executable and, with CrossOver, the CrossOver application. They also show the components that the game uses for Direct3D 8 through 12, the Vulkan driver and video codecs, together with the selected choice whenever a [fallback](../runtimes/TRANSLATORS.md#compatibility-and-fallback) replaced it; the game's Runtime Settings gives the reason. A **DXMT temporal adapter** row reports the adapter as unavailable when the DXMT version does not match MacLauncher's adapted DXMT libraries. After a Play that used the [Steam client bridge](../runtimes/WINDOWS_STEAM.md), a **Steam** row names the bridge version for as long as that version stays installed.
 
-- **Open Windows files** opens the game's Windows environment: its private bottle or prefix once the game has been played, or the selected existing bottle or wrapper prefix.
+- **Open Windows files** opens the private Wine environment, selected existing bottle or wrapper prefix, or the [DAISY game folder](DAISY.md#storage-and-saves) for a converted app.
 - **Inspect binary** runs the shared [native inspection](../tools/NATIVE_INSPECTION.md) on the original executable, independently of the selected runtime.
 
 ## Runtimes
@@ -62,6 +64,7 @@ The inspector details show the Windows CPU, the executable and, with CrossOver, 
 | **Sikarugir**, default | Wine engines and support libraries from the Sikarugir publisher |
 | **CrossOver** | Locally installed CrossOver applications, registered in Runtimes |
 | **WineCX** | Wine runtimes from dappermint's winecx-gptk releases |
+| [DAISY](DAISY.md) | Mac converter from NullMoth's releases |
 
 ### Sikarugir
 

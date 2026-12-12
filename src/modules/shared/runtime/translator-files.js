@@ -2,7 +2,8 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const Writable = require('../writable-input');
 const { cloneOrCopy } = require('../copy-file');
 const { fileDigest } = require('./verified-identity');
-const { requiredMachine } = require('./binary-compatibility');
+const { requiredMachine, isVulkanLoader } = require('./binary-compatibility');
+const { wineMachine } = require('../../../core/binary-compatibility');
 const warn = require('../graphics-warning');
 const { DIRECT3D_ROLES } = require('./translator-roles');
 
@@ -21,7 +22,9 @@ function requestedVulkanLibraryNames(plan) {
     throw new Error('The Wine Vulkan library names are invalid.');
   return VULKAN_LIBRARY_NAMES.filter(name => names.includes(name));
 }
-const cpuFolder = machine => ({ 332: 'i386-windows', 34404: 'x86_64-windows', 43620: 'aarch64-windows' })[machine];
+const cpuFolder = (machine, architecture) => ({
+  0x14c: 'i386-windows', 0x8664: 'x86_64-windows', 0xaa64: 'aarch64-windows'
+})[wineMachine({ machine, architecture })];
 function selectedDescriptions(plan) {
   if (plan?.apiMode) {
     const selected = new Map();
@@ -118,8 +121,8 @@ async function prepareTranslatorFiles(plan, { userDataDir, layout, signal, logge
     if (item.component === 'vulkan-driver') {
       const json = item.icd ? { path: item.icd } : item.files.find(file => file.format === 'json' && (() => { try { return Boolean(JSON.parse(fs.readFileSync(file.path)).ICD); } catch { return false; } })());
       const descriptor = json ? JSON.parse(fs.readFileSync(json.path, 'utf8')) : null;
-      const driver = json ? path.resolve(path.dirname(json.path), descriptor.ICD.library_path) : item.entryPoint || item.files.find(file => file.format === 'macho' && !/libvulkan(?:\.\d+)*\.dylib$/.test(file.path))?.path;
-      const loader = item.files.find(file => /libvulkan(?:\.\d+)*\.dylib$/.test(file.path))?.path;
+      const driver = json ? path.resolve(path.dirname(json.path), descriptor.ICD.library_path) : item.entryPoint || item.files.find(file => file.format === 'macho' && !isVulkanLoader(file))?.path;
+      const loader = item.files.find(isVulkanLoader)?.path;
       if (!driver) throw new Error('The selected Vulkan driver file is missing.');
       Object.assign(env, require('../vulkan').driverEnvironment({ driver, icd: json?.path, backend: item.engine }, root));
       // A Wine's own driver brings the settings its source declares for it.
@@ -145,7 +148,7 @@ async function prepareTranslatorFiles(plan, { userDataDir, layout, signal, logge
       if (file.format === 'pe') {
         if (!plan.apiMode && item.component === 'd3d12' && !/^d3d12/i.test(path.basename(file.path))) continue;
         if (separateD3D12 && item.component === 'd3d-renderer' && separateD3D12.id !== item.id && /^d3d12/i.test(path.basename(file.path))) continue;
-        const architecture = cpuFolder(file.machine); if (!architecture) continue;
+        const architecture = cpuFolder(file.machine, file.architecture); if (!architecture) continue;
         const name = path.basename(file.path), module = name.replace(/\.dll$/i, '');
         if (file.form === 'native') { if (!(plan.apiMode ? file.inherited : item.inherited)) native.push({ source: file.path, name, machine: file.machine }); dllOverrides.push(`${module}=n,b`); }
         else { const relative = `lib/wine/${architecture}/${name}`; links[relative] = await link(file.path, relative, file); dllOverrides.push(`${module}=b`); }

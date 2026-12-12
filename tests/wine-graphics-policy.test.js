@@ -60,6 +60,57 @@ test('MetalSharp Wine declares its Direct3D lanes and the environment value that
   assert.deepEqual(policy.values.map(entry => entry.architectures || null), [null, ['x64'], ['x64']]);
 });
 
+test('a default MetalSharp DXVK choice reaches the loader with no per-API settings', async t => {
+  const root = fixture(t), ms = metalSharp(root);
+  const included = [ms.dxvk, ms.mullion, ms.vkd3d, ms.wined3d];
+  const base = Plan.resolvePlan({ runtime: 'metalsharp-wine', included,
+    selections: { 'd3d-renderer': 'source:metalsharp-wine-dxvk' } });
+  const plan = Plan.resolveApiRoles(base, { included });
+  const view = await prepare(root, plan);
+  assert.equal(view.env.GRAPHICS_BACKEND, 'dxvk');
+  assert.equal(plan.components.d3d11.used.engine, 'dxvk');
+  assert.equal(plan.components.d3d12.fallback, false);
+  assert.deepEqual(view.native, []);
+});
+
+test('GPTK uses Wine builtin lookup on a signed ARM64 loader and a reversible prefix mapping', async t => {
+  const root = fixture(t), ms = metalSharp(root);
+  const gptk = component(root, 'gptk', 'd3dmetal', ['d3d11', 'dxgi'], { included: false, builtin: true });
+  const included = [ms.mullion, ms.wined3d], choices = [gptk];
+  const base = Plan.resolvePlan({ runtime: 'metalsharp-wine', included, choices, selections: { 'd3d-renderer': gptk.id } });
+  const plan = Plan.resolveApiRoles(base, { included, choices });
+  assert.equal(plan.graphicsPolicy.value, 'wine');
+  assert.equal(plan.components.d3d11.used.engine, 'd3dmetal');
+
+  const shared = path.join(root, 'libd3dshared.dylib'), dllRoot = path.join(root, 'wine/lib/wine');
+  const prefix = path.join(root, 'prefix'), system = path.join(prefix, 'drive_c/windows/system32');
+  fs.mkdirSync(system, { recursive: true }); fs.mkdirSync(dllRoot, { recursive: true });
+  fs.writeFileSync(shared, 'shared');
+  const view = { env: { CX_APPLEGPTK_LIBD3DSHARED_PATH: shared }, links: {} };
+  for (const name of ['dxgi', 'd3d11']) {
+    fs.writeFileSync(path.join(system, name + '.dll'), 'prior');
+    view.links['lib/wine/aarch64-windows/' + name + '.dll'] = path.join(root, 'gptk', name + '.dll');
+    view.links['lib/wine/aarch64-unix/' + name + '.so'] = shared;
+  }
+  const { gptkAliases } = require('../src/modules/crossover/sources/wine-builtin');
+  const link = (file, destination) => { fs.mkdirSync(path.dirname(destination), { recursive: true }); fs.symlinkSync(file, destination); };
+  const native = await gptkAliases(view, { ...layout, primaryWindows: 'aarch64-windows' }, dllRoot, link);
+  assert.deepEqual(await gptkAliases(view, { architecture: 'x86_64' }, dllRoot, link), []);
+  assert.deepEqual(native.map(f => f.name), ['dxgi.dll', 'd3d11.dll']);
+  await Files.applyNativeLibraries({ native }, prefix);
+  for (const { name } of native) {
+    const marker = fs.readFileSync(path.join(system, name));
+    assert.equal(marker.toString('ascii', 64, 84), 'Wine placeholder DLL');
+    assert.equal(marker.readUInt16LE(marker.readUInt32LE(60) + 24 + 70) & 0x140, 0x140);
+    const alias = 'maclauncher-gptk-' + name;
+    assert.equal(marker.toString('ascii', 0x228, 0x228 + alias.length), alias);
+    assert.equal(fs.realpathSync(path.join(dllRoot, 'aarch64-windows', alias)), path.join(root, 'gptk', name));
+    assert.equal(fs.realpathSync(path.join(dllRoot, 'aarch64-unix', alias.replace(/dll$/, 'so'))), shared);
+  }
+  await Files.applyNativeLibraries({ native: [] }, prefix);
+  for (const { name } of native) assert.equal(fs.readFileSync(path.join(system, name), 'utf8'), 'prior');
+});
+
 test('an explicit MetalSharp DXVK choice sets GRAPHICS_BACKEND=dxvk and places none of its files', async t => {
   const root = fixture(t), ms = metalSharp(root);
   const plan = ms.plan({ d3d11: ms.dxvk.id });

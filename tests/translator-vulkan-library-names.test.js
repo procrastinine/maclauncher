@@ -3,8 +3,8 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const Files = require('../src/modules/shared/runtime/translator-files');
 const { readMachOLoadCommands } = require('../src/modules/shared/runtime/macho-load-commands');
 const { inspectMachOExportInfo } = require('../src/modules/shared/runtime/macho-exports');
-const { resolveNativeDependency } = require('../src/modules/shared/runtime/binary-compatibility');
-const { image, X64 } = require('./fixtures/macho-image');
+const { compatibility, resolveNativeDependency } = require('../src/modules/shared/runtime/binary-compatibility');
+const { image, universal, ARM64, X64 } = require('./fixtures/macho-image');
 
 const layout = { architecture: 'x86_64', unixName: 'x86_64-unix' };
 const mediaExports = ['mvkMTLPixelFormatFromVkFormat', 'mvkMTLTextureTypeFromVkImageType',
@@ -52,6 +52,32 @@ test('a consumer requesting MoltenVK keeps its selected provider independently o
     assert.equal(binding(view, 'libMoltenVK.dylib'), f.loader);
     assert.equal(binding(view, 'libvulkan.1.dylib'), undefined);
     assert.equal(view.env.CX_LIBVULKAN, f.loader);
+  }
+});
+
+test('an x64 guest uses the Wine loader CPU for both KosmicKrisp libraries and universal MoltenVK', async t => {
+  const f = fixture(t), arm = { architecture: 'arm64', unixName: 'aarch64-unix' };
+  const plan = f.plan({ vulkanLibraryNames: ['libvulkan.1.dylib'] });
+  const row = plan.components['vulkan-driver'];
+  const check = target => compatibility(row.used, { layout: target, modules: {} }, { executableArchitecture: 'x64' });
+  fs.writeFileSync(f.driver, image({ cpu: ARM64 }));
+  assert.match(check(arm).reason, /Vulkan loader.*arm64/, 'an Intel-only loader cannot be dropped to expose the ICD as a loader');
+  assert.match(check(layout).reason, /x86_64.*libvulkan_kosmickrisp/, 'an Intel loader requires an Intel driver');
+  fs.writeFileSync(f.loader, image({ cpu: ARM64 }));
+  const selected = check(arm);
+  assert.equal(selected.compatible, true, selected.reason);
+  row.used = { ...row.used, files: selected.files };
+  const view = await Files.prepareTranslatorFiles(plan, { ...f.options, layout: arm });
+  assert.equal(view.links['lib/wine/aarch64-unix/libvulkan.1.dylib'], f.loader);
+  assert.equal(JSON.parse(fs.readFileSync(view.env.VK_DRIVER_FILES)).ICD.library_path, f.driver);
+  fs.writeFileSync(f.media, universal([ARM64, X64].map(cpu => ({ cpu, bytes: image({ cpu }) }))));
+  row.used = { id: 'universal-driver', component: 'vulkan-driver', engine: 'moltenvk',
+    entryPoint: f.media, files: [{ path: f.media, format: 'macho' }] };
+  for (const target of [arm, layout]) {
+    assert.equal(check(target).compatible, true);
+    const mol = await Files.prepareTranslatorFiles(plan, { ...f.options, layout: target });
+    assert.equal(mol.links[`lib/wine/${target.unixName}/libvulkan.1.dylib`], f.media);
+    assert.equal(JSON.parse(fs.readFileSync(mol.env.VK_DRIVER_FILES)).ICD.library_path, f.media);
   }
 });
 

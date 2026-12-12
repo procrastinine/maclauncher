@@ -1,4 +1,5 @@
 const path = require('node:path');
+const { wineMachine } = require('../binary-compatibility');
 const Roles = require('../../modules/shared/runtime/translator-roles');
 const { label } = require('../../modules/shared/runtime/translator-description');
 const { compareRuntimeVersions } = require('../../modules/shared/runtime/pinned-native-manager');
@@ -19,7 +20,7 @@ function dxgiFiles(description) {
   const files = description?.files || [], wanted = new Set(files.filter(isDxgi));
   for (const file of wanted) {
     for (const imported of file.peImports || []) for (const other of files)
-      if (other.format === 'pe' && other.machine === file.machine && path.basename(other.path).toLowerCase() === imported.toLowerCase()) wanted.add(other);
+      if (other.format === 'pe' && wineMachine(other) === wineMachine(file) && path.basename(other.path).toLowerCase() === imported.toLowerCase()) wanted.add(other);
     const unix = files.find(other => other.format === 'macho' && path.basename(other.path) === path.basename(file.path).replace(/\.dll$/i, '.so'));
     if (unix) wanted.add(unix);
     for (const dependency of (file.slices || []).flatMap(slice => slice.dependencies || [])) for (const other of files)
@@ -57,7 +58,7 @@ function resolvePairing(plan, { choices = [], included = [], compatibility = {},
   const family = { 'vkd3d-proton': 'dxvk', vkd3d: 'wined3d' }[owner.engine] || owner.engine;
   const familyLabel = family === 'wined3d' ? "Wine's" : label({ engine: family });
   const ownerLabel = label({ engine: owner.engine }) + ' ' + Roles.ROLES.find(role => role.id === ownerRole).label;
-  const machines = new Set(owner.files.filter(file => file.format === 'pe').map(file => file.machine));
+  const machines = new Set(owner.files.filter(file => file.format === 'pe').map(wineMachine));
   const providerRole = ownerRole === 'd3d12' ? 'd3d11' : ownerRole;
   // An explicit API owns its exact DXGI/Unix closure, not another version of
   // the same engine. Proton and Wine vkd3d have separately supplied DXGI.
@@ -74,7 +75,7 @@ function resolvePairing(plan, { choices = [], included = [], compatibility = {},
   // Absent DXGI facts still leave physical bridge conflicts authoritative.
   if (ownDxgi && !ordered.some(item => item.files?.some(isDxgi))) return false;
   const partner = ordered.find(item => item?.engine === family && meets(item) && usable(item, providerRole) &&
-    [...machines].every(machine => dxgiFiles(described(item, providerRole)).some(file => isDxgi(file) && file.machine === machine)));
+    [...machines].every(machine => dxgiFiles(described(item, providerRole)).some(file => isDxgi(file) && wineMachine(file) === machine)));
   if (!partner) return missing(family, ownerLabel + ' requires ' + familyLabel + ' DXGI. Play installs the matching translator after confirmation.');
   const selected = described(partner, providerRole), binding = dxgiFiles(selected);
   const bindingRoles = [ownerRole];
@@ -129,15 +130,15 @@ function resolvePairing(plan, { choices = [], included = [], compatibility = {},
 // PE machines, the same way for every Wine source.
 function completeMachines(description) {
   const pe = (description?.files || []).filter(file => file.format === 'pe' && file.machine);
-  const dxgi = new Set(pe.filter(isDxgi).map(file => file.machine));
-  return new Set(dxgi.size ? dxgi : pe.map(file => file.machine));
+  const dxgi = new Set(pe.filter(isDxgi).map(wineMachine));
+  return new Set(dxgi.size ? dxgi : pe.map(wineMachine));
 }
 // The set limited to its complete architectures. An architecture without its
 // DXGI is left out, so the set is not offered for games of that architecture.
 function completeSets(description) {
   const complete = completeMachines(description), files = description?.files || [];
-  const incomplete = [...new Set(files.filter(file => file.format === 'pe' && file.machine && !complete.has(file.machine)).map(file => file.machine))];
+  const incomplete = [...new Set(files.filter(file => file.format === 'pe' && file.machine && !complete.has(wineMachine(file))).map(wineMachine))];
   if (!incomplete.length) return description;
-  return { ...description, files: files.filter(file => file.format !== 'pe' || !file.machine || complete.has(file.machine)), incompleteMachines: incomplete };
+  return { ...description, files: files.filter(file => file.format !== 'pe' || !file.machine || complete.has(wineMachine(file))), incompleteMachines: incomplete };
 }
 module.exports = { resolvePairing, compareTranslatorChoices, isDxgi, completeMachines, completeSets };

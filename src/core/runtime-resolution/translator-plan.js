@@ -3,6 +3,7 @@ const AUTOMATIC = 'automatic', INHERIT = 'inherit';
 const UNAVAILABLE_CHOICE_LABEL = 'Saved selection (unavailable)';
 const Roles = require('../../modules/shared/runtime/translator-roles');
 const Pairing = require('./translator-pairing');
+const { wineMachine } = require('../binary-compatibility');
 const Policy = require('./graphics-policy');
 const fs = require('node:fs'), path = require('node:path');
 const { fileDigest } = require('../../modules/shared/runtime/verified-identity');
@@ -62,7 +63,7 @@ const serves = (description, role) => !description?.apis?.length || description.
 const findChoice = (choices, value, usable = () => true) => {
   const id=String(value||'').replace(/^build:/,'');
   if(String(value||'').startsWith('source:')){const source=value.slice(7);
-    const builds=choices.filter(item=>item.sourceId===source||item.embedId===source||item.managerId===source||item.engine===source||item.source===source||item.source?.id===source||item.source?.kind===source)
+    const builds=choices.filter(item=>item.id===source||item.sourceId===source||item.embedId===source||item.managerId===source||item.engine===source||item.source===source||item.source?.id===source||item.source?.kind===source)
       .sort((a,b)=>Pairing.compareTranslatorChoices(a,b,usable));
     return builds[0]||null;}
   return choices.find(item => item.id === id) || choices.find(item => item.aliases?.includes(id)) || null;
@@ -95,7 +96,7 @@ function filesForRole(description, role) {
 }
 function logicalPlacementKey(file) {
   const name = path.basename(file.path).toLowerCase();
-  return file.format === 'pe' ? `pe:${file.machine}:${name}` : file.format === 'macho' && file.path.endsWith('.so') ? `unix:${name}` : `source:${file.path}`;
+  return file.format === 'pe' ? `pe:${wineMachine(file)}:${name}` : file.format === 'macho' && file.path.endsWith('.so') ? `unix:${name}` : `source:${file.path}`;
 }
 function placementKey(file) {
   // Distinct Unix aliases still share the one private bridge/framework binding.
@@ -209,7 +210,8 @@ function resolveApiRoles(plan, { selections = {}, choices = [], included = [], c
   const original = Object.fromEntries(Roles.DIRECT3D_ROLES.map(role => [role.id, { ...plan.components[role.id] }]));
   const pairingRequested = Boolean(plan.components.d3d12.used) ||
     included.some(item => item.engine === 'vkd3d') && plan.components['d3d-renderer'].used?.engine === 'dxvk';
-  const requested = pairingRequested || Roles.DIRECT3D_ROLES.some(role => selections[role.id]);
+  const requested = pairingRequested || Roles.DIRECT3D_ROLES.some(role => selections[role.id]) ||
+    Boolean(Policy.policyOf(plan.runtime) && plan.components['d3d-renderer'].selected);
   if (!requested) { plan.groups = apiGroups(plan); return plan; }
   for (const role of Roles.DIRECT3D_ROLES) {
     const value = selections[role.id]; if (!value) continue;
@@ -387,4 +389,4 @@ function options({ component, runtime = 'crossover', included = [], choices = []
     result.push({ value: item === selected ? selections[component] : item.id, label: label(item), apis: item.apis });
   return withOptionScopes(result);
 }
-module.exports = { AUTOMATIC, INHERIT, UNAVAILABLE_CHOICE_LABEL, sourceLabels, fallbackNotice, resolvePlan, options, fallbackWarnings, projectRoles, resolveApiRoles, apiOptions, filesForRole, ROLES: Roles.ROLES };
+module.exports = { AUTOMATIC, INHERIT, UNAVAILABLE_CHOICE_LABEL, sourceLabels, fallbackNotice, resolvePlan, findChoice, options, fallbackWarnings, projectRoles, resolveApiRoles, apiOptions, filesForRole, ROLES: Roles.ROLES };

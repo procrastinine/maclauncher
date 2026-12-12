@@ -87,7 +87,9 @@ test('a file dropped on a local-files card registers its path like a chosen file
   try {
     const card = elements(f.harness.render()).find(node => node.props?.['data-runtime-source'] === 'apple');
     let prevented = 0;
-    const event = files => ({ dataTransfer: { files, types: files.length ? ['Files'] : [], dropEffect: 'none' }, preventDefault: () => { prevented++; } });
+    let stopped = 0;
+    const event = files => ({ dataTransfer: { files, types: files.length ? ['Files'] : [], dropEffect: 'none' },
+      preventDefault: () => { prevented++; }, stopPropagation: () => { stopped++; } });
     const over = event([file]); card.props.onDragOver(over);
     assert.equal(over.dataTransfer.dropEffect, 'copy');
     card.props.onDrop(event([]));
@@ -95,6 +97,7 @@ test('a file dropped on a local-files card registers its path like a chosen file
     card.props.onDrop(event([file]));
     assert.deepEqual(registered, ['/Users/example/Downloads/Game_Porting_Toolkit.dmg']);
     assert.equal(prevented, 2);
+    assert.equal(stopped, 2, 'a runtime drop stays out of the window’s game importer');
     elements(f.harness.render()).find(node => node.type === 'button' && node.props.children === 'Register Game Porting Toolkit…').props.onClick();
     assert.deepEqual(registered, ['/Users/example/Downloads/Game_Porting_Toolkit.dmg', undefined], 'the button still opens the chooser');
   } finally { f.harness.close(); }

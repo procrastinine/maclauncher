@@ -86,11 +86,12 @@ test("an unsupported Finder document does not block later imports or retries", a
 });
 
 test("Finder prefers supported game formats and offers common sidecars without taking over macOS apps", () => {
-  const associations = gameFileAssociations(["exe", "pck", "love", "jar", "swf", "html", "json", "app", "exe", "../bad"]);
+  const associations = gameFileAssociations(["exe", "pck", "love", "jar", "swf", "html", "json", "app", "exe", "../bad",
+    "dmg", "tar", "gz", "flatpak", "vst3", "component", "dll", "so"]);
   const primary = associations.find(row => row.rank === "Owner");
   const common = associations.find(row => row.rank === "Alternate");
   assert.deepEqual(primary.ext, ["exe", "jar", "love", "pck", "swf"]);
-  assert.deepEqual(common.ext, ["html", "json"]);
+  assert.deepEqual(common.ext, ["component", "dll", "dmg", "flatpak", "gz", "html", "json", "so", "tar", "vst3"]);
   assert.equal(associations.some(row => row.ext.includes("app")), false);
   assert.equal(primary.role, "Viewer");
 });

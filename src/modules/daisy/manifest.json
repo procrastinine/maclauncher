@@ -1,0 +1,70 @@
+{
+  "id": "daisy",
+  "label": "DAISY",
+  "shortLabel": "DAISY",
+  "family": "native",
+  "gameType": "native",
+  "icon": { "path": "resources/icon.png", "kind": "symbol" },
+  "detection": {
+    "fallback": true,
+    "priority": -90,
+    "extensions": [
+      { "extension": ".appimage", "exclusive": true },
+      { "extension": ".sh", "exclusive": true }
+    ],
+    "inputKinds": ["file", "directory"],
+    "binaryFormats": ["elf"],
+    "fileExtensions": [
+      ".elf", ".x86", ".x86_64", ".appimage", ".deb", ".rpm", ".snap", ".squashfs", ".flatpak", ".flatpakref",
+      ".run", ".sh", ".tar", ".tgz", ".gz", ".xz", ".bz2", ".zst", ".txz", ".tbz2", ".zip", ".msi", ".dmg",
+      ".vst", ".vst3", ".component", ".dll", ".so"
+    ]
+  },
+  "runtime": {
+    "default": "daisy",
+    "providers": ["daisy"],
+    "supported": ["daisy"],
+    "manager": { "daisy": "daisy" },
+    "managerUi": {
+      "daisy": { "tabLabel": "DAISY", "order": 10000, "category": "compatibility", "management": "managed" }
+    },
+    "entries": {
+      "daisy": {
+        "label": "DAISY",
+        "description": "Builds and reuses a Mac app for this program. The first conversion can take several minutes and may download additional tools.",
+        "requirements": "macOS 13 or later · Apple Command Line Tools for conversion",
+        "input": { "fileExtensions": [".exe", ".jar", ".appimage"], "binaryFormats": ["macho-i386", "macho-x86_64", "pe", "elf"], "webContent": true },
+        "uiOrder": 10000,
+        "graphicsHost": "window",
+        "settings": { "defaults": {}, "fields": [] }
+      }
+    }
+  },
+  "supports": { "cheats": false, "cheatsPatcher": false, "saveEditing": false, "saveLocation": false },
+  "settingsDefaults": { "defaultRuntime": "daisy" },
+  "ui": {
+    "infoFields": [
+      { "key": "moduleData.format", "label": "Format" },
+      { "key": "moduleData.executablePath", "label": "Program", "format": "path" }
+    ],
+    "actions": [
+      {
+        "id": "convertPlugin", "label": "Convert", "kind": "primary", "cancellable": true,
+        "hiddenWhen": [{ "key": "moduleData.plugin", "falsy": true }],
+        "resultFields": [{ "key": "directory", "label": "Converted plug-ins", "format": "path" }]
+      },
+      {
+        "id": "revealPlugins", "label": "Reveal", "kind": "secondary", "icon": "folder",
+        "hiddenWhen": [{ "key": "moduleData.plugin", "falsy": true }]
+      }
+    ],
+    "actionGroups": [
+      { "id": "plugins", "label": "Audio plug-ins", "actions": ["convertPlugin", "revealPlugins"],
+        "hiddenWhen": [{ "key": "moduleData.plugin", "falsy": true }],
+        "note": "Convert saves the plug-ins in MacLauncher and opens their folder. Installation in an audio host is separate." }
+    ]
+  },
+  "acknowledgments": [
+    { "label": "DAISY by NullMoth (PolyForm Noncommercial 1.0.0)", "url": "https://github.com/nullmoth/daisy" }
+  ]
+}

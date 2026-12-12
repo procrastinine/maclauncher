@@ -490,6 +490,7 @@ export type RuntimeManagerState = {
   id: string;
   label: string;
   ui?: { groupId?: string; tabLabel?: string; order?: number; sectionLabel?: string; memberOrder?: number;
+    registration?: { id: string; label: string; url: string; sourceLabel: string; registrationLabel: string; description: string };
     /** Sidebar category id from the shared runtime category list. */
     category?: string;
     hidden?: boolean;

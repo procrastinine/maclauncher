@@ -28,7 +28,7 @@ Select a game in your library to open its **inspector**. Its runtime selector li
 
 ## Windows games
 
-A game made with an engine MacLauncher recognizes keeps that engine's game type, even when you import its Windows `.exe`. If the game includes a compatible Windows executable, its runtime list has two kinds of choices: the engine's native runtime, which is the default, and the three WINE runtimes (Sikarugir, CrossOver and WineCX). That works for every game type, however you imported the game; [Games made with other engines](/maclauncher/games/windows/#games-made-with-other-engines) covers the details, including the one exception, a game that lives inside a Mac `.app`. A Windows executable whose engine isn't recognized becomes a *Windows Game*, a game type whose only runtimes are Sikarugir, CrossOver and WineCX.
+A game made with an engine MacLauncher recognizes keeps that engine's game type, even when you import its Windows `.exe`. If the game includes a compatible Windows executable, its runtime list has two kinds of choices: the engine's native runtime, which is the default, and the three WINE runtimes (Sikarugir, CrossOver and WineCX). [DAISY](#daisy) is added when it can convert the executable. That works for every game type, however you imported the game; [Games made with other engines](/maclauncher/games/windows/#games-made-with-other-engines) covers the details, including the one exception, a game that lives inside a Mac `.app`. A Windows executable whose engine isn't recognized becomes a *Windows Game*, a game type whose runtimes are Sikarugir, CrossOver and WineCX, plus DAISY for executables it can convert.
 
 ### Native runtimes
 
@@ -54,10 +54,19 @@ Try it when:
 
 [WineCX](https://github.com/dappermint/winecx-gptk) is dappermint's free WINE runtime, built from CodeWeavers' CrossOver changes on a current WINE release. Like Sikarugir, it's downloaded and set up for you, with a private Windows environment for each game. Unlike Sikarugir, its WINE follows CrossOver's internals, so Apple's D3DMetal, a translator from Direct3D to Metal, can load into it as it does in CrossOver; the D3DMetal itself comes from a version you install in Runtimes. Current releases need macOS 26 or later. Try it when you don't have CrossOver and a game does better on a newer, CrossOver-style WINE. Its requirements and included translators are on the [Windows games](/maclauncher/windows/crossover-and-sikarugir/#winecx) page.
 
+### DAISY
+
+[DAISY](https://github.com/nullmoth/daisy) converts the game's own Windows program into a Mac app the first time you press **Play**, which can take several minutes. The converted game runs as native code, with no WINE and, on Apple Silicon, no Rosetta or FEX. It's offered for x86 and x64 Windows executables, and it can't convert games with kernel anti-cheat, code encrypted by DRM or programs that make machine code while they run. [How games run on a Mac](/maclauncher/background/how-games-run/#daisy-converting-any-program-ahead-of-time) explains the approach.
+
+Try it when:
+
+- the game has no native runtime and doesn't run well in WINE;
+- you'd like the game to run as a native Mac app.
+
 A few game types have tools but no Mac player: BGI / Ethornell, CatSystem2 and Haxe native builds. These games play their Windows executable through a registered CrossOver application when there is one, and through Sikarugir otherwise, and WineCX can be chosen for them as well.
 
 :::tip[Rule of thumb]
-Use the native runtime first. If the game won't start or misbehaves, switch to WINE: CrossOver if you have it, otherwise Sikarugir or WineCX. Each runtime also has its own settings in the inspector, so check those too, for example a WINE game's **Direct3D engine** or locale.
+Use the native runtime first. If the game won't start or misbehaves, switch to WINE: CrossOver if you have it, otherwise Sikarugir or WineCX. If WINE struggles too, try DAISY, which converts the program instead of translating it while it runs. Each runtime also has its own settings in the inspector, so check those too, for example a WINE game's **Direct3D engine** or locale.
 :::
 
 ## Android games

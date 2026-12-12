@@ -1,9 +1,22 @@
 {
   "id": "apple-gptk",
   "kind": "d3d-translator",
-  "label": "Apple Game Porting Toolkit",
+  "label": "Apple D3DMetal (GPTK)",
   "order": 0,
   "upstream": {
     "app": ""
-  }
+  },
+  "included": [
+    {
+      "id": "apple-crossarch",
+      "kind": "cpu-translator",
+      "label": "Apple CrossArch",
+      "engine": "crossarch",
+      "parts": [
+        { "path": "wine/aarch64-windows/libcrossarchitecture.dll", "name": "arm64ec-client" },
+        { "path": "wine/aarch64-unix/libcrossarchitecture.so", "name": "arm64ec-helper" },
+        { "path": "external/CrossArchitecture.framework/CrossArchitecture", "name": "framework" }
+      ]
+    }
+  ]
 }

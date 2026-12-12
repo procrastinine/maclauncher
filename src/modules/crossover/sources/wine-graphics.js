@@ -70,16 +70,14 @@ async function linkFile(source, destination, signal) {
   const stat = await fs.promises.stat(source);
   if (!stat.isFile()) fail("A selected renderer library is unavailable.");
   if (source.endsWith(".dll")) {
-    const handle = await fs.promises.open(source, "r");
-    try {
-      const header = Buffer.alloc(128), coff = Buffer.alloc(24);
-      if ((await handle.read(header, 0, header.length, 0)).bytesRead !== header.length || header.readUInt16LE(0) !== 0x5a4d ||
-        !header.subarray(64).includes(Buffer.from("Wine builtin DLL\0"))) fail("The selected renderer requires a supported Wine builtin DLL package.");
-      const pe = header.readUInt32LE(60), machine = require("../../shared/runtime/binary-compatibility").requiredMachine(path.basename(path.dirname(destination)).replace(/-windows$/, "")) || 0x8664;
-      if (pe < 80 || pe > stat.size - coff.length || (await handle.read(coff, 0, coff.length, pe)).bytesRead !== coff.length ||
-        coff.readUInt32LE(0) !== 0x4550 || BinaryArch.peHeaderFacts(coff).machineCode !== machine || !(BinaryArch.peHeaderFacts(coff).characteristics & 0x2000))
-        fail("A selected renderer DLL does not match its Windows architecture.");
-    } finally { await handle.close(); }
+    const original = await fs.promises.realpath(source);
+    const header = require("../../shared/runtime/pe-exports").readPeExports(original, { headersOnly: true });
+    if (header?.form !== "builtin") fail("The selected renderer requires a supported Wine builtin DLL package.");
+    // ARM64EC can have an AMD64 COFF header. Verify the same hybrid machine
+    // and Wine directory that translator placement used.
+    const { cpuFolder } = require("../../shared/runtime/translator-files");
+    if (!header.isDll || cpuFolder(BinaryArch.inspectBinary(original).machine) !== path.basename(path.dirname(destination)))
+      fail("A selected renderer DLL does not match its Windows architecture.");
   }
   const current = await fs.promises.lstat(destination).catch(error => { if (error.code !== "ENOENT") throw error; return null; });
   if (current) {
@@ -314,11 +312,11 @@ function loadsUnsignedLibraries(install, { readSignature = codesignOutput } = {}
   const facts = loaderFacts(install, readSignature);
   return Boolean(facts && !facts.dyld && facts.libraries);
 }
-// Whether such a module is prepared: the view's Metal shim (runtimeLibraryRoot),
+// Whether such a module is prepared: the view's Metal shim (DXMT or GPTK),
 // or a selected WineVulkan client that carries the graphics libraries' loader.
 // A running Wine session keeps the processes it has.
-function inProcessGraphics(install, { runtimeLibraryRoot, vulkanSelection, environment } = {}) {
-  return Boolean(runtimeLibraryRoot || !environment && vulkanSelection?.graphicsLibraries === true && loadsUnsignedLibraries(install));
+function inProcessGraphics(install, { runtimeLibraryRoot, gptkLibrary, vulkanSelection, environment } = {}) {
+  return Boolean(runtimeLibraryRoot || gptkLibrary || !environment && vulkanSelection?.graphicsLibraries === true && loadsUnsignedLibraries(install));
 }
 // A Wine whose ntdll reads DXMT_RUNTIME_DIR loads <dir>/aarch64-unix/winemetal.so
 // as the Unix side of its Metal library, and its Windows libraries from the
@@ -328,6 +326,19 @@ function inProcessGraphics(install, { runtimeLibraryRoot, vulkanSelection, envir
 // takes winemetal.so's place in a folder of the view and re-exports the
 // runtime's own.
 const RUNTIME_LIBRARY = "maclauncher-winemetal.so";
+function layerLibrary() {
+  try {
+    const file = path.join(require("../../shared/reshade").runtimeRoot(), RUNTIME_LIBRARY);
+    return fs.statSync(file).isFile() ? file : null;
+  } catch { return null; }
+}
+// GPTK's ARM64 Wine Unix modules all use the call table in libd3dshared.
+// Only the private builtin aliases of a publisher loader need the in-process
+// layer. A loader accepting DYLD_INSERT_LIBRARIES uses the usual path.
+function gptkLayerLibrary(install, layout, view, environment) {
+  return !environment && layout.architecture === "arm64" && view?.env?.CX_APPLEGPTK_LIBD3DSHARED_PATH &&
+    loadsUnsignedLibraries(install) ? layerLibrary() : null;
+}
 const runtimeDirectoryReaders = new Map();
 function readsRuntimeDirectory(ntdll) {
   const stat = fs.statSync(ntdll, { bigint: true }), identity = [stat.dev, stat.ino, stat.size, stat.mtimeNs].join(":");
@@ -342,8 +353,8 @@ function runtimeLibraryRoute(install, directory = null) {
   try {
     const engine = engineRoot(install), unixName = wineLayout(install).unixName;
     const runtime = directory || path.join(engine, "lib", "mullion"), base = path.join(runtime, "aarch64-unix", "winemetal.so");
-    const library = path.join(require("../../shared/reshade").runtimeRoot(), RUNTIME_LIBRARY);
-    if (!unixName || !fs.statSync(base).isFile() || !fs.statSync(library).isFile()) return null;
+    const library = layerLibrary();
+    if (!unixName || !fs.statSync(base).isFile() || !library) return null;
     return readsRuntimeDirectory(path.join(engine, "lib", "wine", unixName, "ntdll.so")) ? { runtime, base, library } : null;
   } catch { return null; }
 }
@@ -375,10 +386,15 @@ async function prepareRuntimeLibraryView(route, viewRoot, signal) {
     if (!folder.isDirectory() || folder.name === "aarch64-unix" || folders.has(folder.name)) continue;
     for (const name of fs.readdirSync(path.join(root, folder.name))) if (fs.lstatSync(path.join(root, folder.name, name)).isSymbolicLink()) fs.rmSync(path.join(root, folder.name, name));
   }
-  const unix = path.join(root, "aarch64-unix");
+  await prepareMetalLibrary(route, path.join(root, "aarch64-unix"), "winemetal.so", signal);
+  return root;
+}
+// The shim re-exports the Wine call tables from the library beside it.
+// Keep DXMT and GPTK in separate directories even in a mixed API plan.
+async function prepareMetalLibrary(route, unix, name, signal) {
   ownDirectory(unix);
   await linkRuntimeFile(route.base, path.join(unix, "winemetal-runtime.so"), signal);
-  const library = path.join(unix, "winemetal.so"), wanted = fs.readFileSync(route.library);
+  const library = path.join(unix, name), wanted = fs.readFileSync(route.library);
   let current = null;
   try { current = fs.lstatSync(library).isFile() ? fs.readFileSync(library) : null; } catch {}
   if (!current?.equals(wanted)) {
@@ -387,7 +403,7 @@ async function prepareRuntimeLibraryView(route, viewRoot, signal) {
     require("../../shared/copy-file").cloneOrCopySync(route.library, temporary);
     fs.renameSync(temporary, library);
   }
-  return root;
+  return library;
 }
 async function prepareLoaderView(engine, viewRoot, install, signal, source) {
   const wineRoot = path.join(viewRoot, "wine"), dllRoot = path.join(wineRoot, "lib", "wine");
@@ -415,7 +431,7 @@ async function prepareLoaderView(engine, viewRoot, install, signal, source) {
   // mapping and prevent Wine from reserving the shared user-data address.
   // Either loader runs the game from the Game Mode bundle.
   const unixLoader = path.join(engine, "lib", "wine", layout.unixName, "wine"), separate = fs.existsSync(unixLoader);
-  if (!separate) await cloneLoaderFile(path.join(engine, "lib", "wine", "x86_64-unix", "ntdll.so"), path.join(unix, "ntdll.so"), signal);
+  if (!separate) await cloneLoaderFile(path.join(layout.unixRoot, "ntdll.so"), path.join(unix, "ntdll.so"), signal);
   // A publisher-signed loader runs from its own bundle rather than ours.
   const signedLoader = separate ? publisherLoader(unixLoader) : signedLauncher;
   const gameLoader = signedLoader ? (separate ? signedLoader : executablePath)
@@ -688,7 +704,7 @@ async function prepareGraphicsView({ source = require(".").get("sikarugir"), ins
     ? await Hardware.graphicsHardware(hostInfo, { signal }) : { physicalAppleGPU: hostInfo.physicalAppleGPU === true, source: "not-required" };
   hostInfo.physicalAppleGPU = hardware.physicalAppleGPU;
   if (cameraBridge) capabilities.dxmt = true;
-  const selection = { graphicsBackend: translatorPlan.apiMode ? 'wined3d' : translatorPlan.components["d3d-renderer"].used?.engine || "auto",
+  const selection = { graphicsBackend: translatorPlan.apiMode && !translatorPlan.graphicsPolicy ? "wined3d" : translatorPlan.components["d3d-renderer"].used?.engine || "auto",
     vulkanBackend: translatorPlan.components["vulkan-driver"].used?.engine || "auto", components: [] };
   // The DXMT builds the plan uses; one of them renders the camera route.
   const dxmt = require("../../shared/runtime/translator-roles").usedRenderers(translatorPlan).filter(item => item.engine === "dxmt");
@@ -721,11 +737,15 @@ async function prepareGraphicsView({ source = require(".").get("sikarugir"), ins
   }
   // Every game runs from the private loader view and its Game Mode bundle.
   const loader = await prepareLoaderView(engine, viewRoot, install, signal, source);
-  const runtimeLibrary = !environment && graphicsLayerRoute(install) === "runtime-library" ? runtimeLibraryRoute(install, translatorPlan.graphicsPolicy?.env?.DXMT_RUNTIME_DIR) : null;
+  const runtimeLibrary = !environment && dxmt.length && graphicsLayerRoute(install) === "runtime-library" ? runtimeLibraryRoute(install, translatorPlan.graphicsPolicy?.env?.DXMT_RUNTIME_DIR) : null;
   const runtimeLibraryRoot = runtimeLibrary ? await prepareRuntimeLibraryView(runtimeLibrary, viewRoot, signal) : null;
+  const layer = gptkLayerLibrary(install, layout, translatorView, environment);
+  const gptkLibrary = layer ? await prepareMetalLibrary({ library: layer, base: translatorView.env.CX_APPLEGPTK_LIBD3DSHARED_PATH },
+    path.join(viewRoot, "gptk-runtime"), "maclauncher-gptk.so", signal) : null;
   const dllRoot = loader.dllRoot, dllOverrides = [];
   ownDirectory(dllRoot);
   for (const architecture of [...layout.windows, layout.unixName]) ownDirectory(path.join(dllRoot, architecture));
+  await require("../../shared/runtime/wine-cpu").prepare(translatorPlan.cpu, loader.wineRoot, linkDirectory, signal);
   if (translatorView) {
     // DXMT's NVIDIA libraries join the view only while its DLSS integration is on.
     const dxmtRoots = dxmt.filter(item => item.root && fs.existsSync(item.root)).map(item => fs.realpathSync(item.root)), withheld = new Set();
@@ -791,8 +811,12 @@ async function prepareGraphicsView({ source = require(".").get("sikarugir"), ins
     if (runtimeLibraryRoot) env.DXMT_RUNTIME_DIR = runtimeLibraryRoot;
     env.DYLD_FALLBACK_LIBRARY_PATH = [...translatorView.libraryPaths, env.DYLD_FALLBACK_LIBRARY_PATH].filter(Boolean).join(path.delimiter);
     env.DYLD_FALLBACK_FRAMEWORK_PATH = [...translatorView.frameworkPaths, env.DYLD_FALLBACK_FRAMEWORK_PATH].filter(Boolean).join(path.delimiter);
-    if (Object.keys(translatorView.links).some(name => name.endsWith(".dll"))) env.WINEDLLPATH = [...layout.windows.map(name => path.join(dllRoot, name)), dllRoot, layout.dllRoot].join(path.delimiter);
+    // Wine pairs a builtin in <arch>-windows with its <arch>-unix helper
+    // only when it found the DLL through their common parent.
+    if (translatorPlan.cpu?.used.engine === "crossarch" || Object.keys(translatorView.links).some(name => name.endsWith(".dll")))
+      env.WINEDLLPATH = [dllRoot, ...layout.windows.map(name => path.join(dllRoot, name)), layout.dllRoot].join(path.delimiter);
   }
+  if (translatorPlan.cpu?.used.engine === "crossarch") env.WINE_4K_PAGES = "1";
   signal?.throwIfAborted();
   const writesBuiltinPrefix = !environment || Object.values(translatorPlan?.components || {}).some(row => row.used && !row.inherited && row.used.files.some(file => file.format === 'pe' && file.form === 'builtin'));
   let prepared, restored = false;
@@ -813,12 +837,14 @@ async function prepareGraphicsView({ source = require(".").get("sikarugir"), ins
       await prepared.applyPrefix();
     },
   } : path.isAbsolute(prefixPath || "") && writesBuiltinPrefix ? { applyPrefix: () => registerPrefixLibraries(prefixPath, viewRoot, dllRoot, signal, layout) } : {};
-  const result = { ...selection, ...loader, env, dllOverrides, translatorPlan, ...lifecycle,
+  const prefixLibraries = !environment && publisherSigned(install)
+    ? await require("./wine-builtin").gptkAliases(translatorView, layout, dllRoot, linkFile, signal, gptkLibrary) : [];
+  const result = { ...selection, ...loader, env, dllOverrides, translatorPlan, ...lifecycle, prefixLibraries,
     capabilities, hardware, dlss, componentVersions: capabilities.componentVersions, viewRoot, prefixPath,
-    ...(inProcessGraphics(install, { runtimeLibraryRoot, vulkanSelection, environment }) ? { inProcessGraphics: true } : {}) };
+    ...(inProcessGraphics(install, { runtimeLibraryRoot, gptkLibrary, vulkanSelection, environment }) ? { inProcessGraphics: true } : {}) };
   if (vulkanSelection) Object.defineProperty(result, "vulkanNative", { enumerable: true, get: () => prepared?.native });
   return result;
 }
 
-module.exports = { GRAPHICS_BACKENDS, VULKAN_BACKENDS, VIEW_LAYOUT, publisherSigned, graphicsLayerAttachable, graphicsLayerRoute, loadsUnsignedLibraries, inProcessGraphics, runtimeLibraryRoute, prepareRuntimeLibraryView, gameLoader, keepBundleLoader, gameBundleInfo, prepareGraphicsView, wineVulkanSelection, wineVulkanRuntimeSelection, prepareWineVulkan, prepareWineVulkanView, wineVulkanRequirements, capabilitiesFor,
+module.exports = { GRAPHICS_BACKENDS, VULKAN_BACKENDS, VIEW_LAYOUT, publisherSigned, graphicsLayerAttachable, graphicsLayerRoute, loadsUnsignedLibraries, inProcessGraphics, runtimeLibraryRoute, prepareRuntimeLibraryView, gptkLayerLibrary, gameLoader, keepBundleLoader, gameBundleInfo, prepareGraphicsView, wineVulkanSelection, wineVulkanRuntimeSelection, prepareWineVulkan, prepareWineVulkanView, wineVulkanRequirements, capabilitiesFor,
   __test: { capabilitiesFor, ownDirectory, prepareLoaderView, CORE_DLLS } };

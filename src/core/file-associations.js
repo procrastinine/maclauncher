@@ -2,7 +2,11 @@
 // of those as Open With choices, while giving game-specific formats priority.
 const COMMON_FORMATS = new Set([
   "arc", "cfg", "dat", "def", "dll", "htm", "html", "ini", "json", "key",
-  "py", "scr", "sh", "tjs", "txt", "utf", "zip"
+  "py", "scr", "sh", "tjs", "txt", "utf", "zip",
+  // Disk images, system packages, archives and audio plug-ins keep their
+  // existing handlers. The launcher is another Open With choice.
+  "bz2", "component", "deb", "dmg", "elf", "flatpak", "flatpakref", "gz", "msi", "rpm", "run",
+  "snap", "so", "squashfs", "tar", "tbz2", "tgz", "txz", "vst", "vst3", "xz", "zst"
 ]);
 
 function gameFileAssociations(extensions) {

@@ -23,6 +23,7 @@ Every game in MacLauncher has a game type, such as Ren'Py, Unity or PlayStation 
 | --- | --- |
 | [Desktop engines](/maclauncher/games/desktop-engines/) | [RPG Maker](https://www.rpgmakerweb.com/) (MV and MZ, XP/VX/VX Ace, 2000/2003), WOLF RPG Editor, [Ren'Py](https://www.renpy.org/), [Godot](https://github.com/godotengine/godot), [GameMaker](https://gamemaker.io/), [Unity](https://unity.com/), [LÖVE](https://love2d.org/), [XNA](https://en.wikipedia.org/wiki/Microsoft_XNA)/[FNA](https://fna-xna.github.io/), Java, Flash, and the web game types: Construct, Tyrano, GameMaker HTML5 and Web |
 | [Visual novels](/maclauncher/games/visual-novels/) | KiriKiri, Siglus / RealLive, NScripter, AliceSoft, MAGES., Nitroplus, Minori, FAVORITE / FVP, AI5WIN, VNDS, BGI / Ethornell, CatSystem2 |
+| [DAISY](/maclauncher/games/more/#converting-programs-with-daisy) | Linux programs and packages, Intel Mac apps, Windows executables, Java archives and audio plug-ins |
 | [Windows games through WINE](/maclauncher/games/windows/) | Windows Game, plus the Windows executables of other game types, played through WINE with [Sikarugir](https://github.com/Sikarugir-App/Sikarugir), [CrossOver](https://www.codeweavers.com/crossover/) or [WineCX](https://github.com/dappermint/winecx-gptk) |
 | [Mobile and consoles](/maclauncher/games/mobile-and-consoles/) | Android, iOS / iPadOS, PlayStation 5, Nintendo Switch |
 | [Mac apps, retro and more](/maclauncher/games/more/) | macOS Game (including 32-bit apps), DOS, Doom engine (UZDoom), Build engine (Raze), LucasArts (DREAMM), ScummVM, Infinity Engine, Half-Life (Xash3D FWGS), MUGEN / Ikemen GO, [HashLink](https://hashlink.haxe.org/), Haxe native build, Video |
@@ -38,6 +39,8 @@ The runtime MacLauncher picked then shows in the game's [inspector](/maclauncher
 Wherever there's a native runtime, MacLauncher prefers it. Speed and battery life are part of the reason, since no translation layer sits between the game and your Mac. A native runtime also behaves like a Mac app, so window management, fullscreen, mouse and audio work the way macOS expects; those are exactly the areas where WINE can be erratic. They help, too, when a game's own Mac `.app` fails to open because of signing or packaging problems, since a native runtime can play the same game data anyway.
 
 For games without a native runtime, MacLauncher falls back on three versions of WINE: Sikarugir and WineCX, two free builds that MacLauncher downloads for you, and CrossOver, a paid app from CodeWeavers that packages WINE for the Mac. You can switch between them at any time, and [Choosing a runtime](/maclauncher/background/choosing-a-runtime/) talks through the trade-offs.
+
+[DAISY](/maclauncher/games/more/#converting-programs-with-daisy) is a third kind of choice. Instead of running the game's engine natively or translating the game while it runs, it converts the game's own program into a Mac app ahead of time, so the converted game runs as native code without WINE. It's offered for compatible Windows executables, Java archives and old Intel Mac apps, and it's the runtime for Linux programs. [How games run on a Mac](/maclauncher/background/how-games-run/#daisy-converting-any-program-ahead-of-time) explains how it relates to native runtimes and WINE.
 
 ## Runtimes come from catalogs
 

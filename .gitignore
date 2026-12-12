@@ -5,6 +5,8 @@
 Thumbs.db
 **/Thumbs.db
 AGENTS.md
+# Apple developer downloads supplied for local runtime registration.
+/Game_Porting_Toolkit*.dmg
 *.log
 
 .env

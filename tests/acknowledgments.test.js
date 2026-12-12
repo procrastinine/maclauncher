@@ -23,6 +23,7 @@ test('every registered runtime manager has a linked upstream project in Credits'
     'browser-woditor': 'https://frostyhowl.com/browser-woditor/',
     butterscotch: 'https://github.com/ButterscotchRunner/Butterscotch',
     crossover: 'https://www.codeweavers.com/crossover',
+    daisy: 'https://github.com/nullmoth/daisy',
     dxvk: 'https://github.com/doitsujin/dxvk',
     dxmt: 'https://github.com/3Shain/dxmt',
     'dxvk-nvapi': 'https://github.com/jp7677/dxvk-nvapi',

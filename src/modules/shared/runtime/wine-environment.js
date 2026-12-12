@@ -68,10 +68,10 @@ function readRegistry(text) {
   for (const line of String(text).split(/\r?\n/)) {
     const header = line.match(/^\[([^\]]+)\]/);
     if (header) { section = result[header[1].replace(/\\\\/g, "\\")] ||= Object.create(null); continue; }
-    const item = line.match(/^"((?:\\.|[^"\\])*)"=(.*)$/);
+    const item = line.match(/^(?:"((?:\\.|[^"\\])*)"|@)=(.*)$/);
     if (!section || !item) continue;
     const raw = item[2];
-    section[item[1].replace(/\\(["\\])/g, "$1")] = /^dword:[\da-f]+$/i.test(raw)
+    section[(item[1] || "").replace(/\\(["\\])/g, "$1")] = /^dword:[\da-f]+$/i.test(raw)
       ? parseInt(raw.slice(6), 16) : raw.startsWith('"') && raw.endsWith('"')
         ? raw.slice(1, -1).replace(/\\(["\\])/g, "$1") : raw;
   }

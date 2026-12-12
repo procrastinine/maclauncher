@@ -18,6 +18,8 @@ A Windows executable whose engine MacLauncher doesn't recognize is imported as a
 
 Both x86 and x64 Windows games can be played this way. DOS programs can't, since they go to the DOS emulator [DOSBox Staging](/maclauncher/games/more/) instead, and neither can DLLs, Windows ARM64 executables or installers that need a further installation step.
 
+A compatible Windows executable also offers [DAISY](/maclauncher/games/more/#converting-programs-with-daisy). It converts the game into a Mac app on first launch. The app uses DAISY's own game files and graphics support, independently of WINE settings.
+
 ## Games made with other engines
 
 Plenty of games made with a recognized engine, such as Ren'Py, RPG Maker, Unity, Godot, GameMaker or Construct, also ship a Windows build. Whatever its engine, any game with a working x86 or x64 Windows executable offers the WINE runtimes next to its native runtime, while keeping its engine's game type, default runtime and tools. It doesn't matter whether you imported the folder, the Windows `.exe` or another launcher file, such as a Ren'Py `.sh` script.

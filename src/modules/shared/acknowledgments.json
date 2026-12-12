@@ -565,8 +565,8 @@
     "url": "https://gstreamer.freedesktop.org/"
   },
   {
-    "label": "Apple D3DMetal / Game Porting Toolkit (proprietary)",
-    "url": "https://github.com/Sikarugir-App/Sikarugir/blob/main/D3DMetal/4.0/License.pdf"
+    "label": "Apple Game Porting Toolkit, D3DMetal and CrossArch (proprietary)",
+    "url": "https://developer.apple.com/games/game-porting-toolkit/"
   },
   {
     "label": "Apple Metal toolchain",

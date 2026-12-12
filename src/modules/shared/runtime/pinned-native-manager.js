@@ -765,7 +765,7 @@ function createSingleArchitectureManager({ installationArchitecture, shareDiscov
   // `archiveFile` is a local copy of the release archive added in Runtimes →
   // Components. It replaces the download and must match the catalog's SHA-256;
   // nothing is fetched for it, including package dependencies.
-  async function installVersion({ userDataDir, version, signal, onProgress, logger, sourceDir, replace = false, archiveFile } = {}) {
+  async function installVersion({ userDataDir, version, signal, onProgress, logger, sourceDir, replace = false, archiveFile, confirmRuntimeInstall } = {}) {
     if (process.platform !== "darwin") throw new Error(`${label} installation requires macOS.`);
     loadCatalog(userDataDir);
     const normalized = normalizeVersion(version);
@@ -855,7 +855,7 @@ function createSingleArchitectureManager({ installationArchitecture, shareDiscov
       onProgress?.({ ...progressBytes, detail: "Checking installation…" });
       const preparation = projectPackages && pin.projectPackage ? projectPackages.prepare : prepareInstall;
       const installationMetadata = preparation
-        ? installationEvidence(await preparation({ unpacked, pin, userDataDir, signal, logger, onProgress, resolveDependency: packageDependencies?.resolveDependency, installedDependencies: packageDependencies?.installed })) : undefined;
+        ? installationEvidence(await preparation({ unpacked, pin, userDataDir, signal, logger, onProgress, confirmRuntimeInstall, resolveDependency: packageDependencies?.resolveDependency, installedDependencies: packageDependencies?.installed })) : undefined;
       let installedPin = pin;
       if (installationMetadata?.minimumMacOS !== undefined) {
         const required = installationMetadata.minimumMacOS;

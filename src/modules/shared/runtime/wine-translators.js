@@ -6,6 +6,8 @@ const { systemVersionSync } = require('./bundled-native');
 const warn = require('../graphics-warning');
 const Architecture = require('./architecture');
 const Roles = require('./translator-roles');
+const Cpu = require('./wine-cpu');
+const { acceptsBinary } = require('../../../core/binary-compatibility');
 const Requirements = require('./feature-requirements');
 const Pairing = require('../../../core/runtime-resolution/translator-pairing');
 const ReadPass = require('./read-pass');
@@ -63,10 +65,10 @@ const MACHINE_GAMES = Object.freeze({ 0x14c: '32-bit', 0x8664: '64-bit', 0xaa64:
 // follow the Wine version.
 function includedSummary(install, runtime, { userDataDir, logger } = {}) {
   if (!install || !userDataDir) return '';
-  let included;
+  let included, layout;
   try {
-    included = includedTranslators(install, runtime, { describe: (root, selection) =>
-      Description.cachedTranslator(root, { ...selection, userDataDir, logger }) }).included;
+    ({ included, layout } = includedTranslators(install, runtime, { describe: (root, selection) =>
+      Description.cachedTranslator(root, { ...selection, userDataDir, logger }) }));
   } catch { return ''; }
   // Engines follow one order on every Wine source, newest version first
   // within an engine; Template folders are named when one engine has several
@@ -83,7 +85,9 @@ function includedSummary(install, runtime, { userDataDir, logger } = {}) {
     labels.set(text, group);
     engines.set(value.engine, (engines.get(value.engine) || new Set()).add(text));
   }
-  return [...labels].map(([text, { engine, folders }]) => engines.get(engine).size > 1 && folders.size ? `${text} (${[...folders].join(', ')})` : text).join(' · ');
+  const cpu = Cpu.fexFor(layout, sourceFor(runtime));
+  const versions = [...labels].map(([text, { engine, folders }]) => engines.get(engine).size > 1 && folders.size ? `${text} (${[...folders].join(', ')})` : text);
+  return [...(cpu ? [cpu.label] : []), ...versions].join(' · ');
 }
 function runtimeManagers() {
   const registry = require('../../registry');
@@ -214,7 +218,13 @@ async function optionsInventory(install, runtime, context, dependencies = {}) {
       facts = await inventoryFacts(install, runtime, context, { ...dependencies, managers });
     }
   } else facts = await inventoryFacts(install, runtime, context, { ...dependencies, managers });
-  return inventory(install, runtime, context, { ...dependencies, managers, includedInventory: facts.includedInventory, choices: facts.choices });
+  const input = inventory(install, runtime, context, { ...dependencies, managers, includedInventory: facts.includedInventory, choices: facts.choices });
+  const metal = [...input.included, ...input.choices].filter(item => item.engine === 'd3dmetal');
+  if (metal.length) {
+    const issue = await require('./gptk').windowDriverCompatibility(input.layout);
+    if (issue) input.compatibility = Object.fromEntries(metal.map(item => [item.id, { ...issue }]));
+  }
+  return input;
 }
 // Display inventories are reused within a backend lane until its runtime
 // inventory revision changes, so one selection's status, choices and effects
@@ -320,9 +330,12 @@ async function inventoryFacts(install, runtime, context, dependencies) {
     }
   return { includedInventory, choices };
 }
-function optionsPlan(input, context) {
-  return Plan.resolveApiRoles(Plan.resolvePlan(input), { ...input,
+function optionsPlan(input, context, executableArchitecture) {
+  const plan = Plan.resolveApiRoles(Plan.resolvePlan(input), { ...input,
     selections: Object.fromEntries(Roles.DIRECT3D_ROLES.map(role => [role.id, context.runtimeSettings?.[role.settingsKey]])) });
+  plan.layout = input.layout;
+  plan.cpu = Cpu.resolve(input, sourceFor(input.runtime), context, { executableArchitecture });
+  return plan;
 }
 function requirement(plan, context, { managers = runtimeManagers() } = {}) {
   const engine = plan.requiredTranslators?.[0];
@@ -376,7 +389,7 @@ function settingsForPlan(settings, plan) {
 }
 function withSettings(manifest) {
   const result = structuredClone(manifest);
-  const controls = [{ label: 'Default Direct3D engine', settingsKey: SETTINGS['d3d-renderer'],
+  const controls = [Cpu.role, { label: 'Default Direct3D engine', settingsKey: SETTINGS['d3d-renderer'],
     optionsKey: SETTINGS['d3d-renderer'] + 'Options', description: 'Sets the renderer for Direct3D versions without an override.' },
     ...Roles.ROLES.map(role => ({ ...role, description: role.apis.length ? 'Chooses the installed translator for this Direct3D version. Shared libraries can also update linked Direct3D choices.' :
       role.id === 'vulkan-driver' ? 'Chooses the Vulkan driver used by translators that render through Vulkan.' : "Adds codec plugins to the runtime's video support." }))];
@@ -392,7 +405,7 @@ function withSettings(manifest) {
     schema.fields.splice(Math.max(0, index), 0, ...controls.map(role => {
       return { key: role.settingsKey, type: 'select', label: role.label, optionsAction: 'listRuntimeRoles', optionsKey: role.optionsKey,
         options: [{ value: '', label: sourceFor(runtime).labels.automatic }],
-        inheritFrom: 'environmentReference', inheritanceInOptions: true, section: 'Basic',
+        ...(role === Cpu.role ? {} : { inheritFrom: 'environmentReference', inheritanceInOptions: true }), section: 'Basic',
         description: role.description };
     }));
   }
@@ -408,11 +421,15 @@ function nativeBuildSuffix(description, layout, host) {
   return build ? ` · ${build}` : '';
 }
 function optionLists(install, runtime, context, dependencies = {}) {
-  const input = dependencies.inventory || inventory(install, runtime, context, dependencies), plan = dependencies.plan || Plan.resolvePlan(input);
+  const input = { ...(dependencies.inventory || inventory(install, runtime, context, dependencies)) };
+  const plan = dependencies.plan || Plan.resolvePlan(input);
+  if (input.compatibility) for (const key of ['included', 'choices'])
+    input[key] = input[key].filter(item => input.compatibility[item.id]?.compatible !== false);
   // A Direct3D set with no complete libraries for the game's architecture is not offered.
   const machine = Binary.requiredMachine(dependencies.executableArchitecture);
   if (machine) for (const key of ['included', 'choices']) input[key] = input[key].filter(item => !['d3d-renderer', 'd3d12'].includes(item.component) ||
-    !item.files?.some(file => file.format === 'pe' && file.machine) || item.files.some(file => file.format === 'pe' && file.machine === machine));
+    !item.files?.some(file => file.format === 'pe' && file.machine) ||
+      item.files.some(file => file.format === 'pe' && acceptsBinary(input.layout?.architecture, dependencies.executableArchitecture, 'native', file).accepted));
   if (plan.compatibility) for (const key of ['included', 'choices']) input[key] = input[key].map(item => {
     const files = plan.compatibility[item.id]?.files || plan.compatibility[item.id]?.inspectedFiles || item.files;
     return { ...item, files, ...(['d3d-renderer', 'd3d12'].includes(item.component) && files.some(file => file.format === 'pe') ? { apis: Roles.apisForFiles(files) } : {}) };
@@ -428,7 +445,7 @@ function optionLists(install, runtime, context, dependencies = {}) {
     }
     return [key + 'Options', rows];
   }));
-  return { ...legacy, ...Plan.apiOptions(roles, { ...input,
+  return { ...legacy, ...(plan.cpu ? { [Cpu.role.optionsKey]: plan.cpu.options } : {}), ...Plan.apiOptions(roles, { ...input,
     selections: Object.fromEntries(Roles.DIRECT3D_ROLES.map(role => [role.id, context.runtimeSettings?.[role.settingsKey]])) }) };
 }
 // The settings and Wine installation that decide a translator plan. Rows
@@ -436,7 +453,7 @@ function optionLists(install, runtime, context, dependencies = {}) {
 function planInputs(settings = {}, install) {
   return { wine: [install?.executablePath || null, install?.versionLabel || install?.upstreamVersion || install?.engineVersion || null],
     environmentReference: settings.environmentReference ?? null,
-    settings: Object.fromEntries([SETTINGS['d3d-renderer'], ...Roles.ROLES.map(role => role.settingsKey)].map(key => [key, settings[key] ?? ''])) };
+    settings: Object.fromEntries([SETTINGS['d3d-renderer'], ...Roles.ROLES.map(role => role.settingsKey), Cpu.role.settingsKey].map(key => [key, settings[key] ?? ''])) };
 }
 const samePlanInputs = (recorded, settings, install) => Boolean(recorded) && JSON.stringify(recorded) === JSON.stringify(planInputs(settings, install));
 // Rows recorded at an earlier Play are worded as current rows are.
@@ -456,7 +473,7 @@ function inspectorRows(plan, { host } = {}) {
   // Placed Direct3D libraries switch CrossOver to WineD3D, which then serves
   // every Direct3D API that has no placed library of its own.
   const builtin = plan.builtinRenderer && require('./translator-files').placesDirect3D(plan) ? Description.label(plan.builtinRenderer) : null;
-  return presentInspectorRows(entries.map(([component, key]) => {
+  const rows = entries.map(([component, key]) => {
     const row = plan.components[component], direct3D = Roles.DIRECT3D_ROLES.some(role => role.id === component);
     // A default Direct3D engine without this API, such as DXMT for Direct3D 9,
     // leaves the API to the runtime's automatic choice.
@@ -469,6 +486,8 @@ function inspectorRows(plan, { host } = {}) {
       selected: selected ? Description.label(selected) : row.fallback ? Plan.UNAVAILABLE_CHOICE_LABEL : row.inherited ? 'Inherited' : used === automatic ? automatic : 'Automatic',
       used, reason: row.reason, reasonCode: row.reasonCode, fallback: row.fallback,
       ...(row.conflictRoles?.length ? { conflictRoles: row.conflictRoles } : {}) };
-  }));
+  });
+  if (plan.cpu) rows.push(Cpu.inspectorRow(plan.cpu));
+  return presentInspectorRows(rows);
 }
 module.exports = { SETTINGS, includedTranslators, includedSummary, describedIncluded, managedTranslators, inventory, optionsInventory, optionsPlan, requirement, driverRequirements, resolve, engines, environmentIds, settingsForPlan, wineRoot, withSettings, optionLists, inspectorRows, presentInspectorRows, planInputs, samePlanInputs, environmentContext };

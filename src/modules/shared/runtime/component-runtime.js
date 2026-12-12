@@ -13,6 +13,8 @@ function componentRoot(input, { names, library, entryLibrary }, translator) {
   if (stat.isFile()) return entryLibrary ? path.dirname(fs.realpathSync(input)) : library ? input : path.dirname(input);
   const name = value => value.toLowerCase().replace(/\.framework$/, ""), matches = componentName(names);
   if (matches(path.basename(input))) return input;
+  // An extracted GPTK lib directory owns both its Wine and framework trees.
+  if (matches("redist") && fs.existsSync(path.join(input, "external/D3DMetal.framework")) && fs.existsSync(path.join(input, "wine"))) return input;
   const files = (translator || require("./translator-description").describeTranslator(input, { engine: "dxvk" })).files;
   const real = fs.realpathSync(input);
   let found = null;
@@ -83,7 +85,7 @@ function configure(manager, definition) {
     if (selected !== root) { root = selected; await Description.prepareTranslator(root, facts); }
     return { ...data, root, source };
   };
-  Custom.configure(manager, { async prepare(input, options) {
+  Custom.configure(manager, { ...(definition.rowDetails ? { rowDetails: definition.rowDetails } : {}), async prepare(input, options) {
     return prepareComponent(input, options, await prepareArchive(input, { ...options, names: definition.names, licence: definition.importLicence, component: definition.label }));
   }, inspect(input, context = {}) {
     const { data, userDataDir, verification } = context;
@@ -360,3 +362,5 @@ function holdsComponent(directory, names, depth = 6) {
   return false;
 }
 module.exports.prepareArchive = prepareArchive;
+module.exports.importDmg = importDmg;
+module.exports.confirmLicence = confirmLicence;

@@ -296,7 +296,8 @@ export function runtimeChoiceForQuery(choices: RuntimeTabSection[], query: strin
   const terms = searchable(query).trim().split(/\s+/).filter(Boolean);
   const entry = searchable(entryLabel);
   return choices.find(choice => {
-    const own = searchable([choice.label, choice.managerId, choice.manager.label, choice.section.label].filter(Boolean).join(" "));
+    const own = searchable([choice.label, choice.managerId, choice.manager.label, choice.section.label,
+      choice.manager.ui?.registration?.label].filter(Boolean).join(" "));
     return terms.every(term => own.includes(term) || entry.includes(term)) && terms.some(term => own.includes(term) && !entry.includes(term));
   }) || null;
 }

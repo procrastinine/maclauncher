@@ -74,7 +74,7 @@ function label(value) {
 function displayText(value) { return String(value ?? '').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim(); }
 // Raised when inspectDescription learns new facts, so retained descriptions
 // are prepared again once.
-const DESCRIPTION_FORMAT = 3;
+const DESCRIPTION_FORMAT = 4;
 function inspectionKey(root, options) {
   const { logger, userDataDir, signal, vulkanRequirements, entryPoint, ...selection } = options;
   // A Vulkan driver's description also holds selected-Play measurements;
@@ -207,7 +207,9 @@ function inspectDescription(root, { engine, source, version, component, id, apis
     }))];
   }
   const files = [], visited = new Set(), warnings = [];
+  const gptk = engine === 'd3dmetal' && require('./gptk');
   function visit(file, entry) {
+    if (gptk && entry && gptk.cpuFile(entry.name)) return;
     const framework = file.match(/([^/]+)\.framework\//), required = /\.(?:dll|so|dylib)$/i.test(file) || framework?.[1] === path.basename(file);
     const binary = required || framework && !path.extname(file), json = /\.json$/i.test(file);
     if (entry?.isFile() && !binary && !json) return;
@@ -312,7 +314,9 @@ function inspectDescription(root, { engine, source, version, component, id, apis
   })])];
   const floors = files.flatMap(file => file.macosFloor ? [file.macosFloor] : []);
   for (const warning of warnings) warn(logger, `[translators] ${warning}`);
+  const crossArch = gptk && gptk.inspectCrossArch(root, observe);
   const result = description({ id: id || `${engine}:${root}`, root, component, engine, source, version, apis, form, files,
+    ...(crossArch ? { crossArch } : {}),
     warnings, ...(pluginDirectories === undefined ? {} : { pluginDirectories }),
     macosFloor: floors.sort(compareVersions).at(-1) || null });
   if (!result.version && engine === 'gstreamer') result.version = require('./gstreamer-source').libraryVersion(result);
@@ -354,7 +358,13 @@ function inspectFile(file) {
 function inspectFileFacts(original) {
   const result = {};
   try {
-    const native = readMachOLoadCommands(original, { imports: true });
+    let native;
+    try { native = readMachOLoadCommands(original, { imports: true }); }
+    catch (error) {
+      if (error.code !== 'MACHO_LIMIT') throw error;
+      native = readMachOLoadCommands(original);
+      result.inspectionWarning = `Mach-O imports unavailable: ${error.message}`;
+    }
     return { ...result, realPath: original, format: 'macho', cpuSlices: native.architectures,
       slices: native.slices, macosFloor: native.slices.map(slice => slice.minimumMacOS).filter(Boolean).sort(compareVersions).at(-1) || null };
   } catch (error) {

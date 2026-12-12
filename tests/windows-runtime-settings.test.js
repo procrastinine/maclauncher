@@ -123,7 +123,7 @@ test("Windows runtime status follows the selected provider and reports its reada
     calls.push("sikarugir");
     assert.equal(selectedSettings, settings);
     assert.equal(directory, userDataDir);
-    assert.equal(options, runtimeSettings);
+    assert.deepEqual(options, { ...runtimeSettings, verification: "status" });
     return { ready: true, version: "selected-snapshot", versionLabel: "11.0 · support 1.0.21",
       install: { executablePath: path.join(wineRoot, "bin/wine"), engineRoot: wineRoot, installDir: wineRoot, engineVersion: "11.0_1" } };
   });
@@ -141,4 +141,5 @@ test("Windows runtime status follows the selected provider and reports its reada
   assert.equal(local.version, "local-app");
   assert.equal(local.versionLabel, "26.3");
   assert.deepEqual(calls, ["sikarugir", "crossover"]);
+  assert.deepEqual(runtimeSettings, { graphicsBackend: "dxmt" }, "display verification stays out of the game's settings");
 });

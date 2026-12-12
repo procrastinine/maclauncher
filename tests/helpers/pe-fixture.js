@@ -55,4 +55,39 @@ function peFixture({ is64 = false, version = versionResource(), largeIcon = fals
   return { bytes, raw, peOffset, optional, directories, section, blob: raw + blob };
 }
 
-module.exports = { versionBlock, versionResource, peFixture };
+function importing(names, { is64 = true } = {}) {
+  const f = peFixture({ is64 }), start = 0x800, width = is64 ? 8 : 4;
+  f.bytes.writeUInt16LE(0x2002, f.peOffset + 22); f.bytes.write('Wine builtin DLL\0', 64);
+  if (!names.length) return f;
+  const rva = offset => 0x2000 + offset;
+  let next = start + (names.length + 1) * 20;
+  f.bytes.writeUInt32LE(rva(start), f.directories + 8); f.bytes.writeUInt32LE((names.length + 1) * 20, f.directories + 12);
+  names.forEach((name, index) => {
+    const descriptor = f.raw + start + index * 20, lookup = next, iat = next + width * 2;
+    next += width * 4;
+    f.bytes.writeUInt32LE(rva(lookup), descriptor); f.bytes.writeUInt32LE(rva(iat), descriptor + 16);
+    f.bytes.writeUInt32LE(rva(next), descriptor + 12);
+    f.bytes.write(name + '\0', f.raw + next); next += Buffer.byteLength(name) + 1;
+    for (const offset of [lookup, iat]) {
+      if (is64) f.bytes.writeBigUInt64LE(0x8000000000000001n, f.raw + offset);
+      else f.bytes.writeUInt32LE(0x80000001, f.raw + offset);
+    }
+  });
+  return { ...f, importStart: start };
+}
+
+function hybrid(machine, broken = false, imports = []) {
+  const f = importing(imports), config = 0x200, metadata = 0x400, map = 0x500, base = 0x180000000n;
+  f.bytes.writeUInt16LE(machine, f.peOffset + 4);
+  f.bytes.writeBigUInt64LE(base, f.optional + 24);
+  f.bytes.writeUInt32LE(0x4000, f.optional + 56);
+  f.bytes.writeUInt32LE(0x2000 + config, f.directories + 10 * 8);
+  f.bytes.writeUInt32LE(208, f.directories + 10 * 8 + 4);
+  f.bytes.writeUInt32LE(208, f.raw + config);
+  f.bytes.writeBigUInt64LE(base + BigInt(0x2000 + metadata), f.raw + config + 200);
+  for (const [offset, value] of [[0, 1], [4, 0x2000 + map], [8, 2]]) f.bytes.writeUInt32LE(value, f.raw + metadata + offset);
+  for (const [offset, value] of [[0, broken ? 0x1003 : 0x1000], [4, 16], [8, 0x1101], [12, 16]]) f.bytes.writeUInt32LE(value, f.raw + map + offset);
+  return f.bytes;
+}
+
+module.exports = { versionBlock, versionResource, peFixture, importing, hybrid };

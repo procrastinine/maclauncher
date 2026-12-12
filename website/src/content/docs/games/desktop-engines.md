@@ -104,6 +104,8 @@ In **Runtimes**, each long-term support (LTS) release of Java, from 8 to 25, has
 
 Example games: Slay the Spire.
 
+For an executable JAR, [DAISY](/maclauncher/games/more/#converting-programs-with-daisy) can compile a Mac application ahead of time. The first launch takes longer and later launches start that app directly.
+
 Guide: [Java](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/JAVA.md)
 
 ## Flash

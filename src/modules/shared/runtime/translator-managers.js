@@ -14,9 +14,10 @@ const definitions = {
   vkd3d: { label: "Wine vkd3d", groupId: "directx-vulkan", memberOrder: 4, referenceOnly: true, localOnly: true, names: [], sources: [],
     sourceName: "Wine vkd3d", sourceUrl: "https://gitlab.winehq.org/wine/vkd3d", sourceDescription: "Wine vkd3d copies included with registered Wine runtimes remain in their source runtime." },
   "vkd3d-proton": { label: "vkd3d-proton", groupId: "directx-vulkan", memberOrder: 3, names: ["vkd3d-proton"] },
-  d3dmetal: { label: "D3DMetal", groupId: "directx-metal", memberOrder: 1, names: ["d3dmetal", "apple_gptk", "redist"], importLicence: "Apple Game Porting Toolkit",
-    sources: [{ id: "apple", label: "Apple Game Porting Toolkit", url: "https://developer.apple.com/games/game-porting-toolkit/", delivery: "local-files", registrationLabel: "Register Game Porting Toolkit…",
-      description: "Apple distributes Game Porting Toolkit. Its download may require an Apple account and licence agreement. The downloaded disk image or an extracted folder can be registered here or dropped on this card. D3DMetal is taken from the evaluation environment inside the disk image.", discover: async () => [] }] },
+  d3dmetal: { label: "D3DMetal", sectionLabel: "D3DMetal & CrossArch", groupId: "directx-metal", memberOrder: 1, names: ["d3dmetal", "apple_gptk", "redist"], importLicence: "Apple Game Porting Toolkit",
+    rowDetails: require("./gptk").rowDetails,
+    sources: [{ id: "apple", label: "Apple Game Porting Toolkit (GPTK)", url: "https://developer.apple.com/games/game-porting-toolkit/", delivery: "local-files", registrationLabel: "Register Game Porting Toolkit…",
+      description: "Register or drop the toolkit disk image or extracted folder here. A toolkit that includes CrossArch also adds Apple CrossArch to the x64 CPU translator setting of ARM64 Wine.", discover: async () => [] }] },
   dxmt: { label: "DXMT", groupId: "directx-metal", memberOrder: 0, names: ["dxmt"] },
   gstreamer: { label: "GStreamer codecs", groupId: "codecs", sourceName: "GStreamer", sourceDescription: "GStreamer runtime packages and prepared local codec folders. Included plugins remain with their source Wine runtime.",
     upstreamUrl: "https://gstreamer.freedesktop.org/download/", upstreamLabel: "GStreamer downloads", memberOrder: 30,
@@ -36,7 +37,10 @@ const presentation = {
     "d9vk-upstream": { catalogId: "d9vk", group: dxvkUpstream, variantLabel: "Historical D9VK", engine: "d9vk", componentLabel: "D9VK", description: "Historical D9VK releases published by misyltoad/d9vk. Its Direct3D 9 work was merged into DXVK." },
     "template-dxvk": template("dxvk"), "template-dxvk3": template("dxvk3"), "template-d9vk": template("d9vk") },
   "vkd3d-proton": { "vkd3d-proton-upstream": { catalogId: "upstream", description: "vkd3d-proton releases published by HansKristian-Work/vkd3d-proton. Direct3D 12 requires the Vulkan features used by the selected release; a Vulkan version alone does not establish KosmicKrisp driver support." } },
-  d3dmetal: { "apple-gptk": {}, "template-d3dmetal": { catalogId: "template", label: "Sikarugir Template", component: "d3dmetal" } },
+  // The first download source names the cached catalog, so a new source follows it.
+  d3dmetal: { "apple-gptk": {}, "template-d3dmetal": { catalogId: "template", label: "Sikarugir Template", component: "d3dmetal" },
+    "maclauncher-builds-gptk": { catalogId: "builds", label: "MacLauncher Builds",
+      description: "Apple's Game Porting Toolkit disk images, unchanged, from MacLauncher Builds. Install shows Apple's licence before the copy is kept. A toolkit that includes CrossArch also adds Apple CrossArch to the x64 CPU translator setting of ARM64 Wine." } },
   dxmt: { "dxmt-upstream": { catalogId: "upstream" }, "template-dxmt": { catalogId: "template", label: "Sikarugir Template", component: "dxmt" } }
 };
 definitions.dxmt.managerId = 'sikarugir-graphics-bridge';
@@ -53,7 +57,7 @@ for (const [engine, map] of Object.entries(presentation)) {
   definitions[engine].sourceDeclarations = declared;
   definitions[engine].sources = [...(definitions[engine].sources || []), ...declared.filter(source => source.upstream?.github).map(source => {
     const { catalogId, label = source.label, component = null, ...shown } = map[source.id], patterns = Object.values(source.upstream.assets || {}).map(pattern => new RegExp(pattern, "i"));
-    return [catalogId, label, source.upstream.github, name => patterns.some(pattern => pattern.test(name)), component, shown, source.upstream.prereleases === true];
+    return [catalogId, label, source.upstream.github, name => patterns.some(pattern => pattern.test(name)), component, shown, source.upstream.prereleases === true, source.upstream.tag];
   })];
 }
 let versionOrder;
@@ -72,13 +76,15 @@ function translatorSource(pin) {
   return { kind: template ? "template" : "upstream", id: pin?.catalogSourceId || "upstream",
     label: template ? `Sikarugir ${template}` : repository || "Upstream" };
 }
+// A release number, with a prerelease such as Apple's "4.0_beta_4".
+const VERSION_PATTERN = /v?(\d+(?:\.\d+)+(?:-\d+-g[a-f0-9]+)?(?:[-._]?(?:alpha|beta|rc)(?:[-._]?\d+)?)?[a-z]?)/i;
 function catalogVersion(pin) {
   if (!pin || templateName(pin)) return "";
   const name = assetName(pin?.asset);
   const releaseTag = /\/releases\/tag\/([^/]+)/.exec(pin?.sourceUrl || "")?.[1];
   let release = releaseTag || pin?.upstreamTag || name || pin?.versionLabel || "";
   try { release = decodeURIComponent(release); } catch {}
-  const versionPattern = /v?(\d+(?:\.\d+)+(?:-\d+-g[a-f0-9]+)?(?:[-.]?(?:alpha|beta|rc)\d*)?[a-z]?)/i;
+  const versionPattern = VERSION_PATTERN;
   const declared = [pin.releaseVersion, pin.upstreamTag, pin.version, releaseTag].map(value => {
     const match = versionPattern.exec(String(value || "").trim());
     return match?.index === 0 ? match[1] : null;
@@ -97,7 +103,7 @@ function catalogVersion(pin) {
   if (/\brepack\b/i.test(name)) qualifiers.push(`repack${date ? ` ${date[1]}-${date[2]}-${date[3]}` : ""}`);
   else if (date) qualifiers.push(`${date[1]}-${date[2]}-${date[3]}`);
   if (/\bnative\b/i.test(name)) qualifiers.push("native");
-  return [version, ...qualifiers].filter(Boolean).join(" · ");
+  return [String(version).replace(/_/g, " "), ...qualifiers].filter(Boolean).join(" · ");
 }
 function catalogDescription(pin, source = translatorSource(pin)) {
   return pin ? { version: catalogVersion(pin), source } : {};
@@ -120,17 +126,22 @@ function versionLabel(pin, installed, label, references) {
     component || { engine: label }, catalogDescription(pin), pin?.catalogSourceId));
   return template || catalogVersion(pin);
 }
-function catalogSource([id, label, repository, filter, component, presentation = {}, prerelease = true], projectLabel = component) {
-  const upstream = Upstream.github({ repository, prerelease, allArchitectures: true, recognize: release =>
+// A source with `tag` reads that one release, whose files are its versions.
+function catalogSource([id, label, repository, filter, component, presentation = {}, prerelease = true, tag], projectLabel = component) {
+  const upstream = Upstream.github({ repository, ...(tag ? { tag } : {}), prerelease, allArchitectures: true, recognize: release =>
     (release.assets || []).filter(asset => archiveFormat(asset.name) && (!filter || filter(asset.name)) &&
-      (!component || /^Template-/i.test(asset.name))).map(asset => ({
-        version: (id + "-" + asset.name.replace(/\.(?:tar\.(?:gz|xz|bz2)|t[gx]z|zip|tar)$/i, "")).replace(/[^a-z0-9._-]/ig, "-"),
-        architecture: "universal", label: versionLabel({ asset: { filename: asset.name }, upstreamTag: release.tag_name }, null, projectLabel || label), assets: [asset], details: { component, catalogSourceId: id, releaseVersion: release.tag_name, ...(presentation.engine ? { translatorEngine: presentation.engine } : {}) } })) });
+      (!component || /^Template-/i.test(asset.name))).map(asset => {
+        const releaseVersion = tag && VERSION_PATTERN.exec(asset.name)?.[1] || release.tag_name;
+        return { version: (id + "-" + asset.name.replace(/\.(?:tar\.(?:gz|xz|bz2)|t[gx]z|zip|tar)$/i, "")).replace(/[^a-z0-9._-]/ig, "-"),
+          architecture: "universal", label: versionLabel({ asset: { filename: asset.name }, upstreamTag: release.tag_name, releaseVersion }, null, projectLabel || label), assets: [asset],
+          details: { component, catalogSourceId: id, releaseVersion, ...(presentation.engine ? { translatorEngine: presentation.engine } : {}) } };
+      }) });
   const versionOf = pin => {
     if (templateName(pin)) return templateName(pin).replace(/^Template /, "");
     return VersionOrder().catalogVersion(pin);
   };
-  return { id, label, description: component ? `Managed ${projectLabel} copies taken from a Sikarugir Template release (${component} folder), with the folder's licence and no Wine engine. Copies included with an installed Sikarugir Template stay with it.` : `${label} releases published by ${repository}.`, url: `https://github.com/${repository}/releases`,
+  return { id, label, description: component ? `Managed ${projectLabel} copies taken from a Sikarugir Template release (${component} folder), with the folder's licence and no Wine engine. Copies included with an installed Sikarugir Template stay with it.` : `${label} releases published by ${repository}.`,
+    url: `https://github.com/${repository}/releases${tag ? "/tag/" + encodeURIComponent(tag) : ""}`,
     versionOf, compareEntries: (a, b) => VersionOrder().compareVersions(versionOf(b), versionOf(a)),
     filterEntry: pin => !pin.asset?.filename || !filter || filter(pin.asset.filename),
     ...presentation, discover: async options => upstreamPins(await upstream.discover(options)) };
@@ -149,6 +160,7 @@ function compatibleTranslatorVersion(requested, candidate, install = {}) {
   return major(actual) === requestedMajor;
 }
 
+const NOTICE = /^(?:licen[cs]e|acknowledge?ments?|read ?me|notices?|copying)\b/i;
 function createManager(engine, { dependencies = {} } = {}) {
   const definition = { ...definitions[engine], engine }, catalogSources = definition.sources.map(source => typeof source.discover === "function" ? source : catalogSource(source, definition.label));
   const downloadSource = catalogSources.find(source => source.delivery !== "local-files");
@@ -180,7 +192,11 @@ function createManager(engine, { dependencies = {} } = {}) {
       return Component.inspected(root, definition, { ...supplied, ...(stored ? { translator: Component.withCatalogFacts(
         require('./translator-description').restoreInstallationDescription(root, stored), supplied, runtimeCatalogEntry?.catalogSourceId) } : {}) });
     },
-    prepareInstall({ unpacked, pin }) {
+    async prepareInstall({ unpacked, pin, userDataDir, confirmRuntimeInstall, logger }) {
+      // A downloaded publisher disk image, such as Apple's Game Porting Toolkit,
+      // asks for its licence like a registered one, before the copy is kept.
+      if (definition.importLicence && archiveFormat(pin.asset?.filename) === ".dmg")
+        await Component.confirmLicence(unpacked, definition.importLicence, { userDataDir, confirmRuntimeInstall, logger, component: definition.label });
       const selected = pin.component ? { ...definition, names: [pin.component] } : definition;
       const root = Component.componentRoot(unpacked, selected);
       const resources = path.join(unpacked, "package-resources");
@@ -195,13 +211,21 @@ function createManager(engine, { dependencies = {} } = {}) {
       if (relative) {
         const temporary = path.join(path.dirname(unpacked), "component");
         require("../copy-file").cloneOrCopySync(root, temporary);
-        for (const name of fs.readdirSync(unpacked)) fs.rmSync(path.join(unpacked, name), { recursive: true, force: true });
+        // The publisher's licence and notices stay beside the component.
+        for (const name of fs.readdirSync(unpacked)) if (!NOTICE.test(name) || !fs.lstatSync(path.join(unpacked, name)).isFile())
+          fs.rmSync(path.join(unpacked, name), { recursive: true, force: true });
         fs.renameSync(temporary, path.join(unpacked, definition.names[0]));
       }
       return { translator: stored, files, translatorRelative: relative ? definition.names[0] : "" };
-    }, dependencies: { extractArchive: require("./safe-archive").extractArchive, ...dependencies } });
+    }, dependencies: { extractArchive: (archive, destination, signal) => archiveFormat(archive) === ".dmg"
+      ? Component.importDmg(archive, destination, definition.names, signal) : require("./safe-archive").extractArchive(archive, destination, signal), ...dependencies } });
   manager.translatorEngine = engine;
-  manager.ui = { groupId: definition.groupId, sectionLabel: definition.label, memberOrder: definition.memberOrder, management: "managed" };
+  manager.ui = { groupId: definition.groupId, sectionLabel: definition.sectionLabel || definition.label, memberOrder: definition.memberOrder, management: "managed" };
+  const registration = catalogSources.find(source => source.delivery === "local-files");
+  if (registration) {
+    const { id, label, url, sourceLabel, registrationLabel, description } = registration;
+    manager.ui.registration = { id, label, url, sourceLabel, registrationLabel, description };
+  }
   // A copy's installation or removal does not choose a different preference.
   manager.updateSettingsAfterInstall = () => undefined;
   manager.updateSettingsAfterUninstall = () => undefined;

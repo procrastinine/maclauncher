@@ -12,11 +12,13 @@ The Apple Silicon MacLauncher app, its graphics layer and many of its game engin
 
 macOS 27 is the last release with Rosetta for general Intel Mac apps. With macOS 28, Apple keeps a limited version for some older games that are no longer maintained and depend on Intel frameworks. An Intel Mac runtime that needs general-purpose Rosetta therefore needs a different route. [Apple Support](https://support.apple.com/en-us/102527), [Apple Developer](https://developer.apple.com/news/?id=w5ngl9k2)
 
-## Rosetta and FEX
+## Rosetta and Windows CPU translation
 
 A program needs a processor that understands its instructions and an operating system that answers its requests. Rosetta lets an Intel Mac program run on Apple Silicon while it keeps using macOS. [How games run on a Mac](/maclauncher/background/how-games-run/#what-a-game-actually-needs)
 
 FEX translates x86 and x86-64 instructions. It can do that inside an Apple Silicon host that already supplies the game's system interfaces. For a Windows game, Wine supplies the Windows API. For a PS5 game, AnyPS5 supplies the PS5 libraries. A Mac engine or library that calls macOS directly needs its own Apple Silicon build. [FEX](https://github.com/FEX-Emu/FEX)
+
+[Apple CrossArch](/maclauncher/rosetta/windows-on-apple-silicon/#fex-and-apple-crossarch) does the same job as FEX for 64-bit Windows code. Apple ships it in the Game Porting Toolkit, starting with 4.0 beta 4, and it needs macOS 27 or later. Like FEX, it runs inside an Apple Silicon Wine and translates only the game's code, so Wine and its Mac libraries stay native. A game's **x64 CPU translator** setting picks FEX or CrossArch. 32-bit Windows code and the PS5 runtime keep using FEX.
 
 Explore [Windows games on Apple Silicon](/maclauncher/rosetta/windows-on-apple-silicon/), [PS5 games through FEX](/maclauncher/rosetta/ps5-through-fex/) and [MacLauncher's Apple Silicon builds](/maclauncher/rosetta/apple-silicon-builds/).
 
@@ -28,7 +30,7 @@ The table shows which choices already have a route off Rosetta and which still u
 | --- | --- | --- |
 | CrossOver's Intel Wine | CrossOver builds with ARM64 Wine and FEX | Available in CodeWeavers' ARM64 preview |
 | Sikarugir and WineCX, including their Mac libraries | MetalSharp Wine and Highball Wine offer native Wine with FEX | Alternatives available |
-| Windows games and x86 Windows libraries | FEX translates the Windows code inside Apple Silicon Wine. Compatible ARM64X libraries can run their ARM code directly | Available with Apple Silicon Wine |
+| Windows games and x86 Windows libraries | FEX translates x86 and x64 code. CrossArch is available for x64 code. Compatible ARM64X libraries can run their ARM code directly | Available with Apple Silicon Wine |
 | The Steam bridge's Intel Wine library | The Steam client bridge includes an Apple Silicon `lsteamclient.so` | Available |
 | MacLauncher's WineVulkan scene connection | The arm64 WineVulkan Scene build for MetalSharp Wine 11.20 | Available |
 | Intel Wine helpers for DXMT DLSS forwarding, Streamline camera forwarding and the XeSS GPU host | These particular helper routes use Intel Wine | Rosetta required |

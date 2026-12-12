@@ -1,19 +1,28 @@
 const fs = require('node:fs'), path = require('node:path');
 const { inspectFile } = require('./translator-description');
-const { acceptsBinary } = require('../../../core/binary-compatibility');
+const { logicalName, selectLogicalLibraries } = require('../../../core/logical-libraries');
 const { peArchitecture } = require('../../../core/binary-arch');
 
 // Choose by actual machine/slices, independently of a publisher's folder names.
 // Both compatibility and materialization consume this exact file set.
 function binaryFiles(files, { machine, architecture, requiredPaths = [], integration = 'native' } = {}) {
-  const originals=new Map(), passthrough=[];
-  const binaries=files.map(file=>fs.existsSync(file.path)?inspectFile(file):file).filter(file=>{
-    if(!['pe','macho'].includes(file.format)){passthrough.push(file);return false;}originals.set(file.path,file);return true;
-  }).map(file=>({...file,...(file.format==='pe'?{machine:file.architecture || (typeof file.machine==='number'?peArchitecture(file.machine):file.machine)}:{architectures:file.cpuSlices})}));
-  const result=!architecture&&!machine?{binaries:binaries.filter((file,index,list)=>list.findIndex(other=>other.format===file.format&&path.basename(other.path)===path.basename(file.path))===index),excluded:[]}:require('../../../core/logical-libraries').selectLogicalLibraries({build:{binaries},hostArch:architecture,guestArch:peArchitecture(machine),integration});
-  const selected=[...result.binaries.map(file=>originals.get(file.path)),...passthrough];
-  const missing=result.excluded.map(item=>{const file=[...originals.values()].find(file=>require('../../../core/logical-libraries').logicalName(file)===item.logicalName);return {file,reason:file?(file.format==='pe'?`No PE machine ${peArchitecture(machine)} for `:`No ${architecture} CPU slice for `)+path.basename(file.path):item.reason};});
-  return {files:selected,missing:missing.filter(item=>item.file&&(requiredPaths.includes(item.file.path)||!selected.some(file=>file.format===item.file.format)))};
+  const binaries = [], passthrough = [];
+  for (const entry of files) {
+    const file = fs.existsSync(entry.path) ? inspectFile(entry) : entry;
+    if (file.format === 'pe' || file.format === 'macho') binaries.push(file);
+    else passthrough.push(file);
+  }
+  const guestArch = peArchitecture(machine);
+  const result = selectLogicalLibraries({ build: { binaries }, hostArch: architecture, guestArch, integration });
+  const missing = [];
+  for (const item of result.excluded) {
+    const alternatives = binaries.filter(file => logicalName(file) === item.logicalName);
+    const required = alternatives.find(file => requiredPaths.includes(file.path)), file = required || alternatives[0];
+    if (!required && result.binaries.some(selected => selected.format === file.format)) continue;
+    const reason = file.format === 'pe' ? `No PE machine ${guestArch}` : `No ${architecture} CPU slice`;
+    missing.push({ file, reason: `${reason} for ${path.basename(file.path)}` });
+  }
+  return { files: [...result.binaries, ...passthrough], missing };
 }
 
 module.exports = { binaryFiles };

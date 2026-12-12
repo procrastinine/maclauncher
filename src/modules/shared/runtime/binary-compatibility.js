@@ -127,6 +127,7 @@ function moduleExport(record, name, symbol, visited = new Set(), native = false)
   return unknown ? null : false;
 }
 function libraryExport(record, file, symbol) { return moduleExport(record, file, symbol, new Set(), true); }
+const isVulkanLoader = file => /(?:^|\/)libvulkan(?:\.\d+)*\.dylib$/.test(file.path);
 function compatibility(description, record, { macOSVersion, executableArchitecture } = {}) {
   const warnings = [], machine = requiredMachine(executableArchitecture), expectedUnix = record.layout.architecture;
   const incompatible = reason => ({ compatible: false, reason, warnings });
@@ -137,13 +138,18 @@ function compatibility(description, record, { macOSVersion, executableArchitectu
   }
   const selected = binaryFiles(description.files || [], { machine, architecture: expectedUnix, requiredPaths });
   if (selected.missing.length) return incompatible(selected.missing[0].reason);
+  // A package with a Vulkan loader needs both native libraries. Dropping a
+  // mismatched loader would bind the ICD itself under the loader's name.
+  if (description.component === 'vulkan-driver' && description.files?.some(isVulkanLoader) && !selected.files.some(isVulkanLoader))
+    return incompatible(`The Vulkan loader has no ${expectedUnix} CPU slice.`);
   for (const file of selected.files) {
     if (!fs.existsSync(file.path)) return incompatible(`Required file is missing: ${file.path}`);
     const actual = file;
-    if (actual.format === 'pe' && machine && !acceptsBinary(expectedUnix, peArchitecture(machine), 'native', { ...actual,
-      machine: actual.architecture || (typeof actual.machine === 'number' ? peArchitecture(actual.machine) : actual.machine) }).accepted) return incompatible(`${path.basename(file.path)} has no PE machine for ${executableArchitecture}`);
+    if (actual.format === 'pe' && machine && !acceptsBinary(expectedUnix, peArchitecture(machine), 'native', actual).accepted)
+      return incompatible(`${path.basename(file.path)} has no PE machine for ${executableArchitecture}`);
     if (actual.format !== 'macho') { if (actual.format === 'unknown') warnings.push(`Could not inspect ${file.path}`); continue; }
-    if (expectedUnix && !acceptsBinary(expectedUnix, peArchitecture(machine), 'native', { format: 'macho', architectures: actual.cpuSlices }).accepted) return incompatible(`${path.basename(file.path)} has no ${expectedUnix} CPU slice`);
+    if (expectedUnix && !acceptsBinary(expectedUnix, peArchitecture(machine), 'native', actual).accepted)
+      return incompatible(`${path.basename(file.path)} has no ${expectedUnix} CPU slice`);
     const image = actual.slices.find(slice => slice.architecture === expectedUnix) || actual.slices[0];
     if (macOSVersion && image.minimumMacOS && compareVersions(image.minimumMacOS, macOSVersion) > 0)
       return incompatible(`${path.basename(file.path)} requires macOS ${image.minimumMacOS}`);
@@ -160,4 +166,4 @@ function compatibility(description, record, { macOSVersion, executableArchitectu
   }
   return { compatible: true, reason: null, warnings, files: selected.files };
 }
-module.exports = { wineCompatibilityRecord, completeWineNativeLibraries, compatibility, requiredMachine, moduleExport, resolveNativeDependency, nativeRunPaths, libraryExport };
+module.exports = { wineCompatibilityRecord, completeWineNativeLibraries, compatibility, requiredMachine, moduleExport, resolveNativeDependency, nativeRunPaths, libraryExport, isVulkanLoader };

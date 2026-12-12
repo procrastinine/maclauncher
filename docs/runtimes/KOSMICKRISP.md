@@ -44,6 +44,7 @@ A Vulkan driver and its loader are native macOS libraries, and each must contain
 | --- | --- | --- | --- |
 | CrossOver with Intel Wine | x64 Wine; Rosetta on Apple Silicon | x64 | x64 slice of an x64 or universal library |
 | CrossOver with ARM64 Wine | arm64 Wine; FEX runs the Windows x86-64 code | arm64 | arm64 slice of an arm64 or universal library |
+| MetalSharp Wine and Highball Wine | arm64 Wine with [FEX or CrossArch](WINE.md#x64-cpu-translator) for x64 programs | arm64 | arm64 slice of an arm64 or universal library |
 | Sikarugir | x64 Wine; Rosetta on Apple Silicon | x64 | x64 slice of an x64 or universal library |
 | Sikarugir GPU compute helper, used by XeSS | x64 Wine helper | x64, from the Sikarugir Template | Not used |
 | AnyPS5 | x64 host; Rosetta on Apple Silicon | x64 | x64 slice of an x64 or universal library |

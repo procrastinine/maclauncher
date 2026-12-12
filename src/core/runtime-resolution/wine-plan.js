@@ -7,6 +7,7 @@ const {systemVersionSync}=require('../../modules/shared/runtime/bundled-native')
 const warn=require('../../modules/shared/graphics-warning');
 const Architecture=require('../../modules/shared/runtime/architecture');
 const Roles=require('../../modules/shared/runtime/translator-roles');
+const Cpu=require('../../modules/shared/runtime/wine-cpu');
 const Requirements=require('../../modules/shared/runtime/feature-requirements');
 const {compareRuntimeVersions}=require('../../modules/shared/runtime/pinned-native-manager');
 
@@ -89,8 +90,9 @@ async function resolve(install, runtime, context, { executableArchitecture, host
       ? Description.inspectFile(file) : file) };
   input.included = input.included.map(complete); input.choices = input.choices.map(complete);
   const record = await Binary.wineCompatibilityRecord(install), compatibility = {};
-  for (const description of [...input.included, ...input.choices]) compatibility[description.id] = Binary.compatibility(description, record,
+  const check = description => input.compatibility?.[description.id] || Binary.compatibility(description, record,
     { executableArchitecture, macOSVersion: host.macOSVersion || systemVersionSync() });
+  for (const description of [...input.included, ...input.choices]) compatibility[description.id] = check(description);
   const roleRequested = Roles.DIRECT3D_ROLES.some(role => context.runtimeSettings?.[role.settingsKey]);
   const actual = item => {
     const files = !roleRequested && compatibility[item.id]?.files || item.files.map(file => fs.existsSync(file.path) ? Description.inspectFile(file) : file);
@@ -103,8 +105,7 @@ async function resolve(install, runtime, context, { executableArchitecture, host
       const files = Plan.filesForRole(item, role), primary = files.filter(file => Roles.fileApis(file).some(api => role.apis.includes(api)));
       const imports = new Set(primary.flatMap(file => file.peImports || []));
       const requiredPaths = files.filter(file => primary.includes(file) || imports.has(path.basename(file.path).toLowerCase())).map(file => file.path);
-      return [item.id, Binary.compatibility({ ...item, files, requiredPaths }, record,
-        { executableArchitecture, macOSVersion: host.macOSVersion || systemVersionSync() })];
+      return [item.id, check({ ...item, files, requiredPaths })];
     }))])) : {};
   // The Wine's loader policy can further restrict an included component, but
   // cannot replace measured binary, required-file or native-closure admission.
@@ -137,6 +138,7 @@ async function resolve(install, runtime, context, { executableArchitecture, host
     }
   }
   const plan = { ...Plan.resolvePlan({ ...input, compatibility }), layout: input.layout, compatibility, record,
+    cpu: Cpu.resolve(input, sourceFor(runtime), context, { executableArchitecture, macOSVersion: host.macOSVersion }),
     vulkanLibrarySelector: Boolean(sourceFor(runtime).vulkanLibrarySelector(install)),
     ...(typeof sourceFor(runtime).vulkanLibraryNames === 'function' ? { vulkanLibraryNames: sourceFor(runtime).vulkanLibraryNames(install) } : {}) };
   const vulkan = plan.components['vulkan-driver'];
@@ -239,10 +241,11 @@ async function resolve(install, runtime, context, { executableArchitecture, host
   if (vulkan.used && vulkanRequirements.length)
     vulkan.used = await Description.prepareVulkanFeatures(vulkan.used, vulkanRequirements, context);
   plan.warnings = Plan.fallbackWarnings(plan);
+  if (plan.cpu?.fallback) plan.warnings.push(`The saved x64 CPU translator is unavailable. Using ${plan.cpu.used.label}.`);
   plan.warnings.push(...(plan.components.video.used?.videoPreparation?.warnings || []));
   if (plan.components.d3d12.used?.engine === 'vkd3d-proton' && plan.components['vulkan-driver'].used?.engine !== 'kosmickrisp')
     plan.warnings.push('KosmicKrisp is recommended for vkd3d-proton. The saved selection is being used with the selected Vulkan driver.');
-  const used = value => JSON.stringify([value.apiMode, value.graphicsPolicy?.value, Object.values(value.components).map(row => [row.used?.id, row.used?.engine, row.used?.form, row.used?.root, row.used?.files?.map(file => [file.path, file.machine])]),
+  const used = value => JSON.stringify([value.apiMode, value.graphicsPolicy?.value, value.cpu?.used.id, Object.values(value.components).map(row => [row.used?.id, row.used?.engine, row.used?.form, row.used?.root, row.used?.files?.map(file => [file.path, file.machine])]),
     value.placements?.map(item => [item.file.path, item.file.machine, item.roles])]);
   const previous = context.translatorPlan;
   context.runtimePlan={satisfied:true,provisional:false,selection:plan};
@@ -250,6 +253,7 @@ async function resolve(install, runtime, context, { executableArchitecture, host
   if (previous && used(previous) !== used(plan)) context.invalidateGraphicsPreparation?.();
   for (const warning of plan.warnings) warn(context.logger, `[translators] ${warning}`);
   const uses = plan.apiMode ? [...plan.placements.map(item => item.description), ...['vulkan-driver', 'video'].map(key => plan.components[key].used)] : Object.values(plan.components).map(row => row.used);
+  if (plan.cpu) uses.push(plan.cpu.used);
   const recorded = new Set();
   for (const item of uses) if (item?.managerId) {
     const key = JSON.stringify([item.managerId, item.runtimeVersion, item.architecture, item.variant, item.root]);

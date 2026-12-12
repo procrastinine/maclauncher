@@ -28,6 +28,17 @@ Downloads.fetchUrlBuffer = async url => {
   return { status: 200, headers: {}, body: Buffer.from(JSON.stringify(futureCatalog(projectId))) };
 };
 const offline = () => { throw Object.assign(new Error("Offline test"), { code: "ENOTFOUND" }); };
+// A Builds source that names one release, such as Apple's Game Porting Toolkit
+// images, reads that release; it answers with a version never seen before.
+const Github = require("../src/modules/shared/runtime/github-releases"), releases = [], LATER_RELEASE = "99.0_beta_1";
+Github.fetchGithubRelease = async ({ owner, repo, tag }) => {
+  if (`${owner}/${repo}` !== "procrastinine/maclauncher-builds") offline();
+  releases.push(tag);
+  const name = `Evaluation_environment_for_Windows_games_${LATER_RELEASE}.dmg`;
+  return { tag_name: tag, prerelease: true, html_url: `https://github.com/${owner}/${repo}/releases/tag/${tag}`, assets: [{ name, size: 1,
+    digest: "sha256:" + "e".repeat(64), browser_download_url: `https://github.com/${owner}/${repo}/releases/download/${tag}/${name}` }] };
+};
+Github.resolveGithubTagCommit = async () => "f".repeat(40);
 https.request = https.get = http.request = http.get = offline;
 globalThis.fetch = async () => offline();
 
@@ -48,9 +59,15 @@ test("every Builds runtime lists later hosted versions after Refresh", { skip: p
   const consulted = [];
   for (const [id, manager] of managers) {
     if (typeof manager.refreshCatalog !== "function") continue;
-    const before = requested.length;
+    const before = requested.length, releasesBefore = releases.length;
     await manager.refreshCatalog({ userDataDir, force: true }).catch(() => {});
     const projects = requested.slice(before), state = manager.getState({ userDataDir, settings: {} });
+    if (releases.length > releasesBefore) {
+      consulted.push(id);
+      assert.ok(catalogs(state).some(catalog => catalog.versions?.some(version => version.includes(LATER_RELEASE))),
+        `${id} does not list ${LATER_RELEASE} from the Builds release ${releases.slice(releasesBefore).join(", ")}`);
+      continue;
+    }
     if (!projects.length) {
       assert.ok(!JSON.stringify(state).includes("procrastinine/maclauncher-builds"), `${id} names MacLauncher Builds without reading its catalog`);
       continue;

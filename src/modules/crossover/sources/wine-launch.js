@@ -16,6 +16,7 @@ const Steps = require("./launch-steps");
 const { safeText, dllOverrides } = Steps;
 const Translators = require("../../shared/runtime/wine-translators");
 const TranslatorFiles = require("../../shared/runtime/translator-files");
+const Cpu = require("../../shared/runtime/wine-cpu");
 
 const WINDOWS_VERSIONS = new Set(Object.keys(WineSettings.WINDOWS_VERSIONS));
 
@@ -96,6 +97,8 @@ function buildEnvironment(settings, installation, directory, prefixPath, graphic
   Object.assign(environment, Steps.localeEnvironment(settings));
   environment.WINEDEBUG = settings.wineDebug ? safeText(settings.wineDebug, "Wine debug channels") : existingEnvironment?.environment.WINEDEBUG || "-all";
   Object.assign(environment, translatorEnvironment);
+  // Highball normally starts in 4 KB mode, unless disabled by the parent.
+  if (translatorPlan?.cpu?.used.engine === "crossarch") delete environment.HB_NO_4K_PAGES;
   const dll = dllOverrides(settings, graphics.dllOverrides);
   if (dll) environment.WINEDLLOVERRIDES = dll;
   else delete environment.WINEDLLOVERRIDES;
@@ -156,7 +159,8 @@ function preparationFailureDetails(error) {
 function prefixRuntime(installation, directory, source) {
   const native = source.nativeLibraries(installation), engine = installation.wineRoot || installation.engineRoot || path.dirname(path.dirname(installation.executablePath));
   const gstreamer = native.gstreamer;
-  const env = { DYLD_FALLBACK_LIBRARY_PATH: [path.join(engine, "lib", "wine", "x86_64-unix"), ...native.libraries,
+  const unix = require("../../shared/runtime/wine-layout").wineLayout(installation).unixRoot;
+  const env = { DYLD_FALLBACK_LIBRARY_PATH: [unix || path.join(engine, "lib", "wine", "x86_64-unix"), ...native.libraries,
     ...(gstreamer && !native.libraries.includes(gstreamer.lib) ? [gstreamer.lib] : [])].join(path.delimiter),
     ...(native.frameworks.length ? { DYLD_FALLBACK_FRAMEWORK_PATH: native.frameworks.join(path.delimiter) } : {}),
     GST_REGISTRY_1_0: path.join(directory, "gstreamer-prefix-registry.bin") };
@@ -277,6 +281,10 @@ async function prepareLaunch(entry, context, dependencies = {}) {
     .map(file => ({ path: file, sha256: require("../../shared/runtime/verified-identity").fileDigest(file).sha256 }));
   // Optional graphics helpers change the view, not the Wine engine that prepared the prefix.
   const engineIdentity = crypto.createHash("sha256").update(JSON.stringify(nativeInputs)).digest("hex").slice(0, 20);
+  const layer = require("./wine-graphics").gptkLayerLibrary(selected.install, translatorPlan.layout, translatorView, existingEnvironment);
+  if (layer) nativeInputs.push({ path: layer, sha256: require("../../shared/runtime/verified-identity").fileDigest(layer).sha256 });
+  for (const file of translatorPlan.cpu?.used.files || []) nativeInputs.push({ path: file.path,
+    sha256: require("../../shared/runtime/verified-identity").fileDigest(file.path).sha256 });
   nativeInputs.push(...(vulkanSelection?.inputs || []));
   const identity = crypto.createHash("sha256").update(JSON.stringify(nativeInputs)).digest("hex").slice(0, 20);
   const windowsVersion = settings.windowsVersion || "win10";
@@ -296,12 +304,14 @@ async function prepareLaunch(entry, context, dependencies = {}) {
     environment: existingEnvironment, cameraBridge, vulkanDLSS, vulkanSelection, translatorPlan, translatorView, signal: context.signal, logger: context.logger, onProgress: context.onProgress, executableArchitecture: match.executableArchitecture });
   try {
   Writable.atomicWrite(path.join(viewRoot, "prepared.json"), JSON.stringify({ inputs: [...nativeInputs, { path: path.join(translatorView.root, "prepared.json"), sha256: require("../../shared/runtime/verified-identity").fileDigest(path.join(translatorView.root, "prepared.json")).sha256 }] }) + "\n", { root: viewRoot });
-  if (!existingEnvironment) {
-    await ensurePrefix(selected.install, Environments.privateEnvironment(context.userDataDir, directory, path.relative(directory, prefixPath)), directory, { ...settings, windowsVersion: environmentVersion }, graphics, context,
+  const owned = !existingEnvironment && Environments.privateEnvironment(context.userDataDir, directory, path.relative(directory, prefixPath));
+  if (owned) {
+    await ensurePrefix(selected.install, owned, directory, { ...settings, windowsVersion: environmentVersion }, graphics, context,
       { source, run: dependencies.run, runtimeIdentity: JSON.stringify([selected.version, engineIdentity]) });
     Steps.detachProfileAliases(prefixPath);
   }
-  await TranslatorFiles.applyNativeLibraries(translatorView, prefixPath, { signal: context.signal });
+  await TranslatorFiles.applyNativeLibraries({ native: [...translatorView.native, ...(graphics.prefixLibraries || [])] },
+    prefixPath, { signal: context.signal });
   await graphics.applyPrefix?.();
   context.signal?.throwIfAborted();
   let { environment } = buildEnvironment(settings, selected.install, directory, prefixPath, graphics, { ...dependencies, source, translatorPlan, existingEnvironment, translatorEnvironment });
@@ -335,7 +345,7 @@ async function prepareLaunch(entry, context, dependencies = {}) {
   };
   await require('../temporal/ngx-trust').apply(vulkanDLSS.trust, {
     assertWritable: () => registryEnvironment ? Environments.assertWritableRegistry(registryEnvironment)
-      : Environments.assertPrivateEnvironment(Environments.privateEnvironment(context.userDataDir, directory, path.relative(directory, prefixPath)), directory),
+      : Environments.assertPrivateEnvironment(owned, directory),
     run: runRegistryTool,
   });
   await WineSettings.applyRegistry({ ...context.runtimeSettings, ...settings }, { executable: path.basename(executablePath), ngxCore: vulkanDLSS.enabled === true,
@@ -343,6 +353,7 @@ async function prepareLaunch(entry, context, dependencies = {}) {
     readCurrentRegistry: !registryEnvironment ? async () =>
       (await require("../../shared/runtime/wine-processes").runningState(prefixPath)).running ? null : Environments.registryValues(prefixPath) : undefined,
     assertWritable: registryEnvironment ? () => Environments.assertWritableRegistry(registryEnvironment) : undefined }, runRegistryTool);
+  await Cpu.applyRegistry(translatorPlan.cpu, owned, runRegistryTool);
   const { workingDirectory, windowsExecutablePath, windowsWorkingDirectory } = Steps.gamePaths(entry, prefixPath,
     { originalRoot, gameRoot, executable: match.windowsExecutablePath, executablePath, directory });
   Steps.runtimeDataPath(prefixPath, selected.install);

@@ -1,5 +1,5 @@
 import React from "react";
-import type { DownloadTask, RuntimeRefreshOptions, RuntimeUiState } from "../types";
+import type { DownloadTask, RuntimeManagerState, RuntimeRefreshOptions, RuntimeUiState } from "../types";
 import { isRuntimeVersionInstalled, runtimeVersionTagger, withAvailability } from "../ui-helpers";
 import { cpuLabel } from "../../../../core/cpu-labels.mjs";
 import { installedRuntimeAvailability } from "../../../../core/runtime-install-availability.mjs";
@@ -10,6 +10,7 @@ import { isRuntimeIncluded, runtimeInstallVersion, runtimeCatalogPresentation, r
 
 type Props = {
   managerId: string;
+  registration?: NonNullable<RuntimeManagerState["ui"]>["registration"];
   section: Record<string, any>;
   ui: RuntimeUiState[string];
   busy: boolean;
@@ -34,6 +35,37 @@ type Props = {
   named?: boolean;
 };
 
+// File registration works as soon as the manager is known. A catalog refresh
+// or an inventory read does not have to finish before a file can be chosen.
+export function renderRegistration({ registration, busy, onRegister, pathForFile, onOpenSource, links }:
+  Pick<Props, "busy" | "onRegister" | "pathForFile" | "onOpenSource"> & {
+    registration: Partial<NonNullable<Props["registration"]>> & { id: string }; links?: React.ReactNode;
+  }) {
+  const { id, label, url, sourceLabel, registrationLabel, description } = registration;
+  return <div key={id} className="runtimeSource" data-runtime-source={id}
+    onDragOver={event => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault(); event.stopPropagation();
+      event.dataTransfer.dropEffect = busy || !onRegister ? "none" : "copy";
+    }}
+    onDrop={event => {
+      const file = event.dataTransfer.files?.[0] as (File & { path?: string }) | undefined;
+      const runtimePath = file && (file.path || pathForFile?.(file));
+      if (!runtimePath) return;
+      event.preventDefault(); event.stopPropagation();
+      if (!busy) onRegister?.(runtimePath);
+    }}>
+    <div className="runtimeSourceRow">
+      {label && <span className="runtimeSourceName">{label}</span>}
+      <button type="button" className="btn small" disabled={busy || !onRegister} title={description || undefined}
+        onClick={() => onRegister?.()}>{registrationLabel || "Register custom…"}</button>
+      <span className="runtimeSourceTrail">{url ? <a className="runtimeSourceLink" href={url} title={url}
+        onClick={event => { if (onOpenSource) { event.preventDefault(); onOpenSource(url); } }}>{sourceLabel || "Source"}</a> : links}</span>
+    </div>
+    {description && <div className="dim runtimeAvailability">{description}</div>}
+  </div>;
+}
+
 // A source's own description; nothing is written for it from its URL.
 function sourceDescription(source: Record<string, any>) {
   return typeof source.description === "string" ? source.description.trim() : "";
@@ -46,7 +78,7 @@ function RefreshFailure({ source, error }: { source: Record<string, any>; error:
   </div>;
 }
 
-export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, downloads, onSelect, onInstall, onRefresh, onOpenSource, onRegister, pathForFile, cpuBuildLabels = false, identity = "", links: sectionLinks = [], shownLinks = [], named: namedAlways = false }: Props) {
+export function RuntimeCatalogSources({ managerId, registration, section, ui, busy, variant, downloads, onSelect, onInstall, onRefresh, onOpenSource, onRegister, pathForFile, cpuBuildLabels = false, identity = "", links: sectionLinks = [], shownLinks = [], named: namedAlways = false }: Props) {
   // The automatic CPU is the one Play uses: the launcher's own, or another CPU
   // this Mac runs when the launcher's CPU has no build.
   const defaultArchitecture = section.automaticArchitecture || section.launcherArchitecture || section.catalog?.architecture;
@@ -168,23 +200,11 @@ export function RuntimeCatalogSources({ managerId, section, ui, busy, variant, d
       const linkList = links.length > 0 && <span className="runtimeSourceLinks">
         {links.map(item => <React.Fragment key={item.url}>{link(item.url, item.label)}</React.Fragment>)}
       </span>;
-      // A file or folder dropped on a local-files card is registered like a chosen one.
-      const registerDrop = !sourceBusy && onRegister ? (event: React.DragEvent) => {
-        const file = event.dataTransfer.files?.[0] as (File & { path?: string }) | undefined;
-        const runtimePath = file && (file.path || pathForFile?.(file));
-        if (!runtimePath) return;
-        event.preventDefault(); onRegister(runtimePath);
-      } : undefined;
-      if (source.delivery === "local-files") return <div className="runtimeSource" data-runtime-source={source.id} key={source.id}
-        onDragOver={registerDrop ? event => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } } : undefined}
-        onDrop={registerDrop}>
-        <div className="runtimeSourceRow">
-          {named && <span className="runtimeSourceName">{shownName}</span>}
-          <button className="btn small" disabled={sourceBusy || !onRegister} title={description || undefined}
-            onClick={() => onRegister?.()}>{source.registrationLabel || "Register custom…"}</button>
-          <span className="runtimeSourceTrail">{linkList}</span>
-        </div>
-      </div>;
+      if (source.delivery === "local-files") return renderRegistration({
+        registration: registration && source.id === registration.id ? registration :
+          { id: source.id, label: named ? shownName : undefined, registrationLabel: source.registrationLabel, description },
+        busy: sourceBusy, onRegister, pathForFile, onOpenSource, links: linkList
+      });
       // When one reason keeps every version from installing, such as an application
       // the builds run through that is not installed, it reads once for the
       // source, without a menu of unavailable versions or a disabled Install.

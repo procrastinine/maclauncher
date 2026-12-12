@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadTask, LauncherState, RuntimeManagerState, RuntimeRefreshOptions, RuntimeUiState } from "../types";
 import { resolveRuntimeSections, resolveRuntimeSection } from "../ui-helpers";
 import { DownloadIcon } from "../icons";
+import { renderRegistration } from "./RuntimeCatalogSources";
 import { groupRuntimeManagers, splitRuntimeGroupsByHost, resolveRuntimeTabSelection, runtimeGroupSections, runtimeSectionTabs, runtimeChoiceForQuery, runtimeTabChoice, runtimeRequestPending,
   runtimeTabMovement, runtimeRemovalPresentation, runtimeInstallVersion, runtimeStateLoading,
   managedRuntimeSections, runtimePendingAction, runtimeRefreshPayload, runtimeSourceUiKey, runtimeManagementPresentation } from "./runtime-tabs-model";
@@ -140,7 +141,14 @@ export function RuntimesView(props: RuntimesViewProps) {
   const showRuntimeIdentity = !shaderLibrary && !sectionGroup && !tabStrip && !(activeRuntimeChoices.length > 1 && activeRuntimeIdentity === activeRuntimeChoice?.label);
   const panel = (choices: RuntimeTabSection[], identity: string, options: { showIdentity?: boolean; showDownloads?: boolean; id?: string; lead?: React.ReactNode } = {}) =>
     choices.some(choice => runtimeStateLoading(choice.section))
-      ? <div className="runtimeTabPanel" id={options.id}><div className="runtimePanel"><div className="empty" role="status">Loading…</div></div></div>
+      ? <div className="runtimeTabPanel" id={options.id}><div className="runtimePanel">
+        {choices.map(({ manager, sectionId }) => manager.ui?.registration && renderRegistration({
+          registration: manager.ui.registration, busy: Boolean(uiFor(manager.id).pendingActions?.[sectionId]),
+          onOpenSource, pathForFile: props.getPathForFile,
+          onRegister: props.onRuntimeRegister ? file => props.onRuntimeRegister!(manager.id, sectionId, file) : undefined
+        }))}
+        <div className="empty" role="status">{choices.some(choice => choice.manager.ui?.registration) ? "Reading installed versions…" : "Loading…"}</div>
+      </div></div>
       : <RuntimeSectionModels key={choices.map(choice => choice.id).join("|")} downloadTasks={downloadTasks}
         inputs={choices.map(choice => ({ key: choice.id, manager: choice.manager, section: choice.section, ui: uiFor(choice.managerId) }))}>
         {models => <RuntimeSectionsPanel models={models} handlers={handlers} identity={identity} runtimeManagers={runtimeManagers} {...options} />}
@@ -176,8 +184,8 @@ export function RuntimesView(props: RuntimesViewProps) {
             selectionKey={`${navigationKey ?? 0}:${activeRuntimeChoice?.id || ""}`}
             panelId={`runtime-group-panel-${activeRuntimeGroup?.id || "empty"}`}
             items={runtimeGroups.map(group => ({ id: group.id, label: group.label, heading: group.heading,
-              keywords: group.managers.flatMap(manager => [manager.id, manager.label,
-                ...runtimeGroupSections(group, resolveRuntimeSections).map(choice => choice.label)]) }))}
+              keywords: [...group.managers.flatMap(manager => [manager.id, manager.label, manager.ui?.registration?.label || ""]),
+                ...runtimeGroupSections(group, resolveRuntimeSections).map(choice => choice.label)] }))}
             accessory={<PopoverButton className="runtimeDownloadMenu" buttonClassName="btn iconOnly runtimeDownloadToggle"
               popoverClassName="menuPopover runtimeDownloadDropdown" ariaLabel="Downloads" title="Downloads"
               label={<><DownloadIcon />{downloadTasks.length > 0 && <span className="runtimeDownloadBadge">{downloadTasks.length}</span>}</>}>

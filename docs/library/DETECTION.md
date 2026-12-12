@@ -54,7 +54,7 @@ Because the game path keeps the spelling of the selection, existing library entr
 
 A module can claim an extension exclusively by declaring it in its manifest. The extensions claimed this way are `.swf`, `.jar`, `.love`, `.appimage`, `.pck`, and `.py` and `.sh` launchers. A file with one of them is checked only by the modules that claim it, so an invalid file reports their format error, and web files next to it cannot reclassify it. Claiming a new extension takes only a manifest declaration, with no change to the registry code.
 
-Ren'Py and the native macOS fallback both claim `.sh` and `.py`. A recognized Ren'Py layout wins, and any other shell script, or executable Python file with a shebang, plays natively.
+Ren'Py and the native macOS fallback both claim `.sh` and `.py`. A recognized Ren'Py layout wins. [DAISY](../game-types/DAISY.md) checks `.sh` files for Makeself installers. Other shell scripts and executable Python files with a shebang play natively. A LÖVE AppImage keeps the LÖVE game type. DAISY handles other compatible AppImages.
 
 ### Specific engine checks
 
@@ -70,7 +70,9 @@ Game executables rank above setup, configuration, settings, launcher, uninstalle
 
 ### Fallbacks
 
-Fallback checks classify the inputs that no specific layout or packaged-game check recognizes, so they run only after those checks fail. They run in groups of descending `priority`. Every eligible check in a group runs, and once a group recognizes the game, the weaker groups are skipped. Web content comes first, then the generic macOS game check, then the generic Windows check. A native app built with a specific engine is still handled by that engine's module.
+Fallback checks classify the inputs that no specific layout or packaged-game check recognizes, so they run only after those checks fail. They run in groups of descending `priority`. Every eligible check in a group runs, and once a group recognizes the game, the weaker groups are skipped. Web content comes first, followed by DAISY, the generic macOS game check and the generic Windows check. A native app built with a specific engine is still handled by that engine's module.
+
+[DAISY](../game-types/DAISY.md) checks Linux executable headers, package signatures and plug-in entry points. Compatible Mac applications, Windows games and executable Java archives retain their original game types with DAISY available in the runtime menu.
 
 The macOS fallback accepts these selections:
 

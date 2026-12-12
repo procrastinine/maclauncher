@@ -82,6 +82,10 @@ MacLauncher tracks every Git source it uses as a Git submodule at an exact commi
 
 Several runtimes and tools are not built from source at all and come from their publishers' release downloads: EasyRPG, ScummVM, ScummVM Tools, RFVP, Xash3D FWGS, UZDoom, Raze, DREAMM, Browser Woditor, JPEXS FFDec, Near Infinity and AssetRipper. Each has a version manager that records the exact versions, the downloaded files, checksums and installed license notices.
 
+### DAISY
+
+[DAISY](https://github.com/nullmoth/daisy) is distributed under the PolyForm Noncommercial 1.0.0 license. MacLauncher downloads the publisher's Mac application and keeps its bundled converter and tools together. The [DAISY module](../../src/modules/daisy) chooses the input program and output location. It prepares the generated Mac application for Retina, game network settings and the shared graphics processor. [Conversion and storage](../game-types/DAISY.md) describes how game files and audio plug-ins are handled.
+
 ### mac32
 
 Current macOS cannot launch apps built only for 32-bit Intel. [mac32](https://github.com/Shagulka/mac32) runs them by loading the 32-bit app inside a 64-bit Intel host process and translating its system-library calls. MacLauncher downloads the publisher's releases of mac32 and uses them as published, without building mac32 from source.

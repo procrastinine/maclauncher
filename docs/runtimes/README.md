@@ -53,6 +53,7 @@ The [web runtimes](WEB_RUNTIMES.md) page describes the first three. A game type 
 | Game type | Runtime ids |
 | --- | --- |
 | [32-bit Mac](../game-types/MACOS.md#32-bit-mac) | `mac32` (compatibility runtime for 32-bit Intel Mac apps) |
+| [DAISY](../game-types/DAISY.md) | `daisy` (Mac conversion for compatible Windows, Linux, Java and Intel Mac programs, plus audio plug-in conversion) |
 | [AI5WIN](../game-types/AI5.md) | `ai5` |
 | [AliceSoft](../game-types/ALICESOFT.md) | `system3`, `xsystem35`, `xsystem4` |
 | [Android](../game-types/ANDROID.md) | `klepton` (MacLauncher Android), `macapk`, `aim` |

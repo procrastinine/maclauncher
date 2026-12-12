@@ -160,6 +160,8 @@ test('library work shares availability, runs checks off main, retains previous r
   const flush = () => { if (scheduled) { scheduled = 0; rebuilds++; context.cachedState = context.buildState(); } };
   vm.createContext(context); vm.runInContext(decorateSource, context);
   vm.runInContext(source.slice(source.indexOf('function normalizeGameEntry('), source.indexOf('\nfunction buildModuleLaunchContext(')), context);
+  assert.equal(context.provisionalEntryChecks({ ...games[0], moduleData: { inspectionOnly: true } }, settings).launch, false,
+    'inspection-only inputs stay out of Play while the backend checks the entry');
   const normalize = context.normalizeGameEntry;
   context.normalizeGameEntry = (entry, checkedSettings, precomputed) => {
     assert.ok(precomputed?.checks, 'no module checks run on main'); normalized++;

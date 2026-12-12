@@ -1,4 +1,4 @@
-import type { RuntimeSettingOption } from "../types";
+import type { RuntimeSettingField, RuntimeSettingOption } from "../types";
 
 // Runtime role rows (CPU translators, each Direct3D API, Vulkan, video) come
 // from the launch plan for the game's Wine. The plan decides what this Wine can
@@ -15,10 +15,19 @@ export function isRoleList(choices: Record<string, any> | undefined): boolean {
   return Array.isArray(choices?.roleKeys);
 }
 
-// A role the plan does not use is not shown. Lists without a role inventory
-// keep every field, so other option actions are unchanged.
-export function isRoleFieldShown(choices: Record<string, any> | undefined, fieldKey: string): boolean {
-  return !isRoleList(choices) || choices!.roleKeys.includes(fieldKey);
+// The plan keys role lists by their saved setting. Other providers can supply
+// a separate list name through the field's optionsKey.
+export function choiceListKey(choices: Record<string, any> | undefined, field: RuntimeSettingField): string {
+  return isRoleList(choices) ? field.key : field.optionsKey || field.key;
+}
+
+// A role the plan does not use is not shown. Before any list for this game
+// has arrived, every row shows at once with its saved choice. Older providers
+// can return an explicit option list for a field without a role inventory.
+export function isRoleFieldShown(choices: Record<string, any> | undefined, field: RuntimeSettingField): boolean {
+  if (isRoleList(choices)) return choices!.roleKeys.includes(field.key);
+  if (!choices) return true;
+  return field.optionsAction !== "listRuntimeRoles" || Array.isArray(choices[choiceListKey(choices, field)]);
 }
 
 // A row offers the automatic and environment entries, each usable source (its

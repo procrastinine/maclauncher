@@ -14,7 +14,7 @@ const INVENTORY = "payload.json", MAXIMUM_FILES = 20000, MAXIMUM_INVENTORY_BYTES
 // The version of what installation reads from a Wine tree's binaries, kept in
 // the installation record. A record without one is version 1, which predates
 // the win32u and winevulkan capabilities.
-const INSPECTION_VERSION = 2;
+const INSPECTION_VERSION = 3;
 const MAGIC = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca]);
 const inside = (root, file) => file === root || file.startsWith(root + path.sep);
 const stamp = stat => [stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeMs, stat.ctimeMs].join(":");
@@ -146,8 +146,8 @@ function mentions(file, names) {
   } catch { return {}; }
 }
 function wineCapabilities(wineRoot) {
-  const server = mentions(path.join(wineRoot, "bin", "wineserver"), ["WINEMSYNC", "WINEESYNC"]);
-  const unix = path.join(wineRoot, "lib", "wine", "x86_64-unix");
+  const server = mentions(path.join(wineRoot, fs.existsSync(path.join(wineRoot, "bin/wineserver")) ? "bin" : "MacOS", "wineserver"), ["WINEMSYNC", "WINEESYNC"]);
+  const unix = require("../../shared/runtime/wine-layout").wineLayout({ wineRoot }).unixRoot || path.join(wineRoot, "lib", "wine", "x86_64-unix");
   const loader = mentions(path.join(unix, "ntdll.so"), ["CX_GRAPHICS_BACKEND", "CX_APPLEGPTK_LIBD3DSHARED_PATH"]);
   const graphics = { ...mentions(path.join(unix, "winevulkan.so"), ["CX_LIBVULKAN"]),
     ...Object.fromEntries(Object.entries(mentions(path.join(unix, "win32u.so"), ["CX_LIBVULKAN", "D3DM_VENDOR_ID"])).filter(([, value]) => value)) };

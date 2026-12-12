@@ -4,16 +4,20 @@ function githubAssetDigest(asset) {
   const match = /^sha256:([a-f0-9]{64})$/i.exec(asset?.digest || "");
   return match ? match[1].toLowerCase() : null;
 }
-function createGithubReleaseDiscovery({ owner, repo, mapRelease, assetFilter, includePrerelease = false, allArchitectures = false, maxPages = 5, maxEntries = 500, dependencies = {} }) {
+function createGithubReleaseDiscovery({ owner, repo, tag, mapRelease, assetFilter, includePrerelease = false, allArchitectures = false, maxPages = 5, maxEntries = 500, dependencies = {} }) {
   if (typeof mapRelease !== "function") throw new Error("GitHub runtime catalogs need an engine release mapper.");
   if (typeof allArchitectures !== "boolean") throw new Error("Runtime catalog architecture coverage must be explicit.");
   if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 20 || !Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 2000)
     throw new Error("GitHub runtime catalog limits must use 1–20 pages and 1–2000 entries.");
   const discover = async ({ logger, signal } = {}) => {
-    const [releases, tags] = await Promise.all([
-      (dependencies.fetchGithubReleases || Github.fetchGithubReleases)({ owner, repo, logger, signal, includePrerelease, maxPages, assetFilter, ...(dependencies.request ? { request: dependencies.request } : {}) }),
-      (dependencies.fetchGithubTags || Github.fetchGithubTags)({ owner, repo, signal, maxPages, ...(dependencies.request ? { request: dependencies.request } : {}) })
-    ]);
+    // A source that names one release of a repository with many reads that
+    // release and its commit alone, never the repository's whole release list.
+    const [releases, tags] = tag ? [await (dependencies.fetchGithubRelease || Github.fetchGithubRelease)({ owner, repo, tag, signal,
+      ...(dependencies.request ? { request: dependencies.request } : {}) }).then(release => release.draft || release.prerelease && !includePrerelease ? [] : [release]), []]
+      : await Promise.all([
+        (dependencies.fetchGithubReleases || Github.fetchGithubReleases)({ owner, repo, logger, signal, includePrerelease, maxPages, assetFilter, ...(dependencies.request ? { request: dependencies.request } : {}) }),
+        (dependencies.fetchGithubTags || Github.fetchGithubTags)({ owner, repo, signal, maxPages, ...(dependencies.request ? { request: dependencies.request } : {}) })
+      ]);
     const tagCommits = new Map(tags.map(tag => [tag.name, tag.commit.sha]));
     const revisions = new Map();
     const resolveRevision = release => {

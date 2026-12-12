@@ -14,6 +14,8 @@ The game itself adds requirements through its format and its binary interface (A
 
 A few runtimes are tied to one kind of processor. [Android](../game-types/ANDROID.md), [iOS](../game-types/IOS.md) and [Switch](../game-types/SWITCH.md) games run ARM game code and so require Apple Silicon. HashLink's just-in-time compiler (JIT), by contrast, produces Intel code. The mac32 runtime runs 32-bit Intel applications, and AnyPS5's converter versions run converted Intel game code through Rosetta on Apple Silicon, while its FEX version, which requires Apple Silicon, runs the game's Intel code with FEX inside an Apple Silicon host. These requirements apply to those runtimes alone and leave the rest of the library unaffected. [Processor compatibility](PROCESSOR_COMPATIBILITY.md) lists the processor code of every component.
 
+[DAISY](../game-types/DAISY.md) conversion requires macOS 13 or later and Apple's command line developer tools. It builds for the processor of the current Mac.
+
 ## Graphics
 
 The [graphics layer](../graphics/README.md) runs on Intel and Apple Silicon. Whether a given feature is available depends on the selected package's requirements, the operating-system APIs, the Metal device in the Mac and the renderer's [scene inputs](../graphics/INPUTS_AND_ADAPTERS.md). Features rely on providers such as MetalFX or MLX, and when a provider is unavailable, only the operations that use it are affected.
@@ -63,7 +65,9 @@ Of the two Vulkan drivers, KosmicKrisp requires Apple Silicon and Metal 4, while
 
 ## Windows compatibility runtimes
 
-The [Wine runtimes](WINE.md), CrossOver, Sikarugir and WineCX, run Windows programs in Wine processes. Sikarugir, WineCX and CrossOver's Intel Wine are x86-64 processes and use Rosetta on Apple Silicon, whereas a CrossOver installation with an ARM64 Wine loader runs as an arm64 process. [KosmicKrisp](KOSMICKRISP.md#cpu-builds-and-consumers) lists the graphics libraries that each of them loads.
+Intel builds of the [Wine runtimes](WINE.md), including Sikarugir, WineCX and Intel CrossOver, use Rosetta on Apple Silicon. ARM64 builds of MetalSharp Wine, Highball Wine and CrossOver run natively. In ARM64 Wine the x64 Windows CPU translator is separate from the native graphics libraries. [KosmicKrisp](KOSMICKRISP.md#cpu-builds-and-consumers) lists the graphics libraries for each Wine loader.
+
+Game Porting Toolkit 4.0 beta 4 requires macOS 27 or later for its CrossArchitecture framework and its D3DMetal library set. Both requirements are read from the installed libraries. The FEX included with ARM64 Wine remains available independently of the toolkit.
 
 The Wine engine and each renderer have separate requirements. In Sikarugir, each Wine engine is paired with a Template, a package of the support libraries that the engine needs. MacLauncher reads the requirements from the libraries of the installed renderer, so a newer Template or graphics dependency can raise that renderer's minimum without disabling a compatible Wine engine or another renderer. A downloaded Wine's own minimum comes from the deployment targets of every native image it installs; current WineCX releases require macOS 26. On an older macOS, installation stops before anything is written, and an installed version that needs a newer macOS is listed as unavailable.
 

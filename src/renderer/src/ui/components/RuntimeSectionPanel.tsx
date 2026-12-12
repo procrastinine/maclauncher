@@ -342,7 +342,7 @@ function VersionsBody({ model, handlers, identity, named, runtimeManagers }: {
       </div>;
     })()}
     {!management.local && !section.catalog?.packagesFrom && <RuntimeCatalogSources managerId={manager.id} section={section}
-      identity={identity} links={section.sourceLinks} named={named}
+      identity={identity} links={section.sourceLinks} named={named} registration={manager.ui?.registration}
       cpuBuildLabels={manager.ui?.cpuBuildLabels === true}
       ui={model.ui} busy={model.busy} variant={model.resolvedVariant}
       downloads={model.downloads} onOpenSource={handlers.onOpenSource}

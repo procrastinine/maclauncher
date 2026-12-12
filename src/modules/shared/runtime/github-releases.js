@@ -117,6 +117,18 @@ async function resolveGithubTagCommit({ owner, repo, tag, signal, request = fetc
   throw new Error("GitHub annotated tag chain exceeds its bound.");
 }
 
+// One release of a repository that publishes many, read with a single request.
+async function fetchGithubRelease({ owner, repo, tag, signal, request = fetchUrlBuffer } = {}) {
+  if (!/^[A-Za-z0-9_.-]+$/.test(owner || "") || !/^[A-Za-z0-9_.-]+$/.test(repo || "") ||
+    typeof tag !== "string" || !tag || tag.includes("\0")) throw new Error("Invalid GitHub release lookup.");
+  const response = await request(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`,
+    { headers: { "User-Agent": "maclauncher", "Accept": "application/vnd.github+json" }, signal });
+  if (response.status !== 200) throw new Error(`GitHub release fetch failed (${response.status}) for ${tag}.`);
+  const release = parseJsonResponse(response);
+  if (!release || Array.isArray(release) || release.tag_name !== tag) throw new Error("GitHub returned a different release.");
+  return release;
+}
+
 async function fetchGithubTags({ owner, repo, signal, request = fetchUrlBuffer, maxPages = 5 } = {}) {
   if (!/^[A-Za-z0-9_.-]+$/.test(owner || "") || !/^[A-Za-z0-9_.-]+$/.test(repo || "")) throw new Error("Invalid GitHub tag repository.");
   const headers = { "User-Agent": "maclauncher", "Accept": "application/vnd.github+json" };
@@ -176,6 +188,7 @@ async function fetchGithubLicense({ owner, repo, revision, destination, signal, 
 }
 
 module.exports = {
+  fetchGithubRelease,
   fetchGithubReleases,
   resolveGithubTagCommit,
   fetchGithubTags,

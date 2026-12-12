@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="leaf" x2="0" y2="1">
+      <stop stop-color="#349989"/>
+      <stop offset="1" stop-color="#135655"/>
+    </linearGradient>
+    <ellipse id="petal" cx="32" cy="18" rx="5.5" ry="9.5" fill="#fffcf3"/>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#leaf)"/>
+  <use href="#petal" transform="rotate(0 32 32)"/>
+  <use href="#petal" transform="rotate(45 32 32)"/>
+  <use href="#petal" transform="rotate(90 32 32)"/>
+  <use href="#petal" transform="rotate(135 32 32)"/>
+  <use href="#petal" transform="rotate(180 32 32)"/>
+  <use href="#petal" transform="rotate(225 32 32)"/>
+  <use href="#petal" transform="rotate(270 32 32)"/>
+  <use href="#petal" transform="rotate(315 32 32)"/>
+  <circle cx="32" cy="32" r="9" fill="#f0a32c"/>
+  <circle cx="32" cy="31" r="7" fill="#ffd24b"/>
+</svg>

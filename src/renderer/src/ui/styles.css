@@ -2380,6 +2380,12 @@ select.input:not([multiple]) {
 /* A menu is as wide as its choices, as a native pop-up button is; text fields fill the column. */
 .settingsControl > select.input:not([multiple]) { flex: 0 1 auto; width: auto; min-width: 8rem; }
 
+.roleChoicesHeader { display: grid; gap: 4px; }
+.roleChoicesActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.roleChoicesActions > span { flex: 1 1 15rem; font-size: var(--font-sm); }
+.settingsRow.roleChoiceRow { grid-template-columns: minmax(9rem, 2fr) minmax(0, 3fr); }
+.roleChoiceRow .settingsControl > select.input:not([multiple]) { width: 100%; min-width: 0; }
+
 /* Buttons after a field share one width, so the fields before them end together. */
 .settingsControl > .input + .btn:not(.iconOnly) { min-width: 6.5rem; }
 

@@ -2,7 +2,9 @@
 
 Each game type has inspector tools that read, extract or decompile its data, and they appear as actions in the **Tools** section of the game's inspector. Because the tools belong to the game type, they read the game's original data whichever runtime plays it. This page lists them by game type and describes how they are downloaded and where their output goes; each game-type page describes its own tools in full.
 
-The tools produce four kinds of output:
+The [DAISY audio plug-in tools](../game-types/DAISY.md#audio-plug-ins) build Mac plug-ins in launcher data and reveal them in Finder. Installation in an audio host is separate.
+
+The inspection and extraction tools produce four kinds of output.
 
 - An inspection report describes the original data.
 - An extraction copies stored resources or scripts unchanged.

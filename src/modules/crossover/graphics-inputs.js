@@ -2,7 +2,7 @@
 // of the Windows executable and the launcher's own process.
 // The launcher CPU is the fallback ABI; an installed Wine loader supplies its own slices.
 function architecture(install, hostArchitecture = process.arch, fallback = null) {
-  if (install?.graphicsExecutablePath) {
+  if (install?.graphicsExecutablePath || install?.engineRoot || install?.wineRoot || install?.crossoverRoot) {
     const selected = require("../shared/runtime/wine-layout").wineLayout(install).architecture;
     if (selected) return selected;
   }

@@ -33,7 +33,7 @@ Translators are active projects. DXVK, vkd3d-proton and DXMT publish new release
 
 The Vulkan driver matters just as much. Current releases of DXVK and vkd3d-proton ask for Vulkan features that MoltenVK, the driver CrossOver includes, doesn't have, so they refuse to start on it. MacLauncher's own build of KosmicKrisp adds those features. Paired with a current DXVK or vkd3d-proton, it puts a game on the same graphics path that Valve's [Proton](https://github.com/ValveSoftware/Proton) uses on Linux and the Steam Deck. Direct3D 12 games then reach Direct3D feature level 12_1 through vkd3d-proton, or 12_2 in conformance mode, which [KosmicKrisp](/maclauncher/windows/kosmickrisp/#direct3d-12-games-through-vkd3d-proton) explains.
 
-D3DMetal is a slightly different case. It's part of Apple's [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/), which MacLauncher never builds or hosts. A toolkit you've downloaded yourself can still be used with any game, even when it's newer than the copy inside your CrossOver.
+D3DMetal is a slightly different case. It's part of Apple's [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/), which MacLauncher never builds. Runtimes can download Apple's unchanged toolkit images from MacLauncher Builds, and a toolkit you've downloaded yourself can still be used with any game, even when it's newer than the copy inside your CrossOver.
 
 ## How CXPatcher does it
 

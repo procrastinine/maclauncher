@@ -326,7 +326,7 @@ test('registry metadata exposes manageable production groups while exposing mana
       ['AnyPS5', 'Prosper', 'nxnative', 'MacLauncher Android', 'Mac.apk', 'AIM', 'PlayCover']);
     // One family group holds the nxnative runtime and its native tools for Switch and Switch 2 games.
     assert.deepEqual(['nxnative', 'nxnative-tools'].map(id => section(id).label), ['nxnative', 'nxnative']);
-    assert.deepEqual(groups.filter(group => group.category === 'compatibility').map(group => group.label), ['CrossOver', 'Sikarugir', 'WineCX', 'Highball Wine', 'MetalSharp Wine', 'Steam client bridge', 'Steamworks4j', 'DOSBox', '32-bit Mac']);
+    assert.deepEqual(groups.filter(group => group.category === 'compatibility').map(group => group.label), ['CrossOver', 'Sikarugir', 'WineCX', 'Highball Wine', 'MetalSharp Wine', 'Steam client bridge', 'Steamworks4j', 'DOSBox', '32-bit Mac', 'DAISY']);
     // The Wine runtimes share the Steam client bridge, with Valve's Windows Steam client files as its second managed row.
     assert.deepEqual(runtimeGroupSections(section('maclauncher-steam-bridge'), sections).map(choice => [choice.label, choice.managerId]),
       [['Steam client bridge', 'maclauncher-steam-bridge'], ['Windows Steam client files', 'steam-client-components']]);

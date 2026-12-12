@@ -26,11 +26,11 @@ Importing a folder never picks an arbitrary script from it; a script has to be s
 
 ### Detection order
 
-macOS Game is a fallback, so detection tries it only after engine-specific layouts and [web content](WEB.md) fail to match, and before the generic [Windows Game](WINDOWS.md) check. [Detection](../library/DETECTION.md) describes the full order.
+macOS Game is a fallback, so detection tries it only after engine-specific layouts, [web content](WEB.md) and [DAISY package detection](DAISY.md) fail to match, and before the generic [Windows Game](WINDOWS.md) check. [Detection](../library/DETECTION.md) describes the full order.
 
 ## Play
 
-For an app, Play runs the app's own executable. A selected script or executable runs from its containing folder, and a script runs with its installed interpreter, so shell launchers do not need the executable permission bit. Either way, the game's launch arguments are passed to the selected file.
+With Native macOS selected for an app, Play runs the app's own executable. A selected script or executable runs from its containing folder, and a script runs with its installed interpreter, so shell launchers do not need the executable permission bit. Either way, the game's launch arguments are passed to the selected file.
 
 A script runs in its own process group, which counts as the game's lifetime and is the target for Stop, so a game that keeps running after its launcher script exits is still tracked. A process that starts a new session leaves the group and is not tracked.
 
@@ -58,6 +58,7 @@ The inspector details show the app version, bundle ID and executable.
 | --- | --- |
 | **Native macOS**, default | Apps, scripts and executables that run on current macOS |
 | **32-bit Mac** | Apps whose executable is i386 only |
+| [DAISY](DAISY.md) | Converts 32-bit Intel apps and, on Apple silicon, Intel-only 64-bit apps into Mac apps for the current processor |
 
 ### Native macOS
 

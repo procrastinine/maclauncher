@@ -1,0 +1,8 @@
+{
+  "path": "resources/icon.png",
+  "kind": "symbol",
+  "source": "MacLauncher owned artwork",
+  "license": "Project license",
+  "changes": "Original category symbol, rendered from icon.svg",
+  "sha256": "da61a86d9faed8a5d45e82550c36ef02e401305a29cc566e28fb501890bcd43b"
+}

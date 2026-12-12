@@ -197,7 +197,10 @@ function createBackendOperations({ userDataDir, appInfo = {}, registry = Modules
   async function reportRuntimeStates(settings, ids, { prepare = true } = {}) {
     const localPreparations = [], referenceStates = new Map();
     let deferred = false;
-    for (const manager of managers) {
+    // Start local registration reads early so already imported files appear
+    // alongside their controls while unrelated catalogs are still being read.
+    const ordered = ids?.length ? managers : [...managers].sort((a, b) => Number(!!b.ui?.registration) - Number(!!a.ui?.registration));
+    for (const manager of ordered) {
       if (ids?.length && !ids.includes(manager.id) && !manager.referenceManagerIds?.some(id => ids.includes(id)) || typeof manager.getState !== "function") continue;
       if (typeof manager.prepareLocalState === "function" && prepare) {
         localPreparations.push(Promise.resolve().then(() => manager.prepareLocalState({...context(settings), settings: settings?.runtimes?.[manager.id], referenceStates}))
@@ -382,7 +385,8 @@ function createBackendOperations({ userDataDir, appInfo = {}, registry = Modules
           },
           chooseImportPath: () => {
             if (action === "registerCustom") return callHost("chooseImportPath", {
-              label: `Register ${manager.label || manager.id}`, kinds: ["file", "directory"], extensions: [], buttonLabel: "Register"
+              label: manager.ui?.registration?.registrationLabel?.replace(/…$/, "") || `Register ${manager.label || manager.id}`,
+              kinds: ["file", "directory"], extensions: [], buttonLabel: "Register"
             });
             const state = managerState(manager, launcher.loadSettings());
             const catalog = state.sections?.find(section => section.id === (payload?.sectionId || "default"))?.catalog || state.catalog || {};

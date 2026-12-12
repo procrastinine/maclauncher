@@ -76,7 +76,13 @@ function applyPolicy(plan, { selections = {}, included = [], filesForRole }) {
   if (!policy) return false;
   const component = id => included.find(item => item.included && item.embedId === id) || null;
   const lanesOf = value => (policy.values.find(entry => entry.value === value)?.lanes || []).map(component).filter(Boolean);
-  const chosen = role => ![undefined, null, '', AUTOMATIC, INHERIT].includes(selections[role.id]) && Boolean(plan.components[role.id]?.used);
+  const chosen = role => {
+    const row = plan.components[role.id];
+    // A projected role follows an explicit default Direct3D engine. Give it
+    // the same loader value as the same engine chosen on that API's own row.
+    const value = row?.projected ? row.value : selections[role.id];
+    return Boolean(row?.used && value && ![AUTOMATIC, INHERIT].includes(value));
+  };
   const builtin = (item, role) => filesForRole(item, role).some(file => file.format === 'pe' && file.form === 'builtin' &&
     Roles.fileApis(file).some(api => role.apis.includes(api)));
   const replacedByDefault = role => lanesOf(policy.default).some(item => covers(item, role));
@@ -84,7 +90,10 @@ function applyPolicy(plan, { selections = {}, included = [], filesForRole }) {
     if (!chosen(role)) return null;
     const row = plan.components[role.id], own = ownValue(policy, row.used) || !row.fallback && directoryValue(policy, row.used);
     if (own) return own.value;
-    return !row.fallback && row.used.included && !isLane(policy, row.used) && replacedByDefault(role) && builtin(row.used, role) ? policy.builtins : null;
+    // GPTK has its own Unix module for each builtin. Its private Wine
+    // mappings need the normal builtin lookup, without Mullion redirection.
+    const normalLookup = row.used.included || row.used.engine === 'd3dmetal';
+    return !row.fallback && normalLookup && !isLane(policy, row.used) && replacedByDefault(role) && builtin(row.used, role) ? policy.builtins : null;
   };
   const first = PRECEDENCE.find(demand);
   if (!first) return false;

@@ -3,34 +3,13 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const PE = require('../src/modules/shared/runtime/pe-exports');
 const Description = require('../src/modules/shared/runtime/translator-description');
 const Component = require('../src/modules/shared/runtime/component-runtime');
-const { peFixture } = require('./helpers/pe-fixture');
+const { hybrid, importing } = require('./helpers/pe-fixture');
 
 function fixture(t, name, bytes) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'translator-imports-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, name); fs.writeFileSync(file, bytes); return { root, file };
 }
-function importing(names, { is64 = true } = {}) {
-  const f = peFixture({ is64 }), start = 0x800, width = is64 ? 8 : 4;
-  f.bytes.writeUInt16LE(0x2002, f.peOffset + 22); f.bytes.write('Wine builtin DLL\0', 64);
-  if (!names.length) return f;
-  const rva = offset => 0x2000 + offset;
-  let next = start + (names.length + 1) * 20;
-  f.bytes.writeUInt32LE(rva(start), f.directories + 8); f.bytes.writeUInt32LE((names.length + 1) * 20, f.directories + 12);
-  names.forEach((name, index) => {
-    const descriptor = f.raw + start + index * 20, lookup = next, iat = next + width * 2;
-    next += width * 4;
-    f.bytes.writeUInt32LE(rva(lookup), descriptor); f.bytes.writeUInt32LE(rva(iat), descriptor + 16);
-    f.bytes.writeUInt32LE(rva(next), descriptor + 12);
-    f.bytes.write(name + '\0', f.raw + next); next += Buffer.byteLength(name) + 1;
-    for (const offset of [lookup, iat]) {
-      if (is64) f.bytes.writeBigUInt64LE(0x8000000000000001n, f.raw + offset);
-      else f.bytes.writeUInt32LE(0x80000001, f.raw + offset);
-    }
-  });
-  return { ...f, importStart: start };
-}
-
 test('Direct3D PE imports report actual DXGI and thunk dependencies without inventing D3D9 companions', t => {
   const nine = fixture(t, 'd3d9.dll', importing([]).bytes), eleven = fixture(t, 'd3d11.dll', importing(['DXGI.dll', 'winemetal.dll', 'KERNEL32.dll']).bytes);
   const noCompanions = Description.inspectFile({ path: nine.file }), companions = Description.inspectFile({ path: eleven.file });
@@ -109,22 +88,88 @@ test('incomplete DOS/COFF prefixes stay unknown while recognized malformed hybri
   assert.throws(()=>Description.inspectFile({path:coffOnly.file}),/outside file bounds/,'a complete recognized COFF header still reaches structural validation');
   const truncatedSection=fixture(t,'section-truncated.dll',f.bytes.subarray(0,f.raw-1));
   assert.equal(Description.inspectFile({path:truncatedSection.file}).format,'unknown');
-  for(const machine of [0xaa64,0xa641,0xa64e]) {
-    function hybrid(broken) {
-      const f=importing([]),config=0x200,metadata=0x400,map=0x500,base=0x180000000n;
-      f.bytes.writeUInt16LE(machine,f.peOffset+4);f.bytes.writeBigUInt64LE(base,f.optional+24);f.bytes.writeUInt32LE(0x4000,f.optional+56);
-      f.bytes.writeUInt32LE(0x2000+config,f.directories+10*8);f.bytes.writeUInt32LE(208,f.directories+10*8+4);
-      f.bytes.writeUInt32LE(208,f.raw+config);f.bytes.writeBigUInt64LE(base+BigInt(0x2000+metadata),f.raw+config+200);
-      for(const[offset,value]of [[0,1],[4,0x2000+map],[8,2]])f.bytes.writeUInt32LE(value,f.raw+metadata+offset);
-      for(const[offset,value]of [[0,broken?0x1003:0x1000],[4,16],[8,0x1101],[12,16]])f.bytes.writeUInt32LE(value,f.raw+map+offset);
-      return f.bytes;
-    }
-    const valid=fixture(t,'hybrid-'+machine+'.dll',hybrid(false));
+  for(const machine of [0xaa64,0xa641,0xa64e,0x8664]) {
+    const valid=fixture(t,'hybrid-'+machine+'.dll',hybrid(machine));
     assert.equal(PE.readPeExports(valid.file,{headersOnly:true}).machine,machine,'the canonical section validator retains the declared hybrid machine');
-    const facts=Description.inspectFile({path:valid.file});assert.equal(facts.format,'pe');assert.deepEqual(facts.codeArchitectures,['arm64','arm64ec']);assert.equal(facts.architecture,machine===0xa641?'arm64ec':'arm64x');
-    const truncated=fixture(t,'truncated-hybrid-'+machine+'.dll',hybrid(false).subarray(0,f.raw+0x600));
+    const facts=Description.inspectFile({path:valid.file});assert.equal(facts.format,'pe');assert.deepEqual(facts.codeArchitectures,['arm64','arm64ec']);assert.equal(facts.architecture,[0xa641,0x8664].includes(machine)?'arm64ec':'arm64x');
+    const truncated=fixture(t,'truncated-hybrid-'+machine+'.dll',hybrid(machine).subarray(0,f.raw+0x600));
     assert.equal(Description.inspectFile({path:truncated.file}).format,'unknown','available CHPE facts do not excuse a truncated declared raw section');
-    const invalid=fixture(t,'malformed-'+machine+'.dll',hybrid(true));
+    const invalid=fixture(t,'malformed-'+machine+'.dll',hybrid(machine,true));
     assert.throws(()=>Description.inspectFile({path:invalid.file}),/unknown CHPE code type/,'recognized malformed hybrid cannot become unknown/usable');
   }
+});
+
+test('x64 games use D3DMetal hybrid DLLs only with the ARM64 Wine loader', async t => {
+  const Binary = require('../src/modules/shared/runtime/binary-compatibility');
+  const Files = require('../src/modules/shared/runtime/translator-files');
+  const Graphics = require('../src/modules/crossover/sources/wine-graphics');
+  const { wineLayout } = require('../src/modules/shared/runtime/wine-layout');
+  const { image, ARM64, X64 } = require('./fixtures/macho-image');
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hybrid-renderer-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, bytes) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, bytes); return file; };
+  const toolkit = path.join(root, 'redist', 'lib', 'wine');
+  for (const [folder, cpu] of [['aarch64', ARM64], ['x86_64', X64]]) {
+    for (const [name, header] of [['d3d11', 0xaa64], ['dxgi', 0x8664]]) {
+      put(path.join(toolkit, folder + '-windows', name + '.dll'), cpu === ARM64 ? hybrid(header) : importing([]).bytes);
+      put(path.join(toolkit, folder + '-unix', name + '.so'), image({ cpu }));
+    }
+  }
+  const item = Description.describeTranslator(toolkit, { engine: 'd3dmetal' });
+  for (const [folder, cpu] of [['aarch64', ARM64], ['x86_64', X64]]) {
+    const engineRoot = path.join(root, folder), wine = path.join(engineRoot, 'lib/wine');
+    const install = { engineRoot, executablePath: put(path.join(engineRoot, 'bin/wine'), image({ cpu, fileType: 2 })),
+      serverPath: put(path.join(engineRoot, 'bin/wineserver'), image({ cpu, fileType: 2 })) };
+    put(path.join(engineRoot, 'share/wine/nls/c_932.nls'), 'locale');
+    put(path.join(wine, folder + '-unix/wine'), image({ cpu, fileType: 2 }));
+    put(path.join(wine, folder + '-unix/ntdll.so'), image({ cpu }));
+    for (const name of ['ntdll', 'apisetschema'])
+      put(path.join(wine, folder + '-windows', name + '.dll'), cpu === ARM64 ? hybrid(0xaa64) : importing([]).bytes);
+    const layout = wineLayout(install);
+    const check = (files, guest) => Binary.compatibility({ ...item, files }, { layout, modules: {} }, { executableArchitecture: guest });
+    const checked = check(item.files, 'x64');
+    assert.equal(checked.compatible, true, checked.reason);
+    assert.equal(checked.files.length, 4);
+    assert.ok(checked.files.every(file => file.relative.startsWith(folder + '-')));
+    assert.equal(check(item.files.slice().reverse(), 'x64').files.every(file => file.relative.startsWith(folder + '-')), true);
+    assert.equal(check(item.files, 'i386').compatible, false);
+    const hybridOnly = item.files.filter(file => file.architecture === 'arm64x');
+    assert.equal(check(hybridOnly, 'arm64').compatible, cpu === ARM64);
+    assert.equal(check(hybridOnly, 'x64').compatible, cpu === ARM64);
+    const translatorPlan = { layout, components: { 'd3d-renderer': { used: item }, 'vulkan-driver': {} },
+      compatibility: { [item.id]: checked } };
+    const translatorView = await Files.prepareTranslatorFiles(translatorPlan, { layout, userDataDir: path.join(root, 'views') });
+    const source = { id: 'sample', nativeLibraries: () => ({ libraries: [], frameworks: [] }) };
+    const view = await Graphics.prepareGraphicsView({ source, install, translatorPlan, translatorView, viewRoot: path.join(root, 'view-' + folder) });
+    assert.deepEqual(view.dllOverrides.sort(), ['d3d11=b', 'dxgi=b']);
+    for (const file of checked.files) assert.equal(fs.realpathSync(path.join(view.dllRoot, file.relative)), file.path);
+    const opposite = cpu === ARM64 ? 'x86_64' : 'aarch64';
+    const wrong = { ...translatorView, links: { [`lib/wine/${folder}-windows/dxgi.dll`]: path.join(toolkit, opposite + '-windows/dxgi.dll') } };
+    await assert.rejects(Graphics.prepareGraphicsView({ source, install, translatorPlan, translatorView: wrong,
+      viewRoot: path.join(root, 'wrong-' + folder) }), /does not match its Windows architecture/);
+  }
+});
+
+test('ARM64X and ARM64EC share DXGI dependencies and the same Wine placement directory', t => {
+  const Pairing = require('../src/core/runtime-resolution/translator-pairing');
+  const Plan = require('../src/core/runtime-resolution/translator-plan');
+  const { root } = fixture(t, 'd3d11.dll', hybrid(0xaa64));
+  fs.writeFileSync(path.join(root, 'd3d10.dll'), hybrid(0xaa64));
+  fs.writeFileSync(path.join(root, 'dxgi.dll'), hybrid(0x8664, false, ['companion.dll']));
+  fs.writeFileSync(path.join(root, 'companion.dll'), hybrid(0xaa64));
+  fs.writeFileSync(path.join(root, 'shared.dll'), hybrid(0xa641));
+  const primary = Description.describeTranslator(root, { engine: 'dxmt' });
+  assert.equal(Pairing.completeSets(primary).files.length, 5);
+  const other = fixture(t, 'd3d9.dll', hybrid(0xa641));
+  fs.writeFileSync(path.join(other.root, 'shared.dll'), hybrid(0xaa64));
+  const older = Description.describeTranslator(other.root, { engine: 'd9vk' });
+  const choices = [primary, older];
+  const plan = selections => Plan.resolveApiRoles(Plan.resolvePlan({ runtime: 'sikarugir', choices }), { choices, selections });
+  const selected = plan({ d3d11: primary.id });
+  assert.equal(selected.pairingError, undefined);
+  assert.deepEqual(selected.dxgiBinding.files.map(file => path.basename(file.path)).sort(), ['companion.dll', 'dxgi.dll']);
+  const mixed = plan({ d3d11: primary.id, d3d9: older.id });
+  assert.equal(mixed.components.d3d9.reasonCode, 'shared-physical-binding');
+  assert.equal(mixed.components.d3d11.reasonCode, 'shared-physical-binding');
+  assert.equal(mixed.placements.filter(item => path.basename(item.file.path) === 'shared.dll').length, 0);
 });

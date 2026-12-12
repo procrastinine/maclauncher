@@ -8,6 +8,10 @@ Import accepts a `.jar` file or a folder that contains one. To choose a Java ver
 
 The library icon comes from PNG resources in the JAR, read within size limits. When one image is invalid, later candidates are tried, and the icon cache is refreshed whenever the archive changes.
 
+## DAISY
+
+A JAR with a manifest main class also offers [DAISY](DAISY.md). The first Play compiles the program into a Mac app. DAISY manages its own compiler downloads, and later launches reuse that app. JVM options and Temurin version choices apply to the Java runtime.
+
 ## Temurin
 
 **Runtimes → Java (Temurin)** has a section for each Java LTS line (8, 11, 17, 21 and 25), an **Other** section for Adoptium's other feature releases, and a **Vineflower** section for the decompiler.

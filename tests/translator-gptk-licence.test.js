@@ -29,7 +29,9 @@ function setup(t) {
     write(file, `${name} image bytes`); volume(directory, version, licence); volumes.set(file, directory);
     return file;
   };
-  t.mock.method(Dmg, "withMountedDmg", async (file, _signal, _options, use) => use(volumes.get(file)));
+  // A downloaded copy of an image mounts the same volume as the image itself.
+  const same = file => [...volumes].find(([image]) => fs.existsSync(image) && fs.readFileSync(image).equals(fs.readFileSync(file)))?.[1];
+  t.mock.method(Dmg, "withMountedDmg", async (file, _signal, _options, use) => use(volumes.get(file) || same(file)));
   const manager = createManager("d3dmetal");
   const imports = () => { try { return fs.readdirSync(path.join(userDataDir, "runtimes/imports")); } catch { return []; } };
   // Each consent also records the files imported so far.
@@ -42,9 +44,49 @@ function setup(t) {
       } }) };
   };
   const accepted = () => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(userDataDir, "runtimes/accepted-licences.json"), "utf8")).accepted); } catch { return []; } };
-  return { disk, manager, register, imports, accepted, userDataDir };
+  return { disk, manager, register, imports, accepted, userDataDir, volumes };
 }
 const agree = { approved: true, licenseAccepted: true };
+
+test("one nested toolkit import adds and removes both CrossArch and D3DMetal", async t => {
+  const f = setup(t), { userDataDir } = f;
+  const toolkit = path.join(path.dirname(userDataDir), "Game_Porting_Toolkit_4.0_beta_4.dmg");
+  const outer = path.join(path.dirname(userDataDir), "outer");
+  write(toolkit, "toolkit image");
+  f.volumes.set(toolkit, outer);
+  const inner = path.join(outer, "Evaluation environment for Windows games.dmg");
+  write(inner, "evaluation image");
+  const evaluation = f.volumes.get(f.disk("evaluation", "4.0b4", "Evaluation terms"));
+  f.volumes.set(inner, evaluation);
+  const root = path.join(evaluation, "redist/lib");
+  const framework = path.join(root, "external/CrossArchitecture.framework");
+  const { hybrid } = require("./helpers/pe-fixture");
+  write(path.join(framework, "CrossArchitecture"), image({ minimumOS: 0x001b0000 }));
+  write(path.join(framework, "Resources/Info.plist"),
+    '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>');
+  write(path.join(root, "wine/aarch64-windows/libcrossarchitecture.dll"), hybrid(0x8664));
+  write(path.join(root, "wine/aarch64-unix/libcrossarchitecture.so"), image());
+  write(path.join(root, "wine/aarch64-windows/d3d11.dll"), hybrid(0xaa64));
+
+  const registration = f.register(toolkit, agree);
+  await registration.result;
+  assert.equal(registration.plans.length, 1);
+  assert.deepEqual(registration.plans[0].copied, []);
+  assert.match(registration.plans[0].detail, /Evaluation terms/);
+  assert.equal(f.imports().length, 1);
+  const manager = createManager("d3dmetal");
+  const rows = () => manager.getState({ userDataDir }).installed.filter(row => row.version === toolkit);
+  const [row] = rows();
+  assert.equal(row.ready, true);
+  assert.match(row.componentSummary, /CrossArch 1\.0/);
+  assert.equal(row.translator.version, "4.0b4");
+  assert.equal(row.translator.crossArch.minimumMacOS, "27.0.0");
+  assert.ok(row.translator.files.some(file => file.path.endsWith("/d3d11.dll")));
+  assert.ok(!row.translator.files.some(file => /crossarchitecture/i.test(file.path)));
+  await manager.uninstallRuntime({ userDataDir, version: toolkit });
+  assert.deepEqual(rows(), []);
+  assert.equal(fs.readFileSync(toolkit, "utf8"), "toolkit image");
+});
 
 test("declining Apple's licence cancels the import and keeps nothing", async t => {
   const f = setup(t), toolkit = f.disk("toolkit", "4.0b3", "Apple licence one");
@@ -88,4 +130,46 @@ test("a changed licence is shown again before the import is kept", async t => {
   assert.equal(accepted.plans.length, 1);
   assert.equal(f.accepted().length, 2);
   assert.equal(f.imports().length, 2);
+});
+
+test("MacLauncher Builds lists toolkits from one release and installs one after Apple's licence, keeping Apple's notices", async t => {
+  const f = setup(t), { userDataDir } = f, crypto = require("node:crypto"), Github = require("../src/modules/shared/runtime/github-releases");
+  const toolkit = f.disk("toolkit", "4.0b4", "Apple terms"), bytes = fs.readFileSync(toolkit);
+  const name = "Evaluation_environment_for_Windows_games_4.0_beta_4.dmg", downloads = [], requested = [];
+  t.mock.method(Github, "fetchGithubReleases", async () => assert.fail("the repository's release list is not read"));
+  t.mock.method(Github, "fetchGithubTags", async () => assert.fail("the repository's tag list is not read"));
+  t.mock.method(Github, "resolveGithubTagCommit", async () => "a".repeat(40));
+  t.mock.method(Github, "fetchGithubRelease", async ({ owner, repo, tag }) => {
+    requested.push(`${owner}/${repo}@${tag}`);
+    return { tag_name: tag, html_url: "https://github.com/procrastinine/maclauncher-builds/releases/tag/" + tag, assets: [
+      { name, size: bytes.length, digest: "sha256:" + crypto.createHash("sha256").update(bytes).digest("hex"),
+        browser_download_url: "https://github.com/procrastinine/maclauncher-builds/releases/download/" + tag + "/" + name },
+      { name: "notes.txt", size: 1, browser_download_url: "https://github.com/procrastinine/maclauncher-builds/releases/download/" + tag + "/notes.txt" }] };
+  });
+  const manager = createManager("d3dmetal", { dependencies: { hostArch: "arm64", systemVersionSync: () => "27.0",
+    hostCapabilities: { platform: "darwin", hardwareArch: "arm64", macOSVersion: "27.0", rosettaAvailable: true },
+    downloadToFile: async (url, destination) => { downloads.push(url); fs.copyFileSync(toolkit, destination); } } });
+  await manager.refreshCatalog({ userDataDir, force: true });
+  assert.deepEqual(requested, ["procrastinine/maclauncher-builds@game-porting-toolkit"]);
+  const pin = manager.core.catalog.find(item => item.catalogSourceId === "builds");
+  assert.equal(pin.asset.filename, name);
+  assert.equal(manager.getState({ userDataDir }).catalog.versionLabels[pin.version], "4.0 beta 4");
+  const install = consent => {
+    const plans = [];
+    return { plans, result: manager.installRuntime({ userDataDir, version: pin.version, architecture: "arm64",
+      confirmRuntimeInstall: async plan => { plans.push(plan); return consent; } }) };
+  };
+  const declined = install(false);
+  await assert.rejects(declined.result, error => error.name === "AbortError");
+  assert.match(declined.plans[0].detail, /Apple terms/);
+  assert.equal(manager.getState({ userDataDir }).installed.filter(row => row.version === pin.version).length, 0);
+  const accepted = install(agree), installed = await accepted.result;
+  assert.equal(accepted.plans.length, 1);
+  assert.equal(downloads.length, 2);
+  for (const notice of ["License.rtf", "Read Me.rtf"])
+    assert.ok(fs.existsSync(path.join(installed.installDir, notice)), `${notice} stays with the installed copy`);
+  const [row] = manager.getState({ userDataDir }).installed.filter(item => item.version === pin.version);
+  assert.equal(row.ready, true);
+  assert.equal(row.translator.version, "4.0 beta 4", "the release name the catalog listed");
+  assert.ok(row.translator.files.some(file => /D3DMetal$/.test(file.path)));
 });
