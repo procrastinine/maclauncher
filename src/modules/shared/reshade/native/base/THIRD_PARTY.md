@@ -60,7 +60,7 @@ Steam installations or use an environment-selected translator. The model remains
 an explicitly supplied local DLL, read as data. GPU border replication and feature
 cropping preserve edge pixels without modifying the model resources.
 
-The separate vkd3d-shader 2.1 library builds the binary shader frontends from its
+The separate vkd3d-shader 2.2 library builds the binary shader frontends from its
 pinned source. Unused HLSL, effect and texture authoring frontends are excluded.
 Owned frontend stubs and the generated-header provenance are recorded under
 `compat/vkd3d`. That shared library retains LGPL-2.1-or-later notices and complete
