@@ -64,7 +64,7 @@ The native host normally comes from its MacLauncher Builds package. As an altern
 
 #### Metal compiler
 
-When the selected native-tools version requires Apple's Metal compiler, preparation uses it and reuses a compatible installed compiler when there is one. Native-tools versions that support it can also have MacLauncher download Apple's compiler before extraction. **Metal compiler** in Runtimes selects whether a downloaded version or an existing toolchain is used.
+When the selected native-tools version requires Apple's Metal compiler, preparation uses it and reuses a compatible installed compiler when there is one. A native-tools version that names no compiler version accepts any system Metal compiler, and the snapshot's own shader tools decide which compiler versions may build its shaders. Native-tools versions that support it can also have MacLauncher download Apple's compiler before extraction. **Metal compiler** in Runtimes selects whether a downloaded version or an existing toolchain is used.
 
 Downloadable compiler components come from Apple's public macOS MobileAsset catalog. A downloaded compiler is kept in MacLauncher's private storage and needs neither Xcode nor any change to system developer settings. When that catalog is absent, no compiler can be downloaded, although compatible system and registered toolchains still work. Once a game is cached, it launches without repeating shader preparation. Earlier native-tools versions keep their original compiler requirements.
 

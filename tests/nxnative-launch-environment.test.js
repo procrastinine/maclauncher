@@ -34,7 +34,7 @@ test('nxnative path variables stay in the prepared, runtime and source folders, 
   const launch={schemaVersion:1,command:host,args:[elf],cwd:prepared,env:{}};
   const runtime={root:runtimeRoot,host,managed:false},context={userDataDir:path.join(root,'profile'),runtimeSettings:{}},entry={gameId:'fixture'};
   const validate=(key,value)=>{launch.env={[key]:value};fs.writeFileSync(file,JSON.stringify(launch));return Prepare.validateLaunch(file,prepared,runtime,{sourceRoot},entry,context).env[key];};
-  for(const key of ['DM_PROGRAMS','DM_PSO_PAIRS']) {
+  for(const key of ['DM_PROGRAMS','DM_PSO_PAIRS','DM_NXNATIVE_PROFILE']) {
     for(const value of [path.join(prepared,'run','programs.tsv'),path.join(runtimeRoot,'pairs.tsv'),path.join(sourceRoot,'pairs.tsv')]) assert.equal(validate(key,value),value);
     for(const value of [path.join(outside,'pairs.tsv'),'run/programs.tsv']) assert.throws(()=>validate(key,value),/escapes/);
   }

@@ -208,7 +208,7 @@ function canonicalTarget(file) {
   while (!fs.existsSync(parent)) { missing.unshift(path.basename(parent));parent = path.dirname(parent); }
   return path.join(fs.realpathSync(parent), ...missing);
 }
-const PATH_ENVIRONMENT = new Set(["NXNATIVE_PROFILE", "DM_ROOT", "DM_ROMFS", "DM_SAVE", "DM_TEMP", "DM_MSL_DIR", "DM_FONT_DIR", "DM_NVN_SHMAP", "DM_AOC_DIR", "DM_PSO_ARCHIVE",
+const PATH_ENVIRONMENT = new Set(["NXNATIVE_PROFILE", "DM_NXNATIVE_PROFILE", "DM_ROOT", "DM_ROMFS", "DM_SAVE", "DM_TEMP", "DM_MSL_DIR", "DM_FONT_DIR", "DM_NVN_SHMAP", "DM_AOC_DIR", "DM_PSO_ARCHIVE",
   "DM_OBSOLETE", "DM_PROGRAMS", "DM_JIT_CAPTURE", "DM_PSO_PAIRS", "DM_NVN_MISSING_KEYS"]);
 // Paths the host writes stay in the prepared game folder.
 const WRITTEN_ENVIRONMENT = new Set(["DM_PSO_ARCHIVE", "DM_OBSOLETE", "DM_JIT_CAPTURE", "DM_NVN_MISSING_KEYS"]);
