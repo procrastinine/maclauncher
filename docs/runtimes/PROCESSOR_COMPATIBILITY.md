@@ -35,7 +35,7 @@ A translator that consists of Windows libraries contains no Mac code. It loads i
 | DXVK: upstream releases, DXVK-macOS, MacLauncher DXVK and the Sikarugir Template folders `dxvk`, `dxvk3` and `d9vk` | None; Windows x64 and x86 | With the Wine process | FEX or, for x64 code, CrossArch in an ARM64 Wine |
 | vkd3d-proton: upstream releases and MacLauncher vkd3d-proton | None; Windows x64 and x86 | With the Wine process | FEX or, for x64 code, CrossArch in an ARM64 Wine |
 | DXMT: upstream releases and Sikarugir Templates | Intel `winemetal.so`; Windows x64 and x86 libraries | Rosetta, inside an Intel Wine | MacLauncher DXMT, inside an ARM64 Wine |
-| MacLauncher DXMT | Apple Silicon `winemetal.so`; Windows ARM64X libraries | Native, inside an ARM64 Wine, for ARM64 and x86-64 games | Not needed |
+| MacLauncher DXMT | Apple Silicon `winemetal.so` with Windows ARM64X libraries; Intel `winemetal.so` with Windows x64 libraries | The Apple Silicon package runs natively inside an ARM64 Wine, for ARM64 and x86-64 games; the Intel package runs under Rosetta inside an Intel Wine | Not needed |
 | D3DMetal from Game Porting Toolkit 4.0 beta 4 | Universal `D3DMetal.framework` and `libd3dshared.dylib` with x64 and ARM64X Windows libraries | Native in ARM64 Wine, Rosetta in Intel Wine | The ARM64 libraries require an ARM64 Wine loader |
 | Other D3DMetal packages from Apple, Sikarugir Templates and CrossOver | Depends on the package | The Mac libraries must match the Wine loader | Intel-only packages need Intel Wine |
 | WineD3D and Wine vkd3d | Part of the Wine | With the Wine process | Part of the Wine |

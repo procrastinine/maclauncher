@@ -70,7 +70,7 @@ As an example, suppose a Direct3D 11 game in Sikarugir draws incorrectly, and yo
 
 Open **Runtimes** from the toolbar. Under the **Graphics** heading in its sidebar, choose **DirectX → Vulkan** and go to the DXVK section. The first time, the list of versions has to be fetched, so press **Load versions** (it reads **Reload versions** afterwards) to read the releases from each source. Then select a version and press **Install**.
 
-Besides the DXVK project's own releases, Runtimes offers the macOS and async builds published by Gcenx, and **MacLauncher DXVK**, an adapted DXVK 3.1.1 from MacLauncher Builds. To add a build you already have, use **Register custom…**, which accepts a folder, an archive, a disk image or a translator inside an installed app. Translators that go straight to Metal sit in **DirectX → Metal**, and the drivers in **Vulkan drivers**.
+Besides the DXVK project's own releases, Runtimes offers the macOS and async builds published by Gcenx, and **MacLauncher DXVK**, an adapted DXVK 3.2.1 from MacLauncher Builds. To add a build you already have, use **Register custom…**, which accepts a folder, an archive, a disk image or a translator inside an installed app. Translators that go straight to Metal sit in **DirectX → Metal**, and the drivers in **Vulkan drivers**.
 
 ### 2. Choose it for the game
 
