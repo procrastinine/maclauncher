@@ -1,8 +1,18 @@
 {
-  "version": "26.05",
+  "version": "26.06",
   "sourceUrl": "https://www.7-zip.org/download.html",
-  "url": "https://github.com/ip7z/7zip/releases/download/26.05/7z2605-mac.tar.xz",
-  "sha256": "12ef6830317743cfd3f0ab1724bde43fcc270d8b6d8564f8c12c2a2b7f993570",
-  "bytes": 1868068,
-  "executableSha256": "8e495531e1b2b8cb169ca583493922d4ab386007756418c15b95f07f642c35fb"
+  "builds": {
+    "arm64": {
+      "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz",
+      "sha256": "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd",
+      "bytes": 965712,
+      "executableSha256": "56cf8eb2fdc6f9c0ac5d7a3cd238505814ac8ed6b88a7c64a7e3256036252c60"
+    },
+    "x64": {
+      "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac-x64.tar.xz",
+      "sha256": "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586",
+      "bytes": 1025228,
+      "executableSha256": "d54aa0864244abeef158772fbde3dd9bac2b93a54c564a76c4334c5a8bcaf35a"
+    }
+  }
 }

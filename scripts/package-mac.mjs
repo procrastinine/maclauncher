@@ -61,7 +61,7 @@ if (signedBuild && !nativeIdentity) {
 run(process.execPath, ["src/modules/catsystem2/runtime/stage-cp932.cjs"], env);
 
 const require = createRequire(import.meta.url), repoRoot = path.resolve(import.meta.dirname, "..");
-await require("./published-inputs.cjs").prepareSevenZip({ repoRoot });
+for (const arch of architectures) await require("./published-inputs.cjs").prepareSevenZip({ repoRoot, arch });
 await require("./published-inputs.cjs").prepareDeclaredPublishers({ repoRoot });
 for (const arch of architectures) await require("./ci-macos.cjs").preparePython({ repoRoot, arch });
 

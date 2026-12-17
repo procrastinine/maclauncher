@@ -58,7 +58,7 @@ Besides its own builds, MacLauncher uses finished programs and data files from t
 | Component | How it is checked |
 | --- | --- |
 | Included Python | The checksum of the publisher's archive for each CPU, recorded in [embedded-python.json](../../src/modules/shared/runtime/embedded-python.json); the native files taken from that archive are then compared with it |
-| Included 7-Zip | The checksums of the publisher's archive and of its executable, recorded in [source.json](../../src/resources/7zip/source.json); the executable in the app is then compared with it |
+| Included 7-Zip | The checksums of the publisher's archive and of its executable for each processor, recorded in [source.json](../../src/resources/7zip/source.json); the executable in the app is then compared with the record for the app's processor |
 | Electron and pnpm dependencies | The release archive or package checksum fixed in the lock files; the app files taken from them are compared with those downloads |
 | Prebuilt helpers with a `binary.json` | The publisher URL, size and SHA-256 recorded in the helper's `binary.json` |
 | SteamCMD | Valve's Developer ID signature, team `MXGJJ98X76`, checked before SteamCMD runs; the download comes from Valve's HTTPS address |

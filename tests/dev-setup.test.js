@@ -26,7 +26,7 @@ function fixture(overrides = {}) {
     installElectron: step('electron'),
     readLock: options => { calls.push({ name: 'lock', options }); return lock; },
     preparePython: step('python', { python: 'arm64', installed: false }),
-    prepareSevenZip: step('7zip', { version: '26.00', architecture: 'universal' }),
+    prepareSevenZip: step('7zip', { version: '26.06', architecture: 'arm64' }),
     prepareDeclaredPublishers: step('publishers', { files: 1 }),
     prepareCp932: step('cp932', { generated: false }),
     buildActivation: options => { calls.push({ name: 'activation', options }); },
@@ -44,9 +44,10 @@ test('developer installation uses the app lock and the existing publisher and se
   assert.deepEqual(f.calls.find(row=>row.name==='lock').options, { repoRoot: '/source', arch: 'arm64' });
   assert.deepEqual(f.calls.find(row=>row.name==='cp932').options, { repoRoot: '/source' });
   assert.deepEqual(f.calls.find(row=>row.name==='python').options, { repoRoot: '/source', arch: 'arm64' });
+  assert.deepEqual(f.calls.find(row=>row.name==='7zip').options, { repoRoot: '/source', arch: 'arm64' });
   assert.deepEqual(f.calls.at(-1).options, { repoRoot: '/source', lock: f.lock });
   assert.deepEqual(result, { electron: true, arch: 'arm64', nativePackages: 1, python: 'arm64', installed: false,
-    sevenZip: { version: '26.00', architecture: 'universal' }, publishers: { files: 1 }, cp932: { generated: false } });
+    sevenZip: { version: '26.06', architecture: 'arm64' }, publishers: { files: 1 }, cp932: { generated: false } });
 });
 
 test('an explicit Intel setup selects the Intel lock and Python without rewriting the selection', async () => {
@@ -54,6 +55,7 @@ test('an explicit Intel setup selects the Intel lock and Python without rewritin
   await Setup.prepareDevelopmentInputs(f.options);
   assert.equal(f.calls.find(row => row.name === 'lock').options.arch, 'x64');
   assert.equal(f.calls.find(row => row.name === 'python').options.arch, 'x64');
+  assert.equal(f.calls.find(row => row.name === '7zip').options.arch, 'x64');
   assert.equal(f.calls.at(-1).options.lock, f.lock);
 });
 

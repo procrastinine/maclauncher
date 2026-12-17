@@ -47,8 +47,15 @@ function verifyBuildAttestations({ repoRoot = ROOT, lock, tool = execFileSync })
       statements: result.map(entry => entry.verificationResult.statement) };
   });
 }
-async function prepareSevenZip({ repoRoot = ROOT, download = require('./native-payload.cjs').downloadPayload, tool = execFileSync } = {}) {
-  const root = path.join(repoRoot, 'src/resources/7zip'), pin = JSON.parse(fs.readFileSync(path.join(root, 'source.json')));
+// The publisher builds 7-Zip for macOS separately for each processor; the app includes the build for its own.
+function sevenZipBuild(source, arch) {
+  const pin = Object.hasOwn(source.builds || {}, arch) ? source.builds[arch] : null;
+  if (!pin) throw new Error('7-Zip has no publisher build for ' + arch + '.');
+  return pin;
+}
+async function prepareSevenZip({ repoRoot = ROOT, arch = process.arch, download = require('./native-payload.cjs').downloadPayload, tool = execFileSync } = {}) {
+  const root = path.join(repoRoot, 'src/resources/7zip'), source = JSON.parse(fs.readFileSync(path.join(root, 'source.json')));
+  const pin = sevenZipBuild(source, arch);
   if (!/^https:\/\/github.com\/ip7z\/7zip\/releases\/download\//.test(pin.url)) throw new Error('7-Zip requires its publisher release.');
   const cache = path.join(repoRoot, 'dist/upstream-downloads'); fs.mkdirSync(cache, { recursive: true });
   const archive = path.join(cache, pin.sha256 + '.tar.xz');
@@ -71,7 +78,7 @@ async function prepareSevenZip({ repoRoot = ROOT, download = require('./native-p
       fs.renameSync(temporary, target);
     } finally { fs.rmSync(temporary, { force: true }); }
   }
-  return { version: pin.version, architecture: 'universal' };
+  return { version: source.version, architecture: arch };
 }
 async function prepareDeclaredPublishers({ repoRoot = ROOT, download = require('./native-payload.cjs').downloadPayload } = {}) {
   const cache = path.join(repoRoot, 'dist/upstream-downloads'); fs.mkdirSync(cache, { recursive: true });
@@ -119,4 +126,4 @@ async function prepareDeclaredPublishers({ repoRoot = ROOT, download = require('
   }
   return { files };
 }
-module.exports = { assertArchive, downloadBuildAttestations, verifyBuildAttestations, prepareSevenZip, prepareDeclaredPublishers };
+module.exports = { assertArchive, downloadBuildAttestations, verifyBuildAttestations, sevenZipBuild, prepareSevenZip, prepareDeclaredPublishers };

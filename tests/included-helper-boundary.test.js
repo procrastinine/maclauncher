@@ -67,7 +67,7 @@ test("unchanged upstream helper suppliers retain their direct bundled routes", (
   assert.equal(Python.resolveEvbunpackRoot(), path.resolve(__dirname, "../src/external/evbunpack"));
   const executable = Sevenzip.resolveSevenZipBinary();
   assert.equal(executable, path.resolve(__dirname, "../src/resources/7zip/7zz"));
-  assert.equal(B.digest(fs.readFileSync(executable)), require("../src/resources/7zip/source.json").executableSha256);
+  assert.equal(B.digest(fs.readFileSync(executable)), require("../src/resources/7zip/source.json").builds[process.arch].executableSha256);
 });
 
 test("the retired Goldberg package is absent from runtime catalogs and cannot resolve as included", () => {

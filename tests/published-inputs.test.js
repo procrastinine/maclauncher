@@ -71,14 +71,14 @@ test('7-Zip setup preserves a verified executable inode and replaces changed inp
   fs.mkdirSync(root, { recursive: true });
   const executable = Buffer.from('publisher executable'), license = Buffer.from('publisher license');
   const archive = Buffer.from('publisher tar');
-  const pin = { version: '1', url: 'https://github.com/ip7z/7zip/releases/download/1/7z.tar.xz',
-    sha256: sha(archive), bytes: archive.length, executableSha256: sha(executable) };
+  const pin = { version: '1', builds: { arm64: { url: 'https://github.com/ip7z/7zip/releases/download/1/7z.tar.xz',
+    sha256: sha(archive), bytes: archive.length, executableSha256: sha(executable) } } };
   fs.writeFileSync(path.join(root, 'source.json'), JSON.stringify(pin));
   fs.writeFileSync(path.join(root, 'LICENSE.txt'), license);
   const extracted = [];
-  const options = { repoRoot: f.root, download: async (_url, target) => fs.writeFileSync(target, archive),
+  const options = { repoRoot: f.root, arch: 'arm64', download: async (_url, target) => fs.writeFileSync(target, archive),
     tool: (_command, args) => { extracted.push(args.at(-1)); return executable; } };
-  await Published.prepareSevenZip(options);
+  assert.deepEqual(await Published.prepareSevenZip(options), { version: '1', architecture: 'arm64' });
   const target = path.join(root, '7zz'), licensePath = path.join(root, 'LICENSE.txt');
   const before = fs.statSync(target, { bigint: true }), licenseBefore = fs.statSync(licensePath, { bigint: true });
   await Published.prepareSevenZip(options);
@@ -92,6 +92,26 @@ test('7-Zip setup preserves a verified executable inode and replaces changed inp
   assert.equal(fs.statSync(target).mode & 0o777, 0o755);
   assert.deepEqual(fs.readdirSync(root).sort(), ['7zz', 'LICENSE.txt', 'source.json']);
   assert.deepEqual(extracted, ['7zz', '7zz', '7zz'], 'Preparation only restores the executable; the shipped licence remains read-only.');
+});
+
+test('7-Zip setup installs the publisher build for the selected processor', async t => {
+  const f = fixture(t), root = path.join(f.root, 'src/resources/7zip');
+  fs.mkdirSync(root, { recursive: true });
+  const builds = {}, archives = new Map(), executables = new Map();
+  for (const arch of ['arm64', 'x64']) {
+    const archive = Buffer.from('publisher tar ' + arch), executable = Buffer.from('publisher executable ' + arch);
+    const url = 'https://github.com/ip7z/7zip/releases/download/2/7z-' + arch + '.tar.xz';
+    builds[arch] = { url, sha256: sha(archive), bytes: archive.length, executableSha256: sha(executable) };
+    archives.set(url, archive); executables.set(sha(archive), executable);
+  }
+  fs.writeFileSync(path.join(root, 'source.json'), JSON.stringify({ version: '2', builds }));
+  const options = arch => ({ repoRoot: f.root, arch, download: async (url, target) => fs.writeFileSync(target, archives.get(url)),
+    tool: (_command, args) => executables.get(sha(fs.readFileSync(args[1]))) });
+  assert.deepEqual(await Published.prepareSevenZip(options('x64')), { version: '2', architecture: 'x64' });
+  assert.deepEqual(fs.readFileSync(path.join(root, '7zz')), executables.get(builds.x64.sha256));
+  await Published.prepareSevenZip(options('arm64'));
+  assert.deepEqual(fs.readFileSync(path.join(root, '7zz')), executables.get(builds.arm64.sha256));
+  await assert.rejects(Published.prepareSevenZip(options('ia32')), /no publisher build for ia32/);
 });
 
 test('Android producer tool pins restore their declared tools directory without fetching installed publisher bytes', async t => {

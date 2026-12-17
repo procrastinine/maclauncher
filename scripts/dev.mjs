@@ -18,7 +18,7 @@ export async function startDevelopment(electronArguments = ["."]) {
     const require = createRequire(import.meta.url), repoRoot = path.resolve(import.meta.dirname, "..");
     // Python follows the development launcher process CPU, including an Intel process under Rosetta.
     await require("./ci-macos.cjs").preparePython({ repoRoot, arch: process.arch });
-    await require("./published-inputs.cjs").prepareSevenZip({ repoRoot });
+    await require("./published-inputs.cjs").prepareSevenZip({ repoRoot, arch: process.arch });
     await require("./published-inputs.cjs").prepareDeclaredPublishers({ repoRoot });
   }
   // A pull without an install can leave earlier included packages in place.

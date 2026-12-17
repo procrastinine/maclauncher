@@ -22,7 +22,7 @@ async function prepareDevelopmentInputs({ repoRoot = ROOT, arch = process.arch, 
   buildRosettaLibraryLoader({ output: path.join(repoRoot, 'src/resources/rosetta-library-load-x64') });
   const lock = readLock({ repoRoot, arch });
   const python = await preparePython({ repoRoot, arch });
-  const sevenZip = await prepareSevenZip({ repoRoot });
+  const sevenZip = await prepareSevenZip({ repoRoot, arch });
   const publishers = await prepareDeclaredPublishers({ repoRoot });
   const result = await fetchPackages({ repoRoot, lock });
   return { electron: true, arch, nativePackages: result.packages, ...python, sevenZip, publishers, cp932 };

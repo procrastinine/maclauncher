@@ -50,7 +50,7 @@ async function fetchResources({ config = readConfiguration(), repoRoot = path.re
   prepareElectron({ repoRoot });
   require('./app-host.cjs').readHost({ repoRoot, arch: config.arch });
   const python = await preparePython({ arch: config.arch, repoRoot, force: true });
-  await require('./published-inputs.cjs').prepareSevenZip({ repoRoot });
+  await require('./published-inputs.cjs').prepareSevenZip({ repoRoot, arch: config.arch });
   await require('./published-inputs.cjs').prepareDeclaredPublishers({ repoRoot });
   const result = await require('./runtime-packages.cjs').fetchPackages({ lock: config.lock, repoRoot });
   require('./published-inputs.cjs').downloadBuildAttestations({ repoRoot, lock: config.lock });

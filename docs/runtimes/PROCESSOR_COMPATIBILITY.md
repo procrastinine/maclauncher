@@ -109,8 +109,7 @@ The engines below have no Intel-only part:
 | Component | Mac code | On Apple Silicon | Apple Silicon alternative |
 | --- | --- | --- | --- |
 | MacLauncher | Separate Apple Silicon and Intel apps | The Apple Silicon app runs natively; the Intel app runs under Rosetta | Apple Silicon app |
-| Included Python, launch activation module | Apple Silicon in the Apple Silicon app | Native | Not needed |
-| 7-Zip (`7zz`) | Universal | Native | Not needed |
+| Included Python, 7-Zip (`7zz`), launch activation module | Apple Silicon in the Apple Silicon app | Native | Not needed |
 | CatSystem2 KIF decryption, APK metadata reader and renderer network isolation | Separate Apple Silicon and Intel builds | Native | Not needed |
 | Android clipboard privacy helper | Apple Silicon | Native | Not needed |
 | MKXP-Z configuration helper, offline Steam API helper and Steam ticket loader | Universal | Native | Not needed |

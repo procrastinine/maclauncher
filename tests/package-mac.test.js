@@ -44,6 +44,7 @@ test('package command prepares publisher resources before the renderer and app b
   assert.equal(result.status, 0, result.stderr);
   const commands = f.commands();
   assert.deepEqual(commands.map(row => row.command), [...preparation, 'pnpm', 'pnpm']);
+  assert.deepEqual(commands.find(row => row.command === 'prepareSevenZip').args, ['arm64']);
   assert.deepEqual(commands.find(row => row.command === 'preparePython').args, ['arm64']);
   assert.deepEqual(commands.at(-2).args, ['run', 'build']);
   assert.deepEqual(commands.at(-1).args.slice(0, 4), ['exec', 'electron-builder', '--mac', '--publish=never']);

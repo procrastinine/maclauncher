@@ -132,7 +132,7 @@ function assertSourceDeclarations(repoRoot) {
 // The executable 7-Zip and embedded Python that macOS app setup prepares, which tests run.
 function assertPreparedTools(repoRoot) {
   if (process.platform !== 'darwin') return;
-  const sevenZip = path.join(repoRoot, 'src/resources/7zip/7zz'), pin = JSON.parse(fs.readFileSync(path.join(repoRoot, 'src/resources/7zip/source.json')));
+  const sevenZip = path.join(repoRoot, 'src/resources/7zip/7zz'), pin = require('./published-inputs.cjs').sevenZipBuild(JSON.parse(fs.readFileSync(path.join(repoRoot, 'src/resources/7zip/source.json'))), process.arch);
   const stat = fs.lstatSync(sevenZip, { throwIfNoEntry: false });
   if (!stat?.isFile() || stat.isSymbolicLink()) throw new Error('Missing 7-Zip executable: src/resources/7zip/7zz');
   if (sha(fs.readFileSync(sevenZip)) !== pin.executableSha256) throw new Error('Changed input: src/resources/7zip/7zz');
@@ -202,7 +202,7 @@ async function setup({ repoRoot = ROOT } = {}) {
   await require('./published-inputs.cjs').prepareDeclaredPublishers({ repoRoot });
   await require('../src/modules/catsystem2/runtime/stage-cp932.cjs').prepare({ repoRoot });
   if (process.platform === 'darwin') {
-    await require('./published-inputs.cjs').prepareSevenZip({ repoRoot });
+    await require('./published-inputs.cjs').prepareSevenZip({ repoRoot, arch: process.arch });
     await require('./ci-macos.cjs').preparePython({ repoRoot, arch: process.arch });
   }
   const R = require('./runtime-packages.cjs');
