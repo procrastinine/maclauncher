@@ -12,7 +12,11 @@ function sourceRequirement(install) {
   const expected = install.manifest?.files?.find(file => file.path === "runtime.json");
   if (!Bundled.isManagedDeclaration(install.declaration) && (!expected || stored.sha256 !== expected.sha256)) throw new Error("The nxnative native tools metadata changed.");
   const config = JSON.parse(stored.bytes);
-  const requirement = config.sourceRequirement;
+  // The commit time of the source the tools were built from travels with the
+  // requirement, so the paired source can be listed before it is downloaded.
+  const committed = typeof config.nativeSourceCommittedAt === "string" && Number.isFinite(Date.parse(config.nativeSourceCommittedAt)) ? config.nativeSourceCommittedAt : null;
+  const requirement = config.sourceRequirement && typeof config.sourceRequirement === "object" && !Array.isArray(config.sourceRequirement)
+    ? { ...(committed ? { nativeSourceCommittedAt: committed } : {}), ...config.sourceRequirement } : config.sourceRequirement;
   if (Bundled.isManagedDeclaration(install.declaration)) return requirement && typeof requirement==='object' ? requirement : null;
   if (config.schemaVersion !== 1 || config.id !== ID || config.architecture !== "arm64" ||
       requirement?.repository !== "https://github.com/seedds/nxnative.git" || requirement.adapter !== ADAPTER ||

@@ -76,7 +76,7 @@ async function managerPlan(entry, info, context, managers, { managerId, runtimeI
       }
       if (!selection.version && !selection.discoveryRequired) throw new Error(selection.reason || "A compatible runtime version could not be selected.");
       return { managerId, version: selection.version || null, ...(selection.discoveryRequired ? { discoveryRequired: true } : {}),
-        ...(selection.automatic === true ? { automatic: true } : {}),
+        ...(selection.installResolvesVersion === true ? { installResolvesVersion: true } : {}), ...(selection.automatic === true ? { automatic: true } : {}),
         installOptions: { ...selection.installOptions, ...(selection.architecture ? { architecture: selection.architecture } : {}) } };
     }
   }
@@ -340,7 +340,9 @@ async function prepareForLaunch({ entry, mod, info, context, registry, runAction
     }
     if (fallbackRequired) continue;
     installations = installations.filter(({ plan }) => !plan.optional || !declined.has(consentKey(plan)));
-    const unknown = installations.find(({ plan }) => !plan.version || plan.discoveryRequired);
+    // A plan whose version only its installation decides, such as a source
+    // matched to the tools installed with it, goes to installation instead.
+    const unknown = installations.find(({ plan }) => (!plan.version || plan.discoveryRequired) && plan.installResolvesVersion !== true);
     if (unknown) {
       const { manager, plan } = unknown, label = plan.label || manager.label || manager.id;
       const key = JSON.stringify([manager.id, plan.installOptions || {}, plan.latestOnly === true]);

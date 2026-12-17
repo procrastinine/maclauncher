@@ -14,7 +14,10 @@ const { prepareForLaunch } = require("../src/core/runtime-preparation");
 const { createManager } = require("../src/modules/nxnative/runtime/manager");
 
 const VERSION = "git-" + "a".repeat(40), OTHER = "git-" + "b".repeat(40);
-function fixture(t) {
+const NEWEST = "c".repeat(40), PAIR = "d".repeat(40);
+// `upstream` serves the GitHub commit list and commit archives to the
+// manager's own source list instead of a fixture index.
+function fixture(t, { upstream = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nxnative-selection-")), events = [];
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const archive = path.join(root, "source.zip");
@@ -25,14 +28,32 @@ function fixture(t) {
   const list = "https://example.com/nxnative/versions.json";
   Harness.network.routes = { [list]: () => { events.push("discover"); return [{ version: row.version, files: [{ name: "nxnative.zip", url: row.url, bytes: row.bytes, digest: row.sha256 }] }]; },
     [row.url]: () => { events.push("download-source"); return fs.readFileSync(archive); } };
+  if (upstream) {
+    const commit = (sha, date) => ({ sha, html_url: `https://github.com/seedds/nxnative/commit/${sha}`,
+      commit: { message: "Upstream work", committer: { date } }, parents: [] });
+    // Git archives mark executables 100755 and leave other files without a mode.
+    const commitArchive = revision => {
+      const file = path.join(root, revision + ".zip");
+      writeZipArchive(file, [{ name: `nxnative-${revision}/scripts/build_ipa_from_nsp.py`, data: "print('fixture')\n", mode: 0o100755 },
+        { name: `nxnative-${revision}/dm/tools/nso2elf.py`, data: "", mode: 0o100644 }, { name: `nxnative-${revision}/dm/host/front_mac.m`, data: "" },
+        { name: `nxnative-${revision}/dm/tools/nx_extract`, data: "fixture executable", mode: 0o100755 }]);
+      return fs.readFileSync(file);
+    };
+    Harness.network.routes = { "https://api.github.com/repos/seedds/nxnative/commits": () => { events.push("discover");return [commit(NEWEST, "2026-12-16T12:00:00Z")]; },
+      [`https://codeload.github.com/seedds/nxnative/zip/${NEWEST}`]: () => { events.push("download-newest");return commitArchive(NEWEST); },
+      [`https://codeload.github.com/seedds/nxnative/zip/${PAIR}`]: () => { events.push("download-pair");return commitArchive(PAIR); } };
+  }
   t.after(() => { Harness.network.routes = null; });
   const source = createManagedPythonTool({ id: "nxnative", label: "nxnative", scriptName: "main.py",
     requiredFiles: ["main.py", "LICENSE"], sourceUrl: "https://github.com/seedds/nxnative",
     upstream: Upstream.index({ locations: [list], parse: ([document]) => JSON.parse(document.text) }) });
-  let native = null, previous = null;
-  const tools = { resolveSelection(_entry, settings) {
-    const stored = settings?.runtimes?.["nxnative-tools"], version = stored && Object.hasOwn(stored, "defaultVersion") ? stored.defaultVersion : "tools-1";
-    return { version, sourceRequirement: native ? {repository:"https://github.com/seedds/nxnative.git"} : null, install: version && native?.version === version ? native : null,
+  let native = null, previous = null, built = null;
+  const tools = { getState: () => ({ installed: native ? [{ version: native.version, ready: true }] : [] }),
+    resolveSelection(_entry, settings, _userDataDir, options = {}) {
+    const stored = settings?.runtimes?.["nxnative-tools"];
+    const version = options.version || (stored && Object.hasOwn(stored, "defaultVersion") ? stored.defaultVersion : "tools-1");
+    return { version, sourceRequirement: native ? { repository: "https://github.com/seedds/nxnative.git", ...native.built } : null,
+      install: version && native?.version === version ? native : null,
       ready: Boolean(version && native?.version === version), reason: version ? "Native tools are not installed." : "Choose native tools." };
   }, async installRuntime(options) {
     const selected = tools.resolveSelection(null, options.settings);
@@ -40,7 +61,7 @@ function fixture(t) {
     if (!selected.ready) {
       await confirmToolInstall(options, { managerId: "nxnative-tools", version: selected.version, requiresDownload: true });
       events.push("install-tools:" + selected.version);
-      native = { version: selected.version, root: path.join(root, selected.version), installDir: path.join(root, selected.version) };
+      native = { version: selected.version, root: path.join(root, selected.version), installDir: path.join(root, selected.version), built };
     }
     return native;
   } };
@@ -51,11 +72,13 @@ function fixture(t) {
       return { version: version || null, install: version === previous?.version ? previous : null,
         ready: Boolean(version && version === previous?.version), reason: "Legacy runtime is not installed." };
     }, async installRuntime(options) { events.push("install-legacy:" + options.version);return { version: options.version }; } };
-  const manager = createManager({ sourceManager: source, legacyManager: legacy, toolsManager: tools });
+  const manager = createManager({ ...(upstream ? {} : { sourceManager: source }), legacyManager: legacy, toolsManager: tools });
   const context = { userDataDir: path.join(root, "profile"), settings: {}, runtimeId: "nxnative",
     confirmRuntimeInstall: async plan => { events.push("consent:" + plan.managerId + ":" + (plan.version || "discovery"));return true; } };
-  return { root, manager, source, context, events, row, tools,
-    setNative: value => { native = value; }, setLegacy: value => { previous = value; } };
+  return { root, manager, source: manager.sourceManager, context, events, row, tools,
+    setNative: value => { native = value; }, setLegacy: value => { previous = value; },
+    // The source revision the next installed native tools were built from.
+    setBuiltFrom: (revision, committedAt) => { built = { nativeSourceRevision: revision, nativeSourceCommittedAt: committedAt }; } };
 }
 
 test("nxnative cold Play consents before source discovery, installs native tools and reuses the exact result offline", async t => {
@@ -73,8 +96,8 @@ test("nxnative cold Play consents before source discovery, installs native tools
   assert.equal(await prepare({ ...f.context, confirmRuntimeInstall: async () => false }), false);
   assert.deepEqual(f.events, [], "declined Play neither discovers nor installs");
   assert.equal(await prepare(f.context), true);
-  assert.deepEqual(f.events, ["consent:nxnative:discovery", "discover", "download-source", "install-tools:tools-1"],
-    "the native tools that the source needs download with the Play's one approval");
+  assert.deepEqual(f.events, ["consent:nxnative:discovery", "install-tools:tools-1", "discover", "download-source"],
+    "the native tools come first and the source downloads with the Play's one approval");
   assert.equal(installed.version, VERSION);assert.equal(installed.sourceInstall.version, VERSION);
   assert.equal(installed.install.version, "tools-1");assert.equal(installed.toolsVersion, "tools-1");
   assert.equal(installed.toolsManagerId, "nxnative-tools");
@@ -94,7 +117,8 @@ test("nxnative installed sources needing tools remain selectable and preserve th
   f.events.length = 0;
   const settings = { runtimes: { "nxnative-tools": { defaultVersion: "tools-kept" } } };
   const pending = f.manager.resolveSelection({}, settings, f.context.userDataDir);
-  assert.equal(pending.version, VERSION);assert.equal(pending.ready, false);assert.ok(pending.sourceInstall);
+  assert.equal(pending.version, null);assert.equal(pending.ready, false);assert.equal(pending.discoveryRequired, true,
+    "without native tools the source they were built from is not known yet");
   await f.manager.installRuntime({ ...f.context, settings });
   assert.deepEqual(f.events, ["consent:nxnative-tools:tools-kept", "install-tools:tools-kept"]);
   assert.equal(f.manager.resolveSelection({}, settings, f.context.userDataDir).ready, true);
@@ -135,7 +159,9 @@ test("nxnative retains committed local legacy and cached-source fallbacks withou
   f.setLegacy(null);
   await f.manager.refreshCatalog(f.context);
   const selected = f.manager.resolveSelection({}, {}, f.context.userDataDir);
-  assert.equal(selected.version, VERSION);assert.equal(selected.ready, false);assert.equal(selected.sourceInstall, null);
+  assert.equal(selected.version, null);assert.equal(selected.ready, false);assert.equal(selected.discoveryRequired, true,
+    "a listed commit is not chosen before the native tools name their source");
+  assert.equal(f.manager.resolveSelection({}, { runtimes: { nxnative: { defaultVersion: VERSION } } }, f.context.userDataDir).version, VERSION);
   assert.deepEqual(f.events, ["discover"]);
 });
 
@@ -200,4 +226,41 @@ test("nxnative state inventories retain independent native-tools preferences acr
   assert.equal(events.some(row => row.event === "settingsChanged"), true);
   assert.equal(events.some(row => row.event === "runtimeChanged"), false, "an unrelated settings save does not invalidate every runtime");
   assert.deepEqual(f.events, [], "state checks do not discover, download or install source/tools");
+});
+
+test("nxnative installs the source commit its native tools were built from ahead of newer commits", async t => {
+  const f = fixture(t, { upstream: true }), entry = { moduleId: "nxnative", runtimeId: "nxnative", runtimeData: {} };
+  const paired = "git-" + PAIR, newest = "git-" + NEWEST, userDataDir = f.context.userDataDir;
+  f.setBuiltFrom(PAIR, "2026-12-01T08:00:00Z");
+  await f.manager.refreshCatalog(f.context);
+  assert.equal(f.manager.resolveSelection(entry, {}, userDataDir).version, null, "the newest commit is not chosen without native tools");
+  f.events.length = 0;
+  const installed = await f.manager.installRuntime(f.context);
+  assert.deepEqual(f.events.filter(event => !event.startsWith("consent:")), ["install-tools:tools-1", "discover", "download-pair"],
+    "the paired commit is listed and downloaded although the newest commits do not include it");
+  assert.equal(installed.version, paired);assert.equal(installed.pairedVersion, paired);
+  assert.deepEqual(f.manager.updateSettingsAfterInstall({}, installed), {}, "the paired source is not saved as a default");
+  const selected = f.manager.resolveSelection(entry, {}, userDataDir);
+  assert.equal(selected.version, paired);assert.equal(selected.ready, true);
+  const state = f.manager.getState({ userDataDir, settings: {} });
+  assert.equal(state.defaultVersion, paired);assert.ok(state.catalog.versions.includes(paired) && state.catalog.versions.includes(newest));
+  assert.match(state.catalog.versionLabels[paired], /^2026-12-01 · d{12}$/);
+
+  // A saved default and a game's own choice come before the paired source.
+  const saved = { runtimes: { nxnative: { defaultVersion: newest } } };
+  assert.equal(f.manager.resolveSelection(entry, saved, userDataDir).version, newest);
+  assert.equal(f.manager.getState({ userDataDir, settings: saved.runtimes.nxnative }).defaultVersion, newest);
+  assert.equal(f.manager.resolveSelection({ runtimeData: { nxnative: { version: newest } } }, {}, userDataDir).version, newest);
+  const chosen = await f.manager.installRuntime({ ...f.context, version: newest });
+  assert.equal(chosen.version, newest);assert.deepEqual(f.manager.updateSettingsAfterInstall({}, chosen), { defaultVersion: newest });
+
+  // Executables in the commit archive stay executable, and verification
+  // notices a lost execute bit.
+  const files = installed.sourceInstall.filesRoot, tool = path.join(files, "dm/tools/nx_extract");
+  assert.equal(fs.statSync(tool).mode & 0o777, 0o755);assert.equal(fs.statSync(path.join(files, "scripts/build_ipa_from_nsp.py")).mode & 0o777, 0o755);
+  assert.equal(fs.statSync(path.join(files, "dm/tools/nso2elf.py")).mode & 0o777, 0o644);
+  assert.equal(fs.statSync(path.join(files, "dm/host/front_mac.m")).mode & 0o777, 0o644);
+  assert.ok(f.source.resolve({ userDataDir, version: paired }));
+  fs.chmodSync(tool, 0o644);
+  assert.equal(f.source.resolve({ userDataDir, version: paired, verification: "status" }), null);
 });

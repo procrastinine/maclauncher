@@ -126,8 +126,8 @@ function createManagedPythonTool({ id, label, moduleName, scriptName, requiredFi
   // Rows of the upstream source in the cached row shape. Source snapshots keep
   // the publisher's order, newest first.
   const commits = upstream.kind === "githubCommits";
-  async function discover({ signal, logger }) {
-    return (await upstream.discover({ signal, logger })).flatMap(row => {
+  async function discover({ signal, logger, userDataDir }) {
+    return (await upstream.discover({ signal, logger, userDataDir })).flatMap(row => {
       const [listed] = row.files;
       return listed ? [{ version: row.version, url: listed.url, ...(listed.bytes ? { bytes: listed.bytes } : {}),
         ...(listed.digest?.algorithm === "sha256" ? { sha256: listed.digest.value } : listed.digest ? { digest: listed.digest } : {}),
