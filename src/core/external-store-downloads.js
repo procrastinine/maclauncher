@@ -501,7 +501,10 @@ function createExternalStoreDownloads(options = {}) {
             const progress = /Progress:\s*([0-9.]+)%/.exec(line), bytes = /Downloaded:\s*([0-9.]+)\s*(MiB|GiB)/i.exec(line);
             if (bytes) job.downloaded = Math.round(Number(bytes[1]) * (bytes[2].toLowerCase() === "gib" ? 1024 ** 3 : 1024 ** 2));
             else if (progress && job.total) job.downloaded = Math.round(job.total * Number(progress[1]) / 100);
-            job.detail = progress ? `Downloading · ${progress[1]}%` : "Downloading game files"; emit();
+            // Legendary prints four status lines after each progress line; they keep the percentage shown.
+            if (progress) job.detail = `Downloading · ${progress[1]}%`;
+            else if (!String(job.detail || "").startsWith("Downloading · ")) job.detail = "Downloading game files";
+            emit();
           } });
           job.version = installedVersion?.version || (selection.manifestUrl ? "Manifest" : branch.buildId); job.buildId = installedVersion?.buildId || (selection.manifestUrl ? null : branch.buildId);
           job.manifestBuildId = installedVersion?.buildId || selectedManifest?.build_id || branch?.manifestBuildId || null;
@@ -525,8 +528,11 @@ function createExternalStoreDownloads(options = {}) {
                 sourcePath: support.installDir || path.dirname(executablePath) }, () => (options.execute || launch)(executablePath, ["--auth-config-path", authFile, "download", appId, "--build", branch.buildId,
                 "--path", content, "--platform", osName === "macos" ? "osx" : osName, "--lang", job.language === "english" ? "en" : job.language, "--skip-dlcs"], {
                 signal, cwd: runtimeDir, env: { ...process.env, GOGDL_CONFIG_PATH: helperConfigRoot, XDG_CONFIG_HOME: path.join(helperConfigRoot, "config"), XDG_CACHE_HOME: path.join(helperConfigRoot, "cache"), XDG_DATA_HOME: path.join(helperConfigRoot, "data") }, captureOutput: false, onLine: line => {
-                  const percent = /(?:progress|download)[^\d]*([0-9.]+)%/i.exec(line);
-                  job.detail = percent ? `Downloading · ${percent[1]}%` : "Downloading game files"; emit();
+                  // gogdl: "= Progress: 42.00 <written>/<total>, Running for: …", bytes written of the installed size.
+                  const progress = /Progress:\s*([0-9.]+)%?\s+(\d+)\/(\d+)/.exec(line);
+                  if (!progress) return;
+                  if (Number(progress[3]) > 0) { job.total = Number(progress[3]); job.downloaded = Number(progress[2]); }
+                  job.detail = `Downloading · ${Number(progress[1]).toFixed(0)}%`; emit();
                 } }), { userDataDir: options.userDataDir, coordinator: helperContext().runtimeCoordinator });
               const updated = readJson(authFile)?.[GOG_CLIENT_ID]; if (updated?.refresh_token) { session = { ...session, ...updated }; await persist(); }
             } finally { fs.rmSync(authFile, { force: true }); await fs.promises.rm(helperConfigRoot, { recursive: true, force: true }); }

@@ -112,13 +112,17 @@ test("GOG enumerates historical Galaxy builds and passes the exact selected buil
   const coordinator = require('../src/core/runtime-coordinator').createRuntimeCoordinator(), client = coordinator.client();
   t.after(() => client.close());
   const helperSettings = { runtimes: { gogdl: { defaultVersion: '1.3.1' } } }, consent = async () => true;
-  const commands = []; const { service } = fixture(t, "gog", {
+  const commands = []; let progressSeen = null; const { service } = fixture(t, "gog", {
     builds: [{ build_id: "11111111111111111", version_name: "1.0", os: "windows", public: true, date_published: "2020-01-01T00:00:00Z", generation: 2 },
       { build_id: "22222222222222222", version_name: "2.0", os: "windows", public: true, date_published: "2021-01-01T00:00:00Z", generation: 2 }],
     getHelperContext: () => ({ settings: helperSettings, confirmRuntimeInstall: consent, runtimeCoordinator: client }),
     ensureGogdl: async context => { assert.equal(context.settings, helperSettings); assert.equal(context.confirmRuntimeInstall, consent);
       return { executablePath: "/fixture/gogdl", version: "1.3.1" }; },
     execute: async (_command, args, execution) => { commands.push(args);
+      // gogdl's progress line states no percent sign; its counts are bytes written of the installed size.
+      execution.onLine("[PROGRESS] INFO: = Progress: 42.00 420/1000, Running for: 00:00:01, ETA: 00:00:02");
+      execution.onLine("[PROGRESS] INFO: = Downloaded: 0.10 MiB, Written: 0.00 MiB");
+      progressSeen = service.snapshot().downloads.find(row => row.status === "downloading");
       assert.ok(coordinator.snapshot().active.some(lease => lease.kind === 'use' && lease.identities.some(row => row.managerId === 'gogdl' && row.version === '1.3.1')));
       assert.ok(execution.env.GOGDL_CONFIG_PATH.startsWith(execution.cwd + path.sep)); fs.writeFileSync(path.join(execution.env.GOGDL_CONFIG_PATH, "fixture-cache"), "private"); fs.writeFileSync(path.join(args[args.indexOf("--path") + 1], "game.exe"), fileBytes); return { stdout: "" }; }
   });
@@ -127,6 +131,7 @@ test("GOG enumerates historical Galaxy builds and passes the exact selected buil
   const job = service.download({ appId: "710000", platform: "windows", branch: previous.id, autoImport: false, language: "en" });
   const result = await until(() => service.snapshot().downloads.find(row => row.id === job.id && ["completed", "error"].includes(row.status)));
   assert.equal(result.status, "completed", result.error); assert.equal(commands[0][commands[0].indexOf("--build") + 1], "11111111111111111");
+  assert.equal(progressSeen?.detail, "Downloading · 42%"); assert.equal(progressSeen?.downloaded, 420); assert.equal(progressSeen?.total, 1000);
   assert.equal(fs.existsSync(path.join(result.path, "game.exe")), true); assert.equal(result.branch, previous.id);
   const metadata = JSON.parse(fs.readFileSync(path.join(result.path, ".maclauncher-external.json")));
   assert.equal(metadata.buildId, "11111111111111111"); assert.equal(metadata.versionName, "1.0"); assert.equal(metadata.importPath, result.path);
