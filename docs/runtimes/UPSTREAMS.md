@@ -155,10 +155,10 @@ The same script can also try a new upstream commit, called the candidate. It tak
 
 ```sh
 node scripts/check-upstream-overlays.cjs \
-  --project impacto-current \
-  --candidate ba51381fb65da70697be29e6a817dc4af5c98d19 \
-  --work-dir /absolute/work/impacto-candidate \
-  --recipe impacto-windows-current-v10
+  --project unrpyc \
+  --candidate <full-commit-hash> \
+  --work-dir /absolute/work/unrpyc-candidate \
+  --recipe unrpyc
 ```
 
 The command reads Git objects to create an isolated copy of the source, runs the declared backend apply routine in that copy and writes `candidate-report.json`. Along the way it checks the recorded hashes of the original and adapted files, including that files the adaptation adds do not already exist. The report lists conflicts, the source scope and the required build and tests. Copies of the Ramen and CoreAudio output are checked separately. To confirm that the repository's own submodule checkout is left untouched, the command compares its HEAD, index and tracked-file status before and after the run. These source-only checks never compile or launch third-party code.

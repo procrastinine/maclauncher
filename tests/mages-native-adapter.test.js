@@ -14,7 +14,6 @@ const Versions = { VERSION: "0.10.8.810-windows-v9", CURRENT_VERSION: "0.10.8.90
   ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9].map(n => [`V${n}_VERSION`, `0.10.8.810-windows-v${n}`])) };
 const Bundle = require("../src/modules/shared/runtime/bundled-native");
 const Mages = require("../src/modules/mages/main");
-const overlay = require("../src/modules/mages/native/impacto-overlay.json");
 const { archive, script } = require("./helpers/mages-fixture");
 const { peFixture: uiPeFixture, withVersion } = require("./helpers/mages-windows-ui-fixture");
 const WindowsInput = require("../src/modules/mages/native/windows-ui-data");
@@ -291,7 +290,7 @@ test("native diagnostic sessions validate Windows resource ids and keep all writ
   const root = temporary(t), game = windowsGame(path.join(root, "game")), engine = runtime(path.join(root, "engine"));
   const original = Adapter.hash(path.join(game, "USRDIR", "script.mpk"));
   const session = Adapter.prepareWindowsSession({ gamePath: game, runtimeRoot: engine, sessionDir: path.join(root, "session") });
-  assert.equal(session.upstreamRevision, Adapter.SOURCES.impacto.revision); assert.match(session.qualification, /story and save compatibility varies/);
+  assert.match(session.qualification, /story and save compatibility varies/);
   const base = fs.readFileSync(path.join(session.sessionDir, "basepaths.lua"), "utf8");
   assert.ok(base.includes(Adapter.luaString(path.join(game, "USRDIR"))));
   assert.ok(base.includes(Adapter.luaString(path.join(session.sessionDir, "saves"))));
@@ -364,7 +363,7 @@ test("production preparation binds a reviewed bundled overlay/profile and opens 
   assert.equal(entry.moduleData.nativeOverlaySha256, reviewed(install.version).overlaySha256);
   assert.throws(() => Launch.prepareLaunch({ ...entry, gameId: "../escape" }, context, install), /Import this game/);
   assert.throws(() => Launch.prepareLaunch(entry, { userDataDir: game }, install), /separate/);
-  for (const changed of [{ version: overlay.upstreamVersion }, { upstreamRevision: "a".repeat(40) }])
+  for (const changed of [{ version: "0.10.8.810" }, { upstreamRevision: "a".repeat(40) }])
     assert.throws(() => Launch.verifyNativeProfile({ ...install, ...changed }), /differs from the selected catalog entry/);
   assert.throws(() => Launch.verifyNativeProfile({ ...install, source: "local" }), /Mac Windows HD runtime/);
   fs.appendFileSync(path.join(install.installDir, "bundle-manifest.json"), " ");
@@ -391,7 +390,7 @@ test("Node module dispatch plans an offline bundled install and spawns only the 
   assert.ok(calls[0][1].includes(path.join(context.userDataDir, "games", "gate", "modules", "mages", "session", "basepaths.lua")));
   assert.equal(calls[0][2].cwd, path.join(install.installDir, "files", "Impacto.app", "Contents", "Resources"));
   assert.equal(calls[0][1].includes("--diagnostic-confirm-frame"), false);
-  selection = { version: overlay.upstreamVersion, ready: false, install: null, reason: "Install this version first." };
+  selection = { version: "0.10.8.810", ready: false, install: null, reason: "Install this version first." };
   await assert.rejects(module.launchRuntime("impacto", entry, context), /Install this version first/);
   assert.equal(calls.length, 1);
   assert.equal(Object.keys(require.cache).some(file => /(?:^|\/)electron\//.test(file)), false);

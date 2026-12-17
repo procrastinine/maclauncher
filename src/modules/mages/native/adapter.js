@@ -5,7 +5,7 @@ const Inspect = require("../inspect");
 const Archive = require("../archive");
 
 const SOURCES = Object.freeze({
-  impacto: { repository: "https://github.com/CommitteeOfZero/impacto", revision: Inspect.IMPACTO.revision }
+  impacto: { repository: Inspect.IMPACTO.source }
 });
 
 function hash(file) { return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex"); }
@@ -116,7 +116,7 @@ function prepareWindowsSession({ gamePath, runtimeRoot, sessionDir, diagnosticFr
       ...(diagnosticConfirmFrame === undefined ? [] : ["--diagnostic-confirm-frame", String(diagnosticConfirmFrame)])],
     env: diagnosticFrames === undefined ? {} : { SDL_MAC_BACKGROUND_APP: "1", SDL_WINDOW_ACTIVATE_WHEN_SHOWN: "0",
       SDL_WINDOW_ACTIVATE_WHEN_RAISED: "0", ALSOFT_DRIVERS: "null" },
-    profileSha256: hash(gameProfile), upstreamRevision: Inspect.IMPACTO.revision,
+    profileSha256: hash(gameProfile),
     qualification: "Windows HD beta; story and save compatibility varies." };
 }
 
