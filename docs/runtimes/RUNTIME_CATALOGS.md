@@ -117,6 +117,8 @@ Projects without releases can use a shared commit provider, which lists commits 
 
 Python tools that are installed from source can keep each provider's catalog in a separate `sourceId` cache. For these tools, Refresh fetches metadata only, and Install downloads the selected commit's ZIP archive. The installation record then stores the full commit, its `committedAt` time (separate from `installedAt`), the archive SHA-256 and byte count measured at download, and a hash for each file. The recorded archive hash is MacLauncher's own measurement, not a checksum published by the upstream project.
 
+Regular files that the archive marks executable with a Unix mode, as git archives record them, are installed executable and marked in the installation record, whose check requires their execute bit.
+
 Each of these Python tools can declare `archiveLimits` for archive size, expanded size and entry count, while other tools use the defaults of 32 MiB, 64 MiB and 2,000 entries. The download, the extraction and the check of the installation record all apply the same limits.
 
 ## Refresh results and installed versions
