@@ -13,10 +13,11 @@ const Rosetta = require("./rosetta");
 const GameData = require("../game-data");
 
 // Releases from 0.3.1 list every published Mac CPU; the shared manager picks
-// one and reads the macOS floor from the installed executable.
+// one and reads the macOS floor from the installed executable. Alpha and beta
+// tags (v0.4.0-alpha.3) are listed as previews and never become the default.
 const source = Upstream.github({ repository: "lifegpc/msg-tool", allArchitectures: true,
   recognize: release => {
-    const version = /^v?(\d+\.\d+\.\d+)$/.exec(release.tag_name || "")?.[1];
+    const version = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)$/.exec(release.tag_name || "")?.[1];
     if (!version || version.localeCompare("0.3.1", "en", { numeric: true }) < 0) return null;
     const current = ["aarch64", "x86_64"].map(cpu => `msg_tool-v${version}-${cpu}-apple-darwin.zip`);
     const downloads = macDownloads((release.assets || []).filter(asset => /msg[-_]?tool/i.test(asset?.name || "")), { preferred: current });
