@@ -1,6 +1,7 @@
 // Copyright (c) MacLauncher contributors. MIT license.
 #include "metalfx-image-ingress.hpp"
 #import <MetalFX/MetalFX.h>
+#import <objc/message.h>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -62,9 +63,10 @@ ShaderResult captureInterpolation(id sdk,id commands,id<MTLDevice>device,void*ow
         for(SEL selector:{@selector(colorTexture),@selector(prevColorTexture),@selector(outputTexture),@selector(depthTexture),@selector(motionTexture),
             @selector(inputWidth),@selector(inputHeight),@selector(outputWidth),@selector(outputHeight),@selector(motionVectorScaleX),
             @selector(motionVectorScaleY),@selector(jitterOffsetX),@selector(jitterOffsetY),@selector(deltaTime),@selector(nearPlane),
-            @selector(farPlane),@selector(fieldOfView),@selector(aspectRatio),@selector(shouldResetHistory),@selector(isDepthReversed),
+            @selector(farPlane),@selector(fieldOfView),@selector(aspectRatio),@selector(shouldResetHistory),
             @selector(uiTexture),@selector(isUITextureComposited),@selector(fence)})
             if(![sdk respondsToSelector:selector])return {false,"The native frame interpolator does not expose its image contract"};
+        if(!metalFxHasDepthReversed(sdk))return {false,"The native frame interpolator does not expose its image contract"};
         const auto color=source.colorTexture,output=source.outputTexture;
         result.previousColor=source.prevColorTexture;result.depth=source.depthTexture;result.motion=source.motionTexture;
         result.uiColor=source.uiTexture;result.uiComposited=source.isUITextureComposited;result.fence=source.fence;
@@ -84,7 +86,7 @@ ShaderResult captureInterpolation(id sdk,id commands,id<MTLDevice>device,void*ow
         const float fov=source.fieldOfView,seconds=source.deltaTime;
         frame.verticalFov=fov*(3.14159265358979323846f/180.f);frame.frameTimeMs=seconds*1000.f;result.aspectRatio=source.aspectRatio;
         if(source.shouldResetHistory)frame.flags|=RS_TEMPORAL_RESET;
-        if(source.isDepthReversed)frame.flags|=RS_TEMPORAL_DEPTH_REVERSED;
+        if(metalFxDepthReversed(sdk))frame.flags|=RS_TEMPORAL_DEPTH_REVERSED;
         if(std::isinf(frame.farPlane)&&frame.farPlane>0)frame.flags|=RS_TEMPORAL_DEPTH_INFINITE;
         if(std::isfinite(frame.nearPlane)&&frame.nearPlane>0&&std::isfinite(fov)&&fov>0&&fov<180&&std::isfinite(result.aspectRatio)&&result.aspectRatio>0&&
             ((std::isfinite(frame.farPlane)&&frame.farPlane>frame.nearPlane)||bool(frame.flags&RS_TEMPORAL_DEPTH_INFINITE)))frame.flags|=RS_TEMPORAL_CAMERA_VALID;
@@ -155,5 +157,17 @@ ShaderResult captureMetalFxImageInputs(id sdk,MetalFxImageKind kind,id commands,
         return result;
     }catch(const std::exception&error){return {false,error.what()};}}
     @catch(NSException*){return {false,"The native MetalFX image properties could not be captured"};}
+}
+}
+namespace macfx {
+static SEL depthReversedSelector(id sdk){
+    if([sdk respondsToSelector:@selector(isDepthReversed)])return @selector(isDepthReversed);
+    if([sdk respondsToSelector:@selector(depthReversed)])return @selector(depthReversed);
+    return nullptr;
+}
+bool metalFxHasDepthReversed(id sdk){return depthReversedSelector(sdk)!=nullptr;}
+bool metalFxDepthReversed(id sdk){
+    const SEL selector=depthReversedSelector(sdk);
+    return selector&&((BOOL(*)(id,SEL))objc_msgSend)(sdk,selector);
 }
 }

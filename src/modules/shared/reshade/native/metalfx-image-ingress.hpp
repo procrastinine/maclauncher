@@ -28,4 +28,9 @@ struct MetalFxImageInputs {
 // binds its exact source color metadata and retains this snapshot per flight.
 ShaderResult captureMetalFxImageInputs(id sdk,MetalFxImageKind,id commands,
     void*owner,uint64_t frameId,MetalFxImageInputs&);
+// A MetalFX object's depth direction. Some scaler and interpolator classes
+// answer depthReversed without the protocol's isDepthReversed getter.
+bool metalFxDepthReversed(id sdk);
+// Whether the object answers either depth-direction selector.
+bool metalFxHasDepthReversed(id sdk);
 }

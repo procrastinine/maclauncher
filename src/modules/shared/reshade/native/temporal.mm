@@ -782,14 +782,15 @@ void encodeTemporal(id scaler,SEL selector,id commands){
     if(!hasCamera&&hasTextureCamera){camera=textureCamera;hasCamera=true;cameraOrigin="textures";}
     if(method!=state->lastMethod){rsReleaseTemporalOwner((__bridge void*)state);state->reset=state->originalReset=true;state->failedShape=0;state->reported=false;state->lastMethod=method;}
     ++state->frame;const double now=CACurrentMediaTime(),delta=state->previousTime?now-state->previousTime:1./60;state->previousTime=now;
+    const bool gameDepthReversed=macfx::metalFxDepthReversed(s);
     RSTemporalFrame f{};f.size=sizeof(f);f.version=1;f.owner=(__bridge void*)state;f.commandBuffer=(__bridge void*)commands;
-    f.method=method;f.flags=state->descriptorFlags|(s.depthReversed?RS_TEMPORAL_DEPTH_REVERSED:0)|((state->reset||s.reset)?RS_TEMPORAL_RESET:0);f.frameId=state->frame;
+    f.method=method;f.flags=state->descriptorFlags|(gameDepthReversed?RS_TEMPORAL_DEPTH_REVERSED:0)|((state->reset||s.reset)?RS_TEMPORAL_RESET:0);f.frameId=state->frame;
     f.reserved=method==RS_TEMPORAL_ASR||method==RS_TEMPORAL_FSR4?controls.reserved:0;
     f.color=(__bridge void*)s.colorTexture;f.depth=(__bridge void*)s.depthTexture;f.motion=(__bridge void*)s.motionTexture;f.output=(__bridge void*)s.outputTexture;f.exposure=(__bridge void*)s.exposureTexture;
     if(@available(macOS 14.4,*))f.reactive=(__bridge void*)s.reactiveMaskTexture;
     f.renderWidth=uint32_t(s.inputContentWidth?:s.inputWidth);f.renderHeight=uint32_t(s.inputContentHeight?:s.inputHeight);f.outputWidth=uint32_t(s.outputWidth);f.outputHeight=uint32_t(s.outputHeight);f.maxRenderWidth=uint32_t(s.inputWidth);f.maxRenderHeight=uint32_t(s.inputHeight);
     f.jitterX=s.jitterOffsetX;f.jitterY=s.jitterOffsetY;f.motionScaleX=s.motionVectorScaleX;f.motionScaleY=s.motionVectorScaleY;f.preExposure=s.preExposure;f.sharpness=controls.sharpness;f.frameTimeMs=float(std::max(.001,std::min(delta*1000.,1000.)));f.commandBufferKind=state->kind;
-    const bool hasFrameMetadata=hasCamera&&bool(camera.flags&RS_TEMPORAL_DEPTH_REVERSED)==bool(s.depthReversed);
+    const bool hasFrameMetadata=hasCamera&&bool(camera.flags&RS_TEMPORAL_DEPTH_REVERSED)==gameDepthReversed;
     if(hasFrameMetadata){
         const bool discontinuity=state->cameraFrame&&(state->cameraViewport!=camera.viewportId||camera.frameId!=state->cameraFrame+1);
         f.flags|=(camera.flags&RS_TEMPORAL_FRAME_METADATA_ONLY?0u:RS_TEMPORAL_CAMERA_VALID)|(camera.flags&~RS_TEMPORAL_FRAME_METADATA_ONLY)|(discontinuity?RS_TEMPORAL_RESET:0);
