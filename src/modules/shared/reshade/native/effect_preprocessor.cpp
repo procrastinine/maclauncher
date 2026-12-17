@@ -45,9 +45,9 @@ enum op_type
 	op_rightshift,
 	op_add,
 	op_subtract,
-	op_modulo,
-	op_divide,
 	op_multiply,
+	op_divide,
+	op_modulo,
 	op_plus,
 	op_negate,
 	op_not,
@@ -64,12 +64,12 @@ enum macro_replacement
 };
 
 static const int s_precedence_lookup[] = {
-	0, 1, 2, 3, 4, // bitwise operators
-	5, 6, 7, 7, 7, 7, // logical operators
-	8, 8, // left shift, right shift
-	9, 9, // add, subtract
-	10, 10, 10, // modulo, divide, multiply
-	11, 11, 11, 11 // unary operators
+	2, 3, 4, 5, 6, // bitwise operators
+	7, 7, 8, 8, 8, 8, // logical operators
+	9, 9, // left shift, right shift
+	10, 10, // add, subtract
+	11, 11, 11, // multiply, divide, modulo
+	12, 12, 12, 12 // unary operators
 };
 
 static bool read_file(const std::filesystem::path &path, std::string &file_data)
@@ -109,11 +109,10 @@ static bool read_file(const std::filesystem::path &path, std::string &file_data)
 	return true;
 }
 
-template <char ESCAPE_CHAR = '\\'>
-static std::string escape_string(std::string s)
+static std::string escape_string(std::string s, const char *escape_chars = "\\\"")
 {
-	for (size_t offset = 0; (offset = s.find(ESCAPE_CHAR, offset)) != std::string::npos; offset += 2)
-		s.insert(offset, "\\", 1);
+	for (size_t offset = 0; (offset = s.find_first_of(escape_chars, offset)) != std::string::npos; offset += 2)
+		s.insert(offset, 1, '\\');
 	return '\"' + s + '\"';
 }
 
@@ -716,7 +715,7 @@ void reshadefx::preprocessor::parse_pragma()
 	}
 
 	// Convert preprocessor pragma directive to pragma operator
-	_output += "_Pragma(\"" + pragma + "\")\n";
+	_output += "_Pragma(" + escape_string(pragma) + ")\n";
 }
 
 void reshadefx::preprocessor::parse_include()
@@ -950,6 +949,8 @@ bool reshadefx::preprocessor::evaluate_expression()
 							break;
 
 				rpn[rpn_index++] = { std::filesystem::exists(file_path, ec) ? 1 : 0, false };
+				// This evaluates to a value, so a following '+' or '-' is a binary operator
+				previous_token = tokenid::int_literal;
 				continue;
 			}
 			if (_token.literal_as_string == "defined")
@@ -965,6 +966,8 @@ bool reshadefx::preprocessor::evaluate_expression()
 					return false;
 
 				rpn[rpn_index++] = { is_defined(macro_name) ? 1 : 0, false };
+				// This evaluates to a value, so a following '+' or '-' is a binary operator
+				previous_token = tokenid::int_literal;
 				continue;
 			}
 
@@ -1077,18 +1080,18 @@ bool reshadefx::preprocessor::evaluate_expression()
 			case op_subtract:
 				IMPLEMENT_PP_BINARY_OPERATION(-);
 				break;
-			case op_modulo:
-				if (stack[stack_index - 1] == 0)
-					return error(_token.location, "right operand of '%' is zero"), 0;
-				IMPLEMENT_PP_BINARY_OPERATION(%);
+			case op_multiply:
+				IMPLEMENT_PP_BINARY_OPERATION(*);
 				break;
 			case op_divide:
 				if (stack[stack_index - 1] == 0)
 					return error(_token.location, "division by zero"), 0;
 				IMPLEMENT_PP_BINARY_OPERATION(/);
 				break;
-			case op_multiply:
-				IMPLEMENT_PP_BINARY_OPERATION(*);
+			case op_modulo:
+				if (stack[stack_index - 1] == 0)
+					return error(_token.location, "right operand of '%' is zero"), 0;
+				IMPLEMENT_PP_BINARY_OPERATION(%);
 				break;
 			case op_plus:
 				IMPLEMENT_PP_UNARY_OPERATION(+);
@@ -1268,7 +1271,7 @@ void reshadefx::preprocessor::expand_macro(const std::string &name, const macro 
 			if (definition.is_variadic)
 			{
 				// The concatenation operator has a special meaning when placed between a comma and a variable argument, deleting the preceding comma
-				if (type == macro_replacement_concat && input.back() == ',')
+				if (type == macro_replacement_concat && !input.empty() && input.back() == ',')
 					input.pop_back();
 				if (type == macro_replacement_stringize)
 					input += "\"\"";
@@ -1300,7 +1303,7 @@ void reshadefx::preprocessor::expand_macro(const std::string &name, const macro 
 			break;
 		case macro_replacement_stringize:
 			// Adds backslashes to escape quotes
-			input += escape_string<'\"'>(arguments[index]);
+			input += escape_string(arguments[index], "\"");
 			break;
 		}
 	}
