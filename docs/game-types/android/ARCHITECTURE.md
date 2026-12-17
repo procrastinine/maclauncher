@@ -1187,6 +1187,14 @@ counters stay independent and monotonic, carry the frames actually consumed
 across resets of the device cursor, and keep their final values after the stream
 is released.
 
+Each open AAudio output stream and OpenSL ES player is a separate source of the
+shared native PCM device and mixes into the device ring at its own position.
+Pausing, flushing or closing one source acts on the device only when no other
+source is open. Pausing the only open output stream holds its queued audio until
+the stream starts again; pausing one of several output streams stops only that
+stream's producer while the others keep playing. Flushing one of several open
+output streams returns `AAUDIO_ERROR_UNAVAILABLE`.
+
 OpenSL ES players and recorders are configured with the original Wilhelm value,
 size-query and object-state algorithms in the shared stream implementation.
 Playback stream types and recording presets apply per stream, and once an object
