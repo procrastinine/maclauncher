@@ -119,7 +119,7 @@ export async function main(argv = process.argv.slice(2)) {
     const name = argv[i], value = argv[++i];
     if (!value) throw new Error("A Python setup option is missing its value.");
     if (name === "--dest") dest = value;
-    else if (name === "--version" && ["3.12.15", "3.12"].includes(value)) continue;
+    else if (name === "--version" && [embeddedPythonProfile(arch).version, "3.12"].includes(value)) continue;
     else if (name === "--arch" && Object.hasOwn(ARCHITECTURES, value)) arch = ARCHITECTURES[value];
     else throw new Error("Unsupported Python setup option or pinned version.");
   }

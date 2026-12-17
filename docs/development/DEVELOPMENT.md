@@ -184,6 +184,6 @@ Setup, development startup, local packaging and the app workflow share one set o
 
 ## Embedded Python runtime
 
-MacLauncher packages a self-contained Python runtime for evbunpack and other internal tools. The runtime is prepared in `src/resources/python/`, a folder that Git ignores, and its setup script, `node scripts/setup-python-runtime.mjs`, downloads Python 3.12.15.
+MacLauncher packages a self-contained Python runtime for evbunpack and other internal tools. The runtime is prepared in `src/resources/python/`, a folder that Git ignores, and its setup script, `node scripts/setup-python-runtime.mjs`, downloads Python 3.12.16.
 
 The script downloads the exact build from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) that [the embedded Python record](../../src/modules/shared/runtime/embedded-python.json) names for the current Mac's architecture, and verifies the SHA-256 of the publisher's archive. `--arch x64` installs the Intel build for packaging the Intel app, which also works on Apple Silicon through Rosetta, and `--arch arm64` installs the Apple Silicon build, which needs an Apple Silicon Mac. The script then installs the `pefile`, `aplib`, `corrupy` and `packaging` wheels by exact hash, without resolving any other packages, and keeps the Python 3.12 ABI and the standard library's native modules. It also rewrites the entry-point scripts under `src/resources/python/bin/` so that they run the bundled `python3` through a relative path.
