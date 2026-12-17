@@ -52,7 +52,7 @@ struct Context {
   fsr411::Runtime runtime, legacyRuntime;
   std::unique_ptr<fsr411::Runtime> liteRuntime;
   fsr411::Runtime &forProfile(uint32_t profile) {
-    if ((profile == 4 || profile == 6) && liteRuntime) return *liteRuntime;
+    if ((profile == 4 || profile == 6 || profile == 8) && liteRuntime) return *liteRuntime;
     return profile == 3 ? legacyRuntime : runtime;
   }
   std::map<void *, std::shared_ptr<Owner>> owners;
@@ -144,8 +144,10 @@ fsr411::Options options(const RSTemporalFrame &f) {
   o.profile = f.reserved == 2   ? fsr411::Profile::Lossy
               : f.reserved == 3 ? fsr411::Profile::Lossy2
                                 : fsr411::Profile::ExactFast;
-  o.modelLite = f.reserved == 4 || f.reserved == 6;
-  if (f.reserved == 4) o.profile = fsr411::Profile::Int8Lite;
+  o.modelLite = f.reserved == 4 || f.reserved == 6 || f.reserved == 8;
+  if (f.reserved == 4 || f.reserved == 8) o.profile = fsr411::Profile::Int8Lite;
+  // Reduced-grid profiles run the Full or Lite network on a reduced grid.
+  o.reducedGrid.enabled = f.reserved == 7 || f.reserved == 8;
   if (f.reserved == 5) o.profile = fsr411::Profile::Lossy2;
   if (f.reserved == 6) o.profile = fsr411::Profile::Int8LiteLossy;
   o.allowCompile = false;
@@ -195,7 +197,7 @@ Contract contract(const RSTemporalFrame &f) {
 }
 std::string validate(const RSTemporalFrame *f) {
   if (!f || f->size < sizeof(*f) || f->version != 1 ||
-      f->method != RS_TEMPORAL_FSR4 || f->reserved > 6 ||
+      f->method != RS_TEMPORAL_FSR4 || f->reserved > 8 ||
       f->commandBufferKind > 1)
     return "Invalid FSR4 temporal frame or model profile";
   if (!f->owner || !f->commandBuffer || !f->color || !f->depth || !f->motion ||
@@ -455,5 +457,5 @@ rsPrepareTemporalResources(const RSTemporalFrame *f, RSTemporalResult *out) {
 }
 extern "C" __attribute__((visibility("default"))) uint32_t
 rsTemporalProviderProfiles(uint32_t method) {
-  return method == RS_TEMPORAL_FSR4 ? 127u : 0u;
+  return method == RS_TEMPORAL_FSR4 ? 511u : 0u;
 }

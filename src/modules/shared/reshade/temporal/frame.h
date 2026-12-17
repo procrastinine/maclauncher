@@ -32,7 +32,8 @@ typedef struct RSTemporalFrame {
     uint32_t commandBufferKind; // 0: MTLCommandBuffer, 1: MTL4CommandBuffer
     // ASR: 0/1 quality, 2 balanced, 3 performance, 4 ultra performance.
     // FSR4: 0/1 exact-fast, 2 Lite, 3 Lite2, 4 int8-lite,
-    // 5 lossy2-412, 6 int8-lite-lossy. Other methods require zero.
+    // 5 lossy2-412, 6 int8-lite-lossy, 7 exact-fast-rg, 8 int8-lite-rg.
+    // Other methods require zero.
     // Profiles are independent of actual producer render/output extents.
     uint32_t reserved;
 } RSTemporalFrame;
@@ -79,7 +80,8 @@ typedef const RSTemporalProvider *(*RSGetTemporalProvider)(uint32_t version);
 typedef int (*RSPrepareTemporalResources)(const RSTemporalFrame *, RSTemporalResult *);
 // Optional rsTemporalProviderProfiles returns supported reserved-profile bits.
 // FSR4 indices 0/1 exact-fast, 2 lite, 3 lite2, 4 int8-lite, 5 lossy2-412,
-// 6 int8-lite-lossy. A missing symbol admits only original exact-fast.
+// 6 int8-lite-lossy, 7 exact-fast-rg, 8 int8-lite-rg. A missing symbol
+// admits only original exact-fast.
 typedef uint32_t (*RSTemporalProviderProfiles)(uint32_t method);
 // Dispatcher support, including optional libraries that may be uninstalled.
 // Installation and actual frame inputs are checked separately.

@@ -63,8 +63,10 @@ path. Metal4 tensors, argument tables and residency APIs retain macOS26 guards.
 FSR 4.1.2 profiles use additional reserved indices: `int8-lite` (4),
 `lossy2-412` (5), and `int8-lite-lossy` (6). Legacy Exact Fast, Lite and Lite2
 retain indices 0/1, 2 and 3, their saved IDs and model coefficients. The updated
-Lossy model uses the October 29 trained weights and depth-edge speck clamp in a
-separate profile. Legacy Lite2 resources use a separate build namespace.
+Lossy model uses the November 22 trained weights and depth-edge speck clamp in
+a separate profile. Reduced-grid profiles use indices `exact-fast-rg` (7) and
+`int8-lite-rg` (8); the Full heads ship in the provider build and the Lite heads
+are written by user-side preparation. Legacy Lite2 resources use a separate build namespace.
 
 AMD's 4.1.2 Lite data and 170 translated shaders come from the original
 fsr4-native-macos v3.2 release zip. Installation follows explicit consent or a

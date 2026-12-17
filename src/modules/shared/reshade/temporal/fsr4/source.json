@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/UzenUPoZiTiV4ik/fsr4-native-macos",
+  "repository": "https://github.com/mfxswitch/omniscaler",
   "model": "4.1.1.2740",
   "license": "MIT",
   "minimumMacOS": "15.0",
@@ -27,7 +27,9 @@
     "lite2",
     "int8-lite",
     "lossy2-412",
-    "int8-lite-lossy"
+    "int8-lite-lossy",
+    "exact-fast-rg",
+    "int8-lite-rg"
   ],
   "legacyPayloads": [
     {
@@ -93,6 +95,23 @@
       "model": "4.1.2",
       "license": "AMD upstream terms and GPL-2.0-or-later",
       "userData": true
+    },
+    {
+      "id": "exact-fast-rg",
+      "upstreamProfile": "exact-fast",
+      "nativeProfile": "exact",
+      "model": "4.1.1.2740",
+      "license": "MIT",
+      "reducedGrid": true
+    },
+    {
+      "id": "int8-lite-rg",
+      "upstreamProfile": "int8-lite",
+      "nativeProfile": "int8-lite",
+      "model": "4.1.2",
+      "license": "AMD upstream terms",
+      "userData": true,
+      "reducedGrid": true
     }
   ],
   "legacyProfileContracts": [

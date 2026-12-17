@@ -38,7 +38,7 @@ const valid = {
   temporalMethod: value => TEMPORAL_METHODS.includes(value),
   temporalSharpness: value => within(value, 0, 1),
   asrQuality: value => ["quality","balanced","performance","ultra-performance"].includes(value),
-  fsr4Profile: value => ["exact-fast","lite","lite2","int8-lite","lossy2-412","int8-lite-lossy"].includes(value),
+  fsr4Profile: value => ["exact-fast","lite","lite2","int8-lite","lossy2-412","int8-lite-lossy","exact-fast-rg","int8-lite-rg"].includes(value),
   xessBackend: value => ["auto","d3d12","vulkan"].includes(value),
   effectPlacement: value => ["before", "after"].includes(value),
   spatialMultiplier: value => value === null || SourceResolution.REQUEST_DIVISORS.includes(value),
@@ -228,7 +228,7 @@ async function prepare(value, { root, userDataDir, signal, graphicsHost = null, 
   if (settings.frameGeneration !== "off" && settings.framePacing === "adaptive" && !support.adaptive)
     throw unavailable("Adaptive frame generation is unavailable for this runtime. Choose Fixed.");
   let fsr4ModelEnvironment={};
-  if(settings.temporalMethod==='fsr4' && ['int8-lite','int8-lite-lossy'].includes(settings.fsr4Profile)) {
+  if(settings.temporalMethod==='fsr4' && ['int8-lite','int8-lite-lossy','int8-lite-rg'].includes(settings.fsr4Profile)) {
     const library=require('./temporal/fsr4/models');
     const manager=require('./runtime/fsr4-models-manager'),context={...modelContext,root,userDataDir,signal,fsr4Profile:settings.fsr4Profile};
     const current=manager.selection(context).current;

@@ -271,7 +271,7 @@ export type GameGraphicsSettings = { spatialShader?: GameReShadeSettings | null;
   neuralMethod: "off" | "mlx-dlss"; neuralModelPath: string | null; neuralInputScale: number | null; neuralInputHeight: number | null; neuralIntensity: number; neuralTemporal: boolean;
   temporalMethod: "off" | "metalfx" | "metalfx-denoised" | "fsr2" | "fsr3" | "fsr4" | "xess" | "asr" | "sgsr2"; temporalSharpness: number;
   asrQuality?: "quality" | "balanced" | "performance" | "ultra-performance";
-  fsr4Profile?: "exact-fast" | "lite" | "lite2" | "int8-lite" | "lossy2-412" | "int8-lite-lossy";
+  fsr4Profile?: "exact-fast" | "lite" | "lite2" | "int8-lite" | "lossy2-412" | "int8-lite-lossy" | "exact-fast-rg" | "int8-lite-rg";
   xessBackend?: "auto" | "d3d12" | "vulkan";
   effectPlacement: "before" | "after";
   spatialMultiplier: number | null; spatialSharpness: number; ls1Mode: "quality" | "performance"; frameGeneration: "off" | "lsfg" | "metalfx" | "fsr3" | "xess"; frameMultiplier: number;

@@ -60,7 +60,6 @@ async function prepareData(context,input){
  const model=path.join(root,'build/fsr412_model');await fs.promises.mkdir(model,{recursive:true});
  for(const row of files){const to=path.join(model,row.path);await fs.promises.mkdir(path.dirname(to),{recursive:true});if(path.resolve(input,row.path)!==to)await fs.promises.copyFile(path.join(input,row.path),to);}
  await fs.promises.cp(path.join(installed.directory,'preparation'),path.join(root,'tools'),{recursive:true});
- await fs.promises.copyFile(path.join(installed.directory,'fsr411_msl.py'),path.join(root,'tools/fsr411_msl.py'));
  await fs.promises.cp(path.join(installed.directory,'src'),path.join(root,'src'),{recursive:true});
  const profiles=['int8-lite'];
  const kitTools=path.resolve(input,'../../tools');
@@ -76,7 +75,7 @@ async function prepareData(context,input){
  }
  // A local upstream preparation may also carry the separately verified GPL
  // initializer and its conditional/subpixel bias receipt.
- for(const lossy of [path.resolve(input,'../fsr412_lossy'),path.join(root,'build/fsr412_lossy')])try{if(sha(await fs.promises.readFile(path.join(lossy,'initializers-lite-lossy.bin')))==='c77c2d1a4d119ed76d94b8c23335490cc38280db3346c72396a1e1acb0523cfc'){
+ for(const lossy of [path.resolve(input,'../fsr412_lossy'),path.join(root,'build/fsr412_lossy')])try{if(sha(await fs.promises.readFile(path.join(lossy,'initializers-lite-lossy.bin')))==='899dc09a238930f67742165d0c8f741150cc3ec83780198588256aaec655d981'){
    await fs.promises.mkdir(path.join(root,'build/fsr412_lossy'),{recursive:true});
    for(const file of ['initializers-lite-lossy.bin','import.json']){const destination=path.join(root,'build/fsr412_lossy',file);if(path.join(lossy,file)!==destination)await fs.promises.copyFile(path.join(lossy,file),destination);}profiles.push('int8-lite-lossy');break;
  }}catch(error){context.signal?.throwIfAborted();}
@@ -87,6 +86,7 @@ async function prepareData(context,input){
    await execute(python,['-I','-B',path.join(root,'tools/fsr412/fetch_lossy_weights.py'),'--root',root,'--archive',context.lossyArchive],context.signal);
    if(!profiles.includes('int8-lite-lossy'))profiles.push('int8-lite-lossy');
  }
+ if(installed.profiles.includes('int8-lite-rg'))profiles.push('int8-lite-rg');
  await execute(python,['-I','-B',path.join(root,'tools/prepare-model.py'),root,installed.directory,...profiles],context.signal);
  Writable.atomicWrite(path.join(root,'runtime.json'),JSON.stringify({version:source.version,archiveSha256:source.archiveSha256,sourceSpec:source,preparation:1,profiles,files,helpers}),{root:context.userDataDir});return read(context.userDataDir,source.version);
 }
@@ -107,20 +107,34 @@ async function downloadArchive(source,file,signal,onProgress){
 }
 async function install(context={}){
  const source=context.sourceSpec||spec;if(!Releases.validEntry(source))throw Error('Choose an available FSR model source.');
- const current=read(context.userDataDir,source.version),needsLossy=context.fsr4Profile==='int8-lite-lossy';if(current&&(!needsLossy||current.profiles.includes('int8-lite-lossy')))return current;
+ const current=read(context.userDataDir,source.version),needsLossy=context.fsr4Profile==='int8-lite-lossy';
+ if(current&&context.fsr4Profile==='int8-lite-rg'&&!current.profiles.includes('int8-lite-rg'))return prepareReducedGrid(context,current);
+ if(current&&(!needsLossy||current.profiles.includes('int8-lite-lossy')))return current;
  if(!await downloadApproved(context,{...descriptor,version:source.version,downloadBytes:source.archiveBytes+(needsLossy?spec.lossy.archiveBytes:0),message:'Download FSR 4.1.2 model data?',detail:'Downloads the selected release and prepares its compatible Lite model data in the launcher profile.',requiresDownload:true,kind:'tool',confirmLabel:'Download and Continue'}))return null;
  return runDownloadTask(context.downloads,{...descriptor,version:source.version,kind:'download',dedupeKey:'fsr4-models:'+context.userDataDir+':'+source.version},async task=>{
   const root=directory(context.userDataDir,source.version);Writable.assertOwnDirectory(context.userDataDir,root);const file=path.join(root,'.release-'+crypto.randomUUID()+'.zip');
   const signal=context.signal&&task.signal?AbortSignal.any([context.signal,task.signal]):context.signal||task.signal;
   let lossyArchive;
   try{
-    if(needsLossy){lossyArchive=path.join(root,'.lite-lossy-'+crypto.randomUUID()+'.7z');await downloadArchive({filename:'fsr4-lite-lossy.7z',url:spec.lossy.url,bytes:spec.lossy.archiveBytes,sha256:spec.lossy.sha256},lossyArchive,signal);}
+    if(needsLossy){const extension=path.extname(new URL(spec.lossy.url).pathname);lossyArchive=path.join(root,'.lite-lossy-'+crypto.randomUUID()+extension);await downloadArchive({filename:'fsr4-lite-lossy'+extension,url:spec.lossy.url,bytes:spec.lossy.archiveBytes,sha256:spec.lossy.sha256},lossyArchive,signal);}
     const fetched=await downloadArchive({filename:path.basename(new URL(source.url).pathname),url:source.url,bytes:source.archiveBytes,sha256:source.archiveSha256,digest:source.digest},file,signal,task.onProgress);
     // Import uses the same bounded verification as a local release archive.
     const temporary=path.join(path.dirname(root),'.release-'+crypto.randomUUID()+'.zip');await fs.promises.rename(file,temporary);
     try{return await importRuntime({...context,sourceSpec:{...source,archiveSha256:fetched.sha256},signal,lossyArchive,runtimePath:temporary});}finally{await fs.promises.rm(temporary,{force:true});}
   }finally{await fs.promises.rm(file,{force:true});if(lossyArchive)await fs.promises.rm(lossyArchive,{force:true});}
  },{onProgress:context.onProgress});
+}
+// Lite RG needs only its heads from Lite data prepared by an earlier provider.
+async function prepareReducedGrid(context,current){
+ const installed=require('./index').inspect(context.root);if(!installed?.profiles.includes('int8-lite-rg'))throw Error('The installed FSR 4 provider does not contain the Lite RG profile.');
+ const root=current.directory;Writable.assertOwnDirectory(context.userDataDir,root);
+ return withRuntimeMutation({...descriptor,version:current.version,sourcePath:root},async()=>{
+ await fs.promises.cp(path.join(installed.directory,'preparation'),path.join(root,'tools'),{recursive:true});
+ const Python=require('../../../runtime/python'),python=Python.resolveEmbeddedPythonBinary(Python.resolveEmbeddedPythonRoot());if(!python)throw Error('The included Python interpreter is unavailable.');
+ await execute(python,['-I','-B',path.join(root,'tools/prepare-model.py'),root,installed.directory,'int8-lite-rg'],context.signal);
+ const file=path.join(root,'runtime.json'),receipt=JSON.parse(fs.readFileSync(file,'utf8'));receipt.profiles=[...receipt.profiles.filter(id=>id!=='int8-lite-rg'),'int8-lite-rg'];
+ Writable.atomicWrite(file,JSON.stringify(receipt),{root:context.userDataDir});return read(context.userDataDir,current.version);
+ });
 }
 function environment(userDataDir,profile,version){const current=path.isAbsolute(version||'')?readDirectory(version):read(userDataDir,version);if(!current?.profiles.includes(profile))throw Error('Download or import the selected FSR 4.1.2 model data.');return {FSR4_MODEL_ROOT:current.directory,FSR4_MODEL_BUILD_DIR:current.build};}
 function inspectCustom(runtimePath){const current=readDirectory(runtimePath);if(!current)throw Error('Choose a prepared FSR 4 model directory with compatible initializer arenas.');return current;}

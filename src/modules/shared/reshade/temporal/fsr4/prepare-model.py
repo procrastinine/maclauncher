@@ -20,20 +20,11 @@ def load(name,file):
     return module
 
 file=tools/'fsr412/compile_fsr412.py'
-source=file.read_text()
-# Upstream's generated Metal is the payload; omit only its SDK compilation.
-lines=[]
-for line in source.splitlines():
-    if 'run(["xcrun"' in line and not 'digest.update' in line:
-        continue
-    lines.append(line)
-source='\n'.join(lines).replace('.metallib','.metal')
-source=source.replace('digest.update(run(["xcrun","metal","--version"]))','digest.update(b"maclauncher-portable-lite-v1")')
-module=type(sys)('fsr412_compile_owned');module.__file__=str(file)
-exec(compile(source,str(file),'exec'),module.__dict__)
+# Upstream emits generated MSL with --source-only; Metal compiles it in the provider.
+module=load('fsr412_compile_owned',file)
 # The immutable provider already carries the independently compiled support
 # graph. Flatten its paths before upstream copies it into the model closure.
-def support_bundle(_root,_build,colorspace,auto_exposure):
+def support_bundle(_root,_build,colorspace,auto_exposure,_source_only=False):
     for manifest_file in sorted((provider/'build').glob('fsr411_1080_*/bindings.json')):
         manifest=json.loads(manifest_file.read_text())
         if manifest.get('colorspace')!=colorspace or manifest.get('auto_exposure')!=auto_exposure or manifest.get('auto_exposure_dispatches')!=2:
@@ -55,11 +46,12 @@ def support_bundle(_root,_build,colorspace,auto_exposure):
 module.support_bundle=support_bundle
 native=load('fsr412_native_owned',tools/'fsr412/native_model.py')
 from fsr412.model_data import initializer_for
+from fsr412.optimization import REVISION
 # Decode flat payload aliases without materializing duplicated resources.
 _alias_file=provider/'payload-aliases.json'
 _aliases=json.loads(_alias_file.read_text()) if _alias_file.exists() else {}
 
-for profile in profiles:
+for profile in [p for p in profiles if p!='int8-lite-rg']:
     if profile not in ('int8-lite','int8-lite-lossy'):raise ValueError('Unknown Lite profile')
     for tier,ultra in itertools.product((1080,2160,4320),(0,1)):
         preset='ultraperformance' if ultra else 'normal'
@@ -69,10 +61,10 @@ for profile in profiles:
         for depth,low,jitter,exposure in itertools.product((0,1),repeat=4):
             sys.argv=[str(file),'--root',str(root),'--builddir',str(root/'build'),'--res',str(tier),'--optimize','1','--external-post-cnb','1',
                 '--depth-inverted',str(depth),'--low-res-mv',str(low),'--jittered-mv',str(jitter),'--auto-exposure',str(exposure),
-                '--ultra-performance',str(ultra),'--lossy','1' if profile=='int8-lite-lossy' else '0']
+                '--ultra-performance',str(ultra),'--lossy','1' if profile=='int8-lite-lossy' else '0','--source-only']
             with contextlib.redirect_stdout(io.StringIO()):module.main()
             # Identical generated programs are stored once across permutations.
-            key=f"fsr412_{tier}_di{depth}_lm{low}_jm{jitter}_cs0_ae{exposure}_o1_up{ultra}_pc1"+('_lossy2' if profile=='int8-lite-lossy' else '')+'_v3'
+            key=f"fsr412_{tier}_di{depth}_lm{low}_jm{jitter}_cs0_ae{exposure}_o1_up{ultra}_pc1"+('_lossy6' if profile=='int8-lite-lossy' else '')+f'_v{REVISION}'
             manifest_file=root/'build'/key/'bindings.json'
             manifest=json.loads(manifest_file.read_text())
             shared=root/'build/libraries';shared.mkdir(exist_ok=True)
@@ -87,4 +79,9 @@ for profile in profiles:
             manifest_file.write_text(json.dumps(manifest,separators=(',',':'))+'\n')
             for item in manifest_file.parent.iterdir():
                 if item.suffix in ('.metal','.air','.metallib'):item.unlink()
+# Lite RG runs the prepared Lite graphs on a reduced grid with these heads.
+if 'int8-lite-rg' in profiles:
+    rg_heads=load('fsr412_rg_heads_owned',tools/'fsr412/rg_heads_weights.py')
+    for preset in ('normal','ultraperformance'):
+        rg_heads.write_heads_table('lite',preset,root/'build'/f'rg_heads_lite_{preset}.bin',root=root)
 print(json.dumps({'profiles':profiles,'complete':True}))

@@ -7,8 +7,8 @@
   "archiveBytes": 28985410,
   "archiveSha256": "fe224feb7a7a716ff54ff728292a48991d2c0f9edca345e0f89acd07468d44a3",
   "lossy": {
-    "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-01/fsr4.1.2-cyboman-rx7000-2026-11-01.7z",
-    "sha256": "743adcd599dee3cbf6035ed08ceeced987b75178f74a22b945a421d030d8d34e",
-    "archiveBytes": 9966908
+    "url": "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx6000-2026-11-22.zip",
+    "sha256": "2d81d93647e5c78c04401cf1437bd706e2c634ac72ed051817571c5c98be7d15",
+    "archiveBytes": 105056026
   }
 }
