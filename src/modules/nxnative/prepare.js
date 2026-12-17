@@ -208,7 +208,10 @@ function canonicalTarget(file) {
   while (!fs.existsSync(parent)) { missing.unshift(path.basename(parent));parent = path.dirname(parent); }
   return path.join(fs.realpathSync(parent), ...missing);
 }
-const PATH_ENVIRONMENT = new Set(["NXNATIVE_PROFILE", "DM_ROOT", "DM_ROMFS", "DM_SAVE", "DM_TEMP", "DM_MSL_DIR", "DM_FONT_DIR", "DM_NVN_SHMAP", "DM_AOC_DIR", "DM_PSO_ARCHIVE"]);
+const PATH_ENVIRONMENT = new Set(["NXNATIVE_PROFILE", "DM_ROOT", "DM_ROMFS", "DM_SAVE", "DM_TEMP", "DM_MSL_DIR", "DM_FONT_DIR", "DM_NVN_SHMAP", "DM_AOC_DIR", "DM_PSO_ARCHIVE",
+  "DM_OBSOLETE", "DM_PROGRAMS", "DM_JIT_CAPTURE", "DM_PSO_PAIRS", "DM_NVN_MISSING_KEYS"]);
+// Paths the host writes stay in the prepared game folder.
+const WRITTEN_ENVIRONMENT = new Set(["DM_PSO_ARCHIVE", "DM_OBSOLETE", "DM_JIT_CAPTURE", "DM_NVN_MISSING_KEYS"]);
 function validateLaunch(file, prepared, runtime, input, entry, context) {
   const launch = readJson(file), actualPrepared = fs.realpathSync(prepared);
   const argumentPathSafe=value=>[actualPrepared,runtime.root,input?.sourceRoot].filter(Boolean).some(root=>inside(fs.realpathSync(root),fs.realpathSync(value)));
@@ -231,7 +234,7 @@ function validateLaunch(file, prepared, runtime, input, entry, context) {
   for (const [key, value] of Object.entries(suppliedEnvironment)) {
     if (typeof value !== "string" || value.includes("\0") || value.length > 16384 || key !== "NXNATIVE_PROFILE" && key !== "NXNATIVE_UPSCALER_KEYS" && !/^DM_[A-Z0-9_]+$/.test(key)) throw new Error("The prepared Switch environment is invalid.");
     if (PATH_ENVIRONMENT.has(key) && !(key === "DM_PSO_ARCHIVE" && value === "off")) {
-      const roots = key === "DM_PSO_ARCHIVE" ? [actualPrepared] : [runtime.root, actualPrepared, input.sourceRoot];
+      const roots = WRITTEN_ENVIRONMENT.has(key) ? [actualPrepared] : [runtime.root, actualPrepared, input.sourceRoot];
       if (!path.isAbsolute(value) || !roots.some(root => inside(fs.realpathSync(root), canonicalTarget(value)))) throw new Error("The prepared Switch environment escapes its game and runtime folders.");
     }
     environment[key] = value;
