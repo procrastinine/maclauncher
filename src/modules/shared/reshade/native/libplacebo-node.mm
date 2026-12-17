@@ -107,7 +107,7 @@ NSDictionary *debandMetadata(){
         {"iterations","Iterations","int",1,0,4,1},{"threshold","Threshold","float",3,0,64,.1},
         {"radius","Radius","float",16,1,64,1},{"grain","Grain","float",4,0,16,.1}};
     for(const auto &row:controls)[parameters addObject:@{@"name":@(row.name),@"label":@(row.label),@"type":@(row.type),@"default":@[@(row.value)],@"min":@(row.minimum),@"max":@(row.maximum),@"step":@(row.step),@"mode":@"dynamic",@"constant":@NO}];
-    return @{@"schema":@1,@"format":@"libplacebo",@"imageFiltersAPI":@1,@"method":@"deband",@"parameters":parameters,@"stages":@[@"MAIN"],@"rgbCompatible":@YES,@"requiresDerivedPlanes":@NO,@"inputRepresentation":@"rgb",@"requirements":@{},@"upstream":@{@"name":@"libplacebo",@"version":@"7.360.1",@"url":@"https://libplacebo.org/"}};
+    return @{@"schema":@1,@"format":@"libplacebo",@"imageFiltersAPI":@1,@"method":@"deband",@"parameters":parameters,@"stages":@[@"MAIN"],@"rgbCompatible":@YES,@"requiresDerivedPlanes":@NO,@"inputRepresentation":@"rgb",@"requirements":@{},@"upstream":@{@"name":@"libplacebo",@"version":@"7.387.0",@"url":@"https://libplacebo.org/"}};
 }
 void check(VkResult result,const char *message){if(result!=VK_SUCCESS)throw std::runtime_error(std::string(message)+" (Vulkan "+std::to_string(result)+").");}
 struct Context {
@@ -561,7 +561,7 @@ extern "C" const char *rsLibplaceboFilters(){@autoreleasepool{try{
         if(config.kernel&&config.kernel->name)row[@"kernel"]=[NSString stringWithUTF8String:config.kernel->name];if(config.window&&config.window->name)row[@"window"]=[NSString stringWithUTF8String:config.window->name];[filters addObject:row];
     }
     NSMutableArray *roles=[NSMutableArray new];if(rsLibplaceboSceneInputsAPI())for(unsigned i=0;i<RS_SHADER_SCENE_VIEW_MATRIX;++i)[roles addObject:@(rsShaderSceneRoleNames[i])];
-    NSDictionary *result=@{@"schema":@1,@"provider":@"libplacebo",@"version":@"7.360.1",@"filters":filters,@"imageFiltersAPI":@(rsLibplaceboImageFiltersABI()),@"imageFilters":@[@"deband"],@"sceneInputsAPI":@(rsLibplaceboSceneInputsAPI()),@"sceneInputRoles":roles};NSData *data=[NSJSONSerialization dataWithJSONObject:result options:NSJSONWritingSortedKeys error:nil];if(!data)throw std::runtime_error("The scaling filter catalog could not be encoded.");inspection.assign(static_cast<const char*>(data.bytes),data.length);lastError.clear();return inspection.c_str();
+    NSDictionary *result=@{@"schema":@1,@"provider":@"libplacebo",@"version":@"7.387.0",@"filters":filters,@"imageFiltersAPI":@(rsLibplaceboImageFiltersABI()),@"imageFilters":@[@"deband"],@"sceneInputsAPI":@(rsLibplaceboSceneInputsAPI()),@"sceneInputRoles":roles};NSData *data=[NSJSONSerialization dataWithJSONObject:result options:NSJSONWritingSortedKeys error:nil];if(!data)throw std::runtime_error("The scaling filter catalog could not be encoded.");inspection.assign(static_cast<const char*>(data.bytes),data.length);lastError.clear();return inspection.c_str();
 }catch(const std::exception &error){lastError=error.what();return nullptr;}}}
 extern "C" const char *rsLibplaceboInspect(const char *file){@autoreleasepool{try{
     auto source=readSource(file);if(debandSource(source)){NSData *data=[NSJSONSerialization dataWithJSONObject:debandMetadata() options:NSJSONWritingSortedKeys error:nil];if(!data)throw std::runtime_error("The libplacebo filter metadata could not be encoded.");inspection.assign(static_cast<const char*>(data.bytes),data.length);lastError.clear();return inspection.c_str();}auto owner=context(MTLCreateSystemDefaultDevice());std::lock_guard<std::mutex> guard(owner->lock);
@@ -578,7 +578,7 @@ extern "C" const char *rsLibplaceboInspect(const char *file){@autoreleasepool{tr
             [parameters addObject:row];
         }
         const bool derived=planeHook(hook,source);
-        NSDictionary *metadata=@{@"schema":@1,@"format":@"libplacebo",@"parameters":parameters,@"stages":stages,@"rgbCompatible":@(!hook->stages||rgbHook(hook)||derived),@"requiresDerivedPlanes":@(derived),@"inputRepresentation":derived?@"derived-ycbcr444":@"rgb",@"requirements":@{},@"upstream":@{@"name":@"libplacebo",@"version":@"7.360.1",@"url":@"https://libplacebo.org/custom-shaders/"}};
+        NSDictionary *metadata=@{@"schema":@1,@"format":@"libplacebo",@"parameters":parameters,@"stages":stages,@"rgbCompatible":@(!hook->stages||rgbHook(hook)||derived),@"requiresDerivedPlanes":@(derived),@"inputRepresentation":derived?@"derived-ycbcr444":@"rgb",@"requirements":@{},@"upstream":@{@"name":@"libplacebo",@"version":@"7.387.0",@"url":@"https://libplacebo.org/custom-shaders/"}};
         NSData *data=[NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingSortedKeys error:nil];if(!data)throw std::runtime_error("The shader metadata could not be encoded.");inspection.assign(static_cast<const char*>(data.bytes),data.length);pl_mpv_user_shader_destroy(&hook);lastError.clear();return inspection.c_str();
     }catch(...){pl_mpv_user_shader_destroy(&hook);throw;}
 }catch(const std::exception &error){lastError=error.what();return nullptr;}}}

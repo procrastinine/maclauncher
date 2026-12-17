@@ -11,7 +11,7 @@ function parse(text) {
   return {schema:1,method:"deband",metadata:{schema:1,format:"libplacebo",imageFiltersAPI:1,method:"deband",parameters:PARAMETERS.map(row=>({...row,default:[...row.default]})),
     stages:["MAIN"],rgbCompatible:true,requiresDerivedPlanes:false,inputRepresentation:"rgb",requirements:{},
     traits:{category:"restoration",description:"libplacebo debanding and grain",neural:false,rgbCompatible:true,inputPlanes:["rgb"],geometryKnown:true,requestedOutputExtent:true,outputExtentEditable:true,sharedOnly:true,libplaceboImageFilter:"deband"},
-    upstream:{name:"libplacebo",version:"7.360.1",url:"https://libplacebo.org/"}}};
+    upstream:{name:"libplacebo",version:"7.387.0",url:"https://libplacebo.org/"}}};
 }
 function sourceAvailability(file,{features={}}={}) {
   if(features.providers?.libplacebo?.imageFiltersAPI===1)return null;
