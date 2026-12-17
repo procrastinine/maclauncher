@@ -24,7 +24,7 @@ In a private ARM64 environment with MetalSharp Wine or Highball Wine, **x64 CPU 
 
 [Registering Game Porting Toolkit](TRANSLATORS.md#game-porting-toolkit) supplies CrossArch and D3DMetal in one operation. Each has its own selection. Changing CPU translator leaves the chosen Direct3D engine and Vulkan driver in place. The native Wine loader, Vulkan driver, Unix helpers and graphics processing libraries still need matching processor builds. If a saved CrossArch version becomes unavailable, Play uses the included FEX and shows the fallback in the inspector.
 
-On a private prefix, Wine reads the x64 translator from the default value under `HKLM\Software\Microsoft\Wow64\amd64`. MacLauncher changes that value when switching translators. CrossArch loads its Windows client, ARM64 Unix helper and framework from the game's Wine view. The `x86` registry key remains unchanged. Automatic restores the Wine build's FEX client after CrossArch. CrossArch uses 4 KiB pages and requires macOS 27 or later.
+On a private prefix, Wine reads the x64 translator from the default value under `HKLM\Software\Microsoft\Wow64\amd64`. MacLauncher changes that value when switching translators. CrossArch loads its Windows client, ARM64 Unix helper and framework from the game's Wine view. The `x86` registry key remains unchanged. Automatic restores the Wine build's FEX client after CrossArch. CrossArch uses 4 KiB pages and requires macOS 27 or later. It reads the same Rosetta variables as an Intel Wine under Rosetta, so its launches set `ROSETTA_ADVERTISE_AVX=1` unless **Advertise AVX under Rosetta** is turned off, and `DOTNET_EnableWriteXorExecute=0`.
 
 ### .NET and XNA
 

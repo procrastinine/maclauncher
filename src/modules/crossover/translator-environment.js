@@ -11,7 +11,7 @@ const shared = [
   { key: "LC_MESSAGES", description: "Locale of program messages, such as ja_JP.UTF-8.", launcher: locale },
   { key: "WINE_D3D_CONFIG", description: "WineD3D options, such as renderer=vulkan or csmt=0x1.", launcher: "Set by WineD3D options in Runtime Settings." },
   { key: "MTL_HUD_ENABLED", description: "1 shows the Metal Performance HUD.", launcher: "Set by Metal Performance HUD in Runtime Settings." },
-  { key: "ROSETTA_ADVERTISE_AVX", description: "1 reports AVX support to Intel programs under Rosetta.", launcher: "Set by Advertise AVX under Rosetta in Runtime Settings." },
+  { key: "ROSETTA_ADVERTISE_AVX", description: "1 reports AVX support to Intel programs under Rosetta and Apple CrossArch.", launcher: "Set by Advertise AVX under Rosetta in Runtime Settings." },
   { key: "DOTNET_EnableWriteXorExecute", description: "0 turns off .NET W^X memory protection, which is slow under Rosetta.", launcher: "Set to 0 for Intel Wine under Rosetta." }
 ];
 const locked = [

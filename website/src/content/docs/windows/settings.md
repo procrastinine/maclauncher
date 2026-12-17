@@ -37,7 +37,7 @@ The settings come in a Basic group and four advanced groups: Display, Input, Com
 
 ## Compatibility
 
-**Advertise AVX under Rosetta** tells games running through Rosetta, Apple's translator for Intel code, that the processor supports AVX instructions, which some newer games require. It's on by default in the environments MacLauncher creates.
+**Advertise AVX under Rosetta** tells games running through Rosetta, Apple's translator for Intel code, that the processor supports AVX instructions, which some newer games require. The same setting applies when Apple CrossArch, Rosetta's translator inside ARM64 Wine, runs a game's Intel code. It's on by default in the environments MacLauncher creates.
 
 The other compatibility options belong to a particular translator, so each one appears only when that translator is in use:
 

@@ -101,7 +101,7 @@ These variables apply to every game that runs with CrossOver, and their global v
 | `LC_MESSAGES` | Locale of program messages, such as ja_JP.UTF-8. | Set by Language locale in Runtime Settings. |
 | `WINE_D3D_CONFIG` | WineD3D options, such as renderer=vulkan or csmt=0x1. | Set by WineD3D options in Runtime Settings. |
 | `MTL_HUD_ENABLED` | 1 shows the Metal Performance HUD. | Set by Metal Performance HUD in Runtime Settings. |
-| `ROSETTA_ADVERTISE_AVX` | 1 reports AVX support to Intel programs under Rosetta. | Set by Advertise AVX under Rosetta in Runtime Settings. |
+| `ROSETTA_ADVERTISE_AVX` | 1 reports AVX support to Intel programs under Rosetta and Apple CrossArch. | Set by Advertise AVX under Rosetta in Runtime Settings. |
 | `DOTNET_EnableWriteXorExecute` | 0 turns off .NET W^X memory protection, which is slow under Rosetta. | Set to 0 for Intel Wine under Rosetta. |
 
 | Locked | Reason |
@@ -123,7 +123,7 @@ Every game that runs with Sikarugir receives these variables. Their global value
 | `LC_MESSAGES` | Locale of program messages, such as ja_JP.UTF-8. | Set by Language locale in Runtime Settings. |
 | `WINE_D3D_CONFIG` | WineD3D options, such as renderer=vulkan or csmt=0x1. | Set by WineD3D options in Runtime Settings. |
 | `MTL_HUD_ENABLED` | 1 shows the Metal Performance HUD. | Set by Metal Performance HUD in Runtime Settings. |
-| `ROSETTA_ADVERTISE_AVX` | 1 reports AVX support to Intel programs under Rosetta. | Set by Advertise AVX under Rosetta in Runtime Settings. |
+| `ROSETTA_ADVERTISE_AVX` | 1 reports AVX support to Intel programs under Rosetta and Apple CrossArch. | Set by Advertise AVX under Rosetta in Runtime Settings. |
 | `DOTNET_EnableWriteXorExecute` | 0 turns off .NET W^X memory protection, which is slow under Rosetta. | Set to 0 for Intel Wine under Rosetta. |
 
 | Locked | Reason |

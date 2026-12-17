@@ -191,7 +191,7 @@ The **Compatibility** and **Diagnostics** groups of Runtime Settings for the Win
 | MoltenVK argument buffers | MoltenVK | `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS` | `1` for On, `0` for Off. |
 | MoltenVK UE4 compatibility | MoltenVK | `MVK_CONFIG_UE4_HACK_ENABLED` | `1` for On, `0` for Off. |
 
-Two further options apply whichever engines run. **Metal Performance HUD** sets `MTL_HUD_ENABLED`. **Advertise AVX under Rosetta** sets `ROSETTA_ADVERTISE_AVX`; when the Wine process runs under Rosetta in an environment that MacLauncher creates, it is `1` unless the option is turned off. Rosetta launches also set `DOTNET_EnableWriteXorExecute=0`.
+Two further options apply whichever engines run. **Metal Performance HUD** sets `MTL_HUD_ENABLED`. **Advertise AVX under Rosetta** sets `ROSETTA_ADVERTISE_AVX`; when the Wine process runs under Rosetta, or Apple CrossArch translates its x64 code, in an environment that MacLauncher creates, it is `1` unless the option is turned off. These launches also set `DOTNET_EnableWriteXorExecute=0`.
 
 vkd3d-proton, Wine vkd3d and KosmicKrisp have no options of their own in Runtime Settings. Their documented environment variables can be entered under **Environment variables** instead and take effect only when that component is loaded.
 

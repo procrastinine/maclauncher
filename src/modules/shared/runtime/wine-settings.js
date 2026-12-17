@@ -20,10 +20,12 @@ const ENGINE_SETTINGS = {
   moltenVkArgumentBuffers: { component: 'vulkan-driver', engine: 'moltenvk', variable: 'MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS', toggle: true },
   moltenVkUe4: { component: 'vulkan-driver', engine: 'moltenvk', variable: 'MVK_CONFIG_UE4_HACK_ENABLED', toggle: true },
 };
-function environment(settings, { needsRosetta = false, engines = {} } = {}) {
+// Rosetta translates the x64 code of an Intel Wine and, as Apple CrossArch, the
+// x64 code inside ARM64 Wine; both read the same Rosetta variables.
+function environment(settings, { needsRosetta = false, cpu = null, engines = {} } = {}) {
   const env = {};
   const set = (key, name, transform = text) => { if (!inherit(settings[key])) env[name] = transform(settings[key]); };
-  if (needsRosetta) {
+  if (needsRosetta || cpu === 'crossarch') {
     env.DOTNET_EnableWriteXorExecute = '0';
     if (!settings.environmentReference || settings.environmentReference === 'private') env.ROSETTA_ADVERTISE_AVX = '1';
   }

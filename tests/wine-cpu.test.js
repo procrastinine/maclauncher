@@ -209,3 +209,14 @@ test("multiple registered toolkits offer distinct builds and the selected CPU is
     sources: require("../src/runtime-sources").loadSources() }).translatorCpuX64;
   assert.deepEqual(remaining.find(row => row.value === builds[1].value), builds[1]);
 });
+
+test("CrossArch launches carry the Rosetta settings of an Intel Wine under Rosetta", () => {
+  const WineSettings = require("../src/modules/shared/runtime/wine-settings");
+  const rosetta = { DOTNET_EnableWriteXorExecute: "0", ROSETTA_ADVERTISE_AVX: "1" };
+  assert.deepEqual(WineSettings.environment({}, { needsRosetta: true }), rosetta);
+  assert.deepEqual(WineSettings.environment({}, { cpu: "crossarch" }), rosetta);
+  assert.deepEqual(WineSettings.environment({}, { cpu: "fex" }), {});
+  assert.deepEqual(WineSettings.environment({}), {});
+  assert.equal(WineSettings.environment({ advertiseAvx: "off" }, { cpu: "crossarch" }).ROSETTA_ADVERTISE_AVX, "0");
+  assert.equal(WineSettings.environment({ environmentReference: JSON.stringify({ kind: "sikarugir-wrapper", path: "/Applications/Game.app" }) }, { cpu: "crossarch" }).ROSETTA_ADVERTISE_AVX, undefined);
+});

@@ -88,7 +88,7 @@ function buildEnvironment(settings, installation, directory, prefixPath, graphic
   if (!existingEnvironment && ["msync", "esync"].includes(synchronization) && capabilities[synchronization] !== true) {
     throw new Error(`The selected ${source.label} version does not support ${synchronization === "msync" ? "MSync" : "ESync"}. Select Automatic or Off in Runtime Settings.`);
   }
-  Object.assign(environment, existingEnvironment?.environment || {}, graphics.env || {}, WineSettings.environment(settings, { needsRosetta: installation.needsRosetta, engines: translatorPlan ? Translators.engines(translatorPlan) : {} }));
+  Object.assign(environment, existingEnvironment?.environment || {}, graphics.env || {}, WineSettings.environment(settings, { needsRosetta: installation.needsRosetta, cpu: translatorPlan?.cpu?.used?.engine, engines: translatorPlan ? Translators.engines(translatorPlan) : {} }));
   Object.assign(environment, source.launchEnvironment(installation));
   if ((!existingEnvironment || settings.synchronization != null) && (synchronization !== "auto" || capabilities.msync === true)) {
     environment.WINEMSYNC = synchronization === "msync" || synchronization === "auto" && capabilities.msync === true ? "1" : "0";

@@ -128,7 +128,7 @@ function buildEnvironment(settings, installation, directory, bottlePath, { baseE
   }
   Object.assign(overrides, Steps.localeEnvironment(settings));
   if (settings.wineDebug) overrides.WINEDEBUG = safeText(settings.wineDebug, "Wine debug channels");
-  Object.assign(overrides, WineSettings.environment(settings, { needsRosetta: installation.needsRosetta, engines: translatorPlan ? Translators.engines(translatorPlan) : {} }), translatorEnvironment);
+  Object.assign(overrides, WineSettings.environment(settings, { needsRosetta: installation.needsRosetta, cpu: translatorPlan?.cpu?.used?.engine, engines: translatorPlan ? Translators.engines(translatorPlan) : {} }), translatorEnvironment);
   const dll = Steps.dllOverrides(settings);
   if (dll) overrides.WINEDLLOVERRIDES = dll;
   Object.assign(overrides, require("./shader-cache").environment(directory,
