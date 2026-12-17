@@ -59,6 +59,8 @@ async function prepareLaunch({ entry, context, storage, packageSet, policy }) {
     MACAPK_GUEST_TOTALRAM: String(8 * 1024 ** 3), MACAPK_SELF_CAPTURE: "0",
     MACAPK_SHARED_SDCARD: "0", MACAPK_SHARED_SDCARD_MIGRATE: "0", MACAPK_STORAGE_ONE_PATH: "0",
     MACAPK_USER_FOLDERS: "0", MACAPK_NOW_PLAYING: "0",
+    // The service broker otherwise follows the standalone Mac.apk Google setting in the real home folder.
+    MACAPK_BROKER: "0",
     MACAPK_APP_LINKS: policy?.networkAllowed === true ? "1" : "0",
     MACAPK_GMS_PRESENT: google?.enabled ? "1" : "0", MACAPK_GMS_FCM: "0",
     ...(!google?.enabled ? { MACAPK_GMS_HONEST_MISSING: "1" } : {}),

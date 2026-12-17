@@ -846,8 +846,9 @@ Mac.apk has a **Graphics backend** setting with the choices **Automatic**,
 
 Network access is off by default, and turning on **Network access** takes
 effect at the game's next launch. Mac.apk's shared-volume migration, Mac folder
-mapping and Now Playing integration stay disabled, and Android files remain in
-the game's private provider directory. Launches without network access also do
+mapping and Now Playing integration stay disabled, as does its service broker,
+so a Google services setting made in a standalone Mac.apk does not apply, and
+Android files remain in the game's private provider directory. Launches without network access also do
 not run App Links network verification.
 
 Google integration is likewise off for each game until it is turned on. A game

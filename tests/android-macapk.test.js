@@ -120,7 +120,7 @@ test("Play requests the selected managed download and launches with private poli
   assert.match(info, /A game &amp; a name/); assert.match(info, /CFBundleIdentifier/);
   assert.deepEqual(launch.args, ["--apk", input, "--android-root", storage.androidRoot, "--width", "1280", "--height", "800", "--orientation", "landscape"]);
   assert.equal(launch.env.MACAPK_OFFLINE, "1"); assert.equal(launch.env.MACAPK_LOCATION_HOST, "0");
-  for (const name of ["MACAPK_SHARED_SDCARD", "MACAPK_SHARED_SDCARD_MIGRATE", "MACAPK_STORAGE_ONE_PATH", "MACAPK_USER_FOLDERS", "MACAPK_NOW_PLAYING", "MACAPK_APP_LINKS"])
+  for (const name of ["MACAPK_SHARED_SDCARD", "MACAPK_SHARED_SDCARD_MIGRATE", "MACAPK_STORAGE_ONE_PATH", "MACAPK_USER_FOLDERS", "MACAPK_NOW_PLAYING", "MACAPK_APP_LINKS", "MACAPK_BROKER"])
     assert.equal(launch.env[name], "0", name);
   assert.equal(launch.env.MACAPK_DISPLAY_DENSITY, "320"); assert.equal(launch.env.HOME, storage.home);
   assert.equal(launch.env.MACLAUNCHER_CLIPBOARD_SOCKET, "/private/tmp/clipboard.sock");
