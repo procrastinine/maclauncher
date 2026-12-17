@@ -75,7 +75,7 @@ async function exportProject(entry, payload, context, mode = "json") {
     fs.renameSync(staging, final);
     entry.moduleData = { ...entry.moduleData, exportRoot: final, exportFormat: mode, exportFileCount: result.fileCount };
     context.onEntryChange?.(entry);
-    return { ...result, exportRoot: final, format: mode, tool: "rpgrt 0.2.0" };
+    return { ...result, exportRoot: final, format: mode, tool: "rpgrt 0.3.1" };
   } finally { fs.rmSync(staging, { recursive: true, force: true }); }
 }
 

@@ -102,7 +102,7 @@ Half-Life runs on Xash3D FWGS, an open-source engine compatible with GoldSrc. It
 
 CrossOver is never downloaded. Registering CrossOver only records the path of an application already on the Mac, and MacLauncher neither downloads nor redistributes the application.
 
-For RPG Maker 2000 and 2003 games, MacLauncher reads LCF files, the format of their database and maps, with the `rpgrt` 0.2.0 library. This library is included in the app as the published npm package, whose version and integrity hash are recorded in `pnpm-lock.yaml`. MacLauncher calls the library's compiled JavaScript API and does not use the package's command-line interface.
+For RPG Maker 2000 and 2003 games, MacLauncher reads LCF files, the format of their database and maps, with the `rpgrt` 0.3.1 library. This library is included in the app as the published npm package, whose version and integrity hash are recorded in `pnpm-lock.yaml`. MacLauncher calls the library's compiled JavaScript API and does not use the package's command-line interface.
 
 ### Sikarugir
 
