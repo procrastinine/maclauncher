@@ -2,9 +2,20 @@ const fs = require('node:fs'), path = require('node:path');
 const { fileDigest } = require('../../../shared/runtime/verified-identity');
 const { readPeExports } = require('../../../shared/runtime/pe-exports');
 
+// WineMetalGL's opengl32 front for one Windows folder. MetalSharp Wine before
+// 9.0 keeps it in lib/winemetalgl beside Wine's own opengl32 in lib/wine; from
+// 9.0 the front is the builtin opengl32 in lib/wine itself and Wine's own
+// moves to lib/wine-opengl.
+function winemetalglFront(layout, windows) {
+  if (fs.existsSync(path.resolve(layout.dllRoot,'../winemetalgl',windows,'opengl32.dll'))) return true;
+  return fs.existsSync(path.resolve(layout.dllRoot,'../wine-opengl',windows,'opengl32.dll')) &&
+    fs.existsSync(path.join(layout.dllRoot,windows,'winemetalgl.dll'));
+}
+// Wine's own OpenGL (OPENGL_BACKEND=wine, WINEMETALGL=0) and Zink
+// (SharpGL_Switch=1) replace WineMetalGL, so the helper stays out of them.
 function available(layout, environment = {}) {
-  return environment.OPENGL_BACKEND !== 'wine' && String(environment.WINEMETALGL) !== '0' && layout.architecture === 'arm64' &&
-    layout.windows.some(folder => fs.existsSync(path.resolve(layout.dllRoot,'../winemetalgl',folder,'opengl32.dll')));
+  return environment.OPENGL_BACKEND !== 'wine' && String(environment.WINEMETALGL) !== '0' && String(environment.SharpGL_Switch) !== '1' &&
+    layout.architecture === 'arm64' && layout.windows.some(folder => winemetalglFront(layout, folder));
 }
 // The graphics helper package declares this pair beside its WineVulkan pair.
 // It preserves WineMetalGL's complete forwarding API and opens the graphics
@@ -22,7 +33,7 @@ function select(root, manifest, layout, environment = {}) {
   const native = {...checked(declaration.unix), dependencies: []};
   const clients = declaration.windows.map(relative => {
     const client = checked(relative), windows = path.basename(path.dirname(relative));
-    if (!layout.windows.includes(windows) || !fs.existsSync(path.resolve(layout.dllRoot,"../winemetalgl",windows,"opengl32.dll"))) return null;
+    if (!layout.windows.includes(windows) || !winemetalglFront(layout, windows)) return null;
     const pe = readPeExports(client.file, {exportOrdinals: true});
     if (pe?.form !== 'builtin' || pe.exports.size !== 361 || [...pe.exportOrdinals.values()].some(row =>
       row.names.length !== 1 || row.forwarder?.module !== 'winemetalgl.dll' || row.forwarder.name !== row.names[0])) throw Error('OpenGL helper forwarding API is incomplete.');
