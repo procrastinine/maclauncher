@@ -139,6 +139,7 @@ test("FNA decompiles original managed IL independently of its execution architec
   } };
   const result = await Tool.decompile(entry, {}, context, dependencies);
   assert.equal(call[0], host.install.executablePath); assert.equal(call[1].includes("--disable-updatecheck"), true);
+  assert.equal(call[1].includes("--ignore-decompilation-errors"), false);
   assert.equal(call[1].at(-1), source); assert.equal(call[2].env.DOTNET_ROOT, root);
   assert.equal(fs.readFileSync(path.join(result.outputRoot, "Game.cs"), "utf8"), "decompiled source");
   assert.equal(result.assemblySha256, original); assert.equal(Native.hashFile(source), original);
@@ -147,6 +148,10 @@ test("FNA decompiles original managed IL independently of its execution architec
   const history = fs.readdirSync(path.dirname(result.outputRoot)).find(name => name.includes(".previous-"));
   assert.equal(fs.readFileSync(path.join(path.dirname(result.outputRoot), history, "Game.cs"), "utf8"), "user edits");
   assert.equal(Tool.reveal(entry, context).outputRoot, result.outputRoot);
+  for (const [version, supported] of [["11.0.0.9374", false], ["11.0.0.9375", true], ["11.3.0.10298", true]]) {
+    await Tool.decompile(entry, {}, context, { ...dependencies, ensureTool: async () => ({ ...tool, version }) });
+    assert.equal(call[1].includes("--ignore-decompilation-errors"), supported, version);
+  }
 });
 
 test("FNA decompiler validates versions before downloads and retains existing source on failure", async t => {

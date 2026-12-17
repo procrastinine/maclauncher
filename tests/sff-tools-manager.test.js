@@ -3,6 +3,7 @@ const Harness = require('./helpers/future-upstream.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const { createManager } = require('../src/modules/ikemen/tools/sff-manager');
+const { exportSprites } = require('../src/modules/ikemen/tools/sff-worker.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 test('SFF discovers WASM/glue versions and retains exact offline receipts with optional publisher digests', { skip: process.platform !== 'darwin' }, async t => {
@@ -37,4 +38,31 @@ test('SFF discovers WASM/glue versions and retains exact offline receipts with o
   assert.equal(installed.installationMetadata.runtimeGlue.sha256, sha(glue));
   assert.equal(Harness.network.requests.length, offline, 'Offline receipts make no request');
   assert.match(manager.__test.recognize({ ...release('2.0.0'), assets: release('2.0.0').assets.slice(0, 1) }).installReason, /Go runtime glue/);
+});
+
+test('SFF export reports the selected tool identity', async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sff-export-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const outputRoot = path.join(root, 'output');
+  fs.mkdirSync(outputRoot);
+  const wasm = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
+  fs.writeFileSync(path.join(root, 'sff.wasm'), wasm);
+  fs.writeFileSync(path.join(root, 'sample.sff'), 'fixture');
+  fs.writeFileSync(path.join(root, 'wasm_exec.js'), `
+    globalThis.Go = class {
+      importObject = {};
+      async run() {
+        globalThis.OpenKakutouSff = {
+          load: () => ({ spriteGroups: JSON.stringify([{ sprites: [{ group: 0, image: 0, width: 1, height: 1 }] }]) }),
+          resolveSprites: () => [{ width: 1, height: 1, pixels: new Uint8Array([255, 0, 0, 255]) }]
+        };
+      }
+    };
+  `);
+  const report = await exportSprites({ installDir: root, sourceRoot: root, files: ['sample.sff'],
+    outputRoot, toolVersion: '0.10.3', sourceRevision: 'test-source', toolSha256: sha(wasm) });
+  assert.equal(report.toolVersion, '0.10.3');
+  assert.equal(report.sourceRevision, 'test-source');
+  assert.equal(report.sprites, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(outputRoot, 'sprites-export.json'), 'utf8')).toolVersion, '0.10.3');
 });

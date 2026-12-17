@@ -40,7 +40,11 @@ async function exportSpritesOnce(entry, payload, context) {
   const temporary = fs.mkdtempSync(path.join(parent, ".sprites-")), outputRoot = path.join(parent, "sprites");
   try {
     const request = path.join(temporary, "request.json");
-    fs.writeFileSync(request, JSON.stringify({ installDir: selection.install.installDir, sourceRoot: root, files, outputRoot: temporary }));
+    fs.writeFileSync(request, JSON.stringify({
+      installDir: selection.install.installDir, sourceRoot: root, files, outputRoot: temporary,
+      toolVersion: selection.version, sourceRevision: selection.install.upstreamRevision,
+      toolSha256: selection.install.binarySha256
+    }));
     const environment = { ...process.env, ELECTRON_RUN_AS_NODE: "1" }; delete environment.NODE_OPTIONS; delete environment.NODE_PATH;
     await withRuntimeUse([{ managerId: manager.id, sectionId: "default", version: selection.version, sourcePath: selection.install.installDir }],
       async use => runToolCommand(process.execPath, ["--max-old-space-size=1024", path.join(__dirname, "sff-worker.cjs"), request], {

@@ -3,14 +3,15 @@ const path = require("node:path");
 const vm = require("node:vm");
 const crypto = require("node:crypto");
 const { encodePngBitmap } = require("../../../core/icon-utils");
-const { PIN, inspectRuntime } = require("./sff-manager");
+const { inspectRuntime } = require("./sff-manager");
 const LIMITS = { files: 1024, fileBytes: 128 * 1024 ** 2, sourceBytes: 512 * 1024 ** 2,
   sprites: 20000, batchBytes: 64 * 1024 ** 2, pixelBytes: 512 * 1024 ** 2, metadataBytes: 16 * 1024 ** 2 };
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 
 async function exportSprites(request) {
-  const { installDir, sourceRoot, files, outputRoot } = request;
-  inspectRuntime({ runtimePath: path.join(installDir, "sff.wasm"), runtimeVersion: PIN.version, upstreamRevision: PIN.upstreamRevision });
+  const { installDir, sourceRoot, files, outputRoot, toolVersion, sourceRevision, toolSha256 } = request;
+  inspectRuntime({ runtimePath: path.join(installDir, "sff.wasm"), runtimeVersion: toolVersion,
+    upstreamRevision: sourceRevision, expectedSha256: toolSha256 });
   if (!Array.isArray(files) || !files.length || files.length > LIMITS.files) throw new Error("SFF source file count exceeds the supported limit.");
   // Only the reviewed Go runtime sees this context. It has no Node require,
   // filesystem, process or network host; its ordinary browser stubs stay inert.
@@ -79,7 +80,7 @@ async function exportSprites(request) {
       if (digest(fs.readFileSync(input)) !== record.sha256) throw new Error("Original SFF changed during export.");
     } catch (error) { record.failures.push({ error: error.message }); }
   }
-  const result = { toolVersion: PIN.version, sourceRevision: PIN.upstreamRevision, files: results.length, sprites: exported,
+  const result = { toolVersion, sourceRevision, files: results.length, sprites: exported,
     failed: results.reduce((sum, item) => sum + item.failures.length, 0), sourceBytes, requestedPixelBytes: pixelBytes, results };
   fs.writeFileSync(path.join(outputRoot, "sprites-export.json"), JSON.stringify(result, null, 2));
   if (!exported) throw new Error("No sprites were exported. See sprites-export.json for individual format errors.");

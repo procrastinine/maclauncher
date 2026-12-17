@@ -243,6 +243,8 @@ async function decompileAssembly({ entry, payload = {}, context, moduleId, assem
   const tool = await (dependencies.ensureTool || module.exports.ensureTool)(context, version);
   version = tool.version;
   if (!version) throw new Error("The installed ILSpy tool did not identify its version.");
+  const cliVersion = tool.runtimeVersion || version;
+  const ignoreMemberErrors = Catalog.VERSION.test(cliVersion) && Catalog.compareVersions(cliVersion, "11.0.0.9375") >= 0;
   const host = await (dependencies.ensureHost || ensureHost)(context, tool);
   const hostIdentityBefore = dependencies.ensureHost ? null : hostFileIdentity(host);
   const toolIdentity = { managerId: "ilspy", sectionId: "decompiler", version,
@@ -263,7 +265,8 @@ async function decompileAssembly({ entry, payload = {}, context, moduleId, assem
         fs.mkdirSync(destination, { recursive: true });
         const args = ["exec", ...(tool.minimumRuntime && tool.minimumRuntime !== host.profile.dotnetVersion
           ? ["--fx-version", host.profile.dotnetVersion] : []), tool.entryPath,
-          "--disable-updatecheck", "--project", "--outputdir", destination, "--referencepath", path.dirname(file), file];
+          "--disable-updatecheck", ...(ignoreMemberErrors ? ["--ignore-decompilation-errors"] : []),
+          "--project", "--outputdir", destination, "--referencepath", path.dirname(file), file];
         try { await (dependencies.runCommand || runToolCommand)(host.install.executablePath, args,
           { cwd: temporary, logPath, signal: context.signal, timeout: 300000,
             onSpawn: child => Promise.all([use.bind(child.pid), context.onToolProcessSpawn?.(child)]),
