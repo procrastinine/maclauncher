@@ -74,7 +74,12 @@ void ml_streamline::RestoreResources(const MLStreamlineResourcesV2 &value) { mlS
     const void *mlActiveResources=mlStreamlineSnapshots.epoch?static_cast<const void*>(&mlStreamlineSnapshots):nullptr;
     MLScopedStreamlineResources resourcesScope(context,mlActiveResources);
     pCtxExt->TemporalUpscale(&desc);`);
-  replace('src/d3d11/d3d11_context_impl.cpp', '  void STDMETHODCALLTYPE TemporalUpscale(const MTL_TEMPORAL_UPSCALE_D3D11_DESC *pDesc) final {', `  void STDMETHODCALLTYPE TemporalUpscale(const MTL_TEMPORAL_UPSCALE_D3D11_DESC *pDesc) final {
+  const context = path.join(root, 'src/d3d11/d3d11_context_impl.cpp');
+  const temporalEntry = fs.readFileSync(context, 'utf8').match(
+    /  void STDMETHODCALLTYPE TemporalUpscale\(const MTL_TEMPORAL_UPSCALE_D3D11_DESC \*pDesc\) final \{(?:\n    std::lock_guard<typename ContextInternalState::device_mutex_t> lock\(ctx_->mutex\);)?/g
+  );
+  if (temporalEntry?.length !== 1) throw new Error('DXMT temporal context entry changed.');
+  replace('src/d3d11/d3d11_context_impl.cpp', temporalEntry[0], `${temporalEntry[0]}
     HRESULT mlResult=E_FAIL;ctx_->SetPrivateData(MLTemporalResultGuid,sizeof(mlResult),&mlResult);
     RSTemporalCamera camera{};
     UINT cameraBytes = sizeof(camera);
@@ -84,7 +89,6 @@ void ml_streamline::RestoreResources(const MLStreamlineResourcesV2 &value) { mlS
     if(FAILED(ctx_->GetPrivateData(MLTemporalAuxGuid,&auxiliaryBytes,&auxiliary))||auxiliaryBytes!=sizeof(auxiliary)||auxiliary.size!=sizeof(auxiliary)||auxiliary.version!=1)auxiliary={};
     Rc<Texture> reactive;
     if(auxiliary.reactiveMask&&!(reactive=static_cast<D3D11ResourceCommon*>(auxiliary.reactiveMask)->texture()))return;`);
-  const context = path.join(root, 'src/d3d11/d3d11_context_impl.cpp');
   let source = fs.readFileSync(context, 'utf8');
   const includeEnd = source.indexOf('\n', source.indexOf('#include'));
   source = source.slice(0, includeEnd + 1) + '#include "camera-transport.hpp"\n#include "streamline-transport.hpp"\n' + source.slice(includeEnd + 1);
@@ -101,7 +105,7 @@ void ml_streamline::RestoreResources(const MLStreamlineResourcesV2 &value) { mlS
   replace('src/d3d11/d3d11_context_impl.cpp','      scaler_cache_.push_back(std::move(scaler_entry));','      if(scaler_cache_.size()>=8)scaler_cache_.erase(scaler_cache_.begin());\n      scaler_cache_.push_back(std::move(scaler_entry));');
   replace('src/d3d11/d3d11_context_impl.cpp','                  exposure = std::move(exposure), scaler = std::move(scaler),','                  exposure = std::move(exposure), reactive=std::move(reactive), scaler = std::move(scaler),');
   replace('src/d3d11/d3d11_context_impl.cpp','                          camera,\n','                          camera,\n                          0,\n');
-  replace('src/d3d11/d3d11_context_impl.cpp','0, exposure, scaler, new_props);','0, exposure, scaler, new_props, reactive);');
+  replace('src/d3d11/d3d11_context_impl.cpp', 'exposure, scaler, new_props);', 'exposure, scaler, new_props, reactive);');
   replace('src/d3d11/d3d11_context_impl.cpp','mv_view, exposure, scaler, props);','mv_view, exposure, scaler, props, reactive);');
   replace('src/d3d11/d3d11_context_impl.cpp','    });\n  }\n\n  void STDMETHODCALLTYPE BeginUAVOverlap()', '    });\n    mlResult=S_OK;ctx_->SetPrivateData(MLTemporalResultGuid,sizeof(mlResult),&mlResult);\n  }\n\n  void STDMETHODCALLTYPE BeginUAVOverlap()');
   replace('src/dxmt/dxmt_context.hpp','  WMT::Reference<WMT::Texture> exposure;\n  Rc<TemporalScaler> scaler;','  WMT::Reference<WMT::Texture> exposure;\n  WMT::Reference<WMT::Texture> reactive;\n  Rc<TemporalScaler> scaler;');
@@ -161,7 +165,7 @@ function applyStreamlineResources(root,replace){
   replace('src/d3d11/d3d11_context_impl.cpp','static_cast<D3D11ResourceCommon *>(pDesc->MotionVector)->texture()','static_cast<D3D11ResourceCommon *>(mlMotionInput)->texture()');
   replace('src/d3d11/d3d11_context_impl.cpp','pDesc->ExposureTexture && !(exposure = static_cast<D3D11ResourceCommon *>(pDesc->ExposureTexture)->texture())','mlExposure && !(exposure = static_cast<D3D11ResourceCommon *>(mlExposure)->texture())');
   replace('src/d3d11/d3d11_context_impl.cpp','                  exposure = std::move(exposure), reactive=std::move(reactive), scaler = std::move(scaler),','                  exposure = std::move(exposure), reactive=std::move(reactive), mlHudless=std::move(mlHudless),mlUI=std::move(mlUI),mlNative, scaler = std::move(scaler),');
-  replace('src/d3d11/d3d11_context_impl.cpp','0, exposure, scaler, new_props, reactive);','0, exposure, scaler, new_props, reactive, mlHudless, mlUI, mlNative);');
+  replace('src/d3d11/d3d11_context_impl.cpp','exposure, scaler, new_props, reactive);','exposure, scaler, new_props, reactive, mlHudless, mlUI, mlNative);');
   replace('src/d3d11/d3d11_context_impl.cpp','mv_view, exposure, scaler, props, reactive);','mv_view, exposure, scaler, props, reactive, mlHudless, mlUI, mlNative);');
   for(const file of ['src/dxmt/dxmt_context.hpp','src/dxmt/dxmt_context.cpp'])replace(file,'const WMTFXTemporalScalerProps &props, Rc<Texture> &reactive\n','const WMTFXTemporalScalerProps &props, Rc<Texture> &reactive, Rc<Texture> &hudless, Rc<Texture> &ui, const MLStreamlineNativeResources &streamline\n');
   replace('src/dxmt/dxmt_context.hpp','  WMT::Reference<WMT::Texture> reactive;','  WMT::Reference<WMT::Texture> reactive;\n  WMT::Reference<WMT::Texture> ml_hudless,ml_ui;');
