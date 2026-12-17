@@ -90,6 +90,13 @@ function registryValues(prefixPath) {
   }
   return values;
 }
+// The machine registry of a prefix that holds MacLauncher DXMT's saved copy
+// of Wine's display driver version (wine-settings driverIdentityRestore), or
+// null. Only a file whose text names that value is parsed.
+function savedDriverIdentity(prefixPath) {
+  const text = textFile(path.join(prefixPath, "system.reg"));
+  return text.includes('"DXMTWineDriverVersion"=') ? readRegistry(text) : null;
+}
 function normalizeSettings(environment, metadata, registry, wrapper) {
   const user = registry["user.reg"] || {};
   const value = (section, name) => user["Software\\Wine\\" + section]?.[name];
@@ -235,4 +242,4 @@ function wrapperForPrefix(prefixPath, reference) {
 }
 
 module.exports = { INHERIT, inside, privateEnvironment, assertPrivateEnvironment, environmentReference,
-  readIni, readRegistry, registryValues, readEnvironment, discoverEnvironments, environmentActions, saveLocations, assertWritableRegistry, wrapperForPrefix };
+  readIni, readRegistry, registryValues, savedDriverIdentity, readEnvironment, discoverEnvironments, environmentActions, saveLocations, assertWritableRegistry, wrapperForPrefix };

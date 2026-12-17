@@ -169,7 +169,7 @@ Games whose Direct3D 10 or 11 choice uses DXMT receive these variables. Their gl
 | `DXMT_SHADER_CACHE` | 0 turns off DXMT's shader cache. |  |
 | `DXMT_SHADER_CACHE_PATH` | Folder for DXMT's shader cache. |  |
 | `DXMT_METALFX_SPATIAL_SWAPCHAIN` | 1 upscales the swap chain with MetalFX spatial scaling. | Set by MetalFX spatial in Runtime Settings. |
-| `DXMT_ENABLE_NVEXT` | 1 exposes NVIDIA extensions for DLSS through MetalFX. MacLauncher DXMT then reports an NVIDIA adapter with driver 581.29 through NVAPI, the DXGI user-mode driver version and the display adapter's driver key in the Windows registry (`DriverVersion` 32.0.15.8129, `ProviderName` NVIDIA). The registry values last for the session; afterwards Wine's own values return. | Set by Game temporal integration in Runtime Settings. |
+| `DXMT_ENABLE_NVEXT` | 1 exposes NVIDIA extensions for DLSS through MetalFX. MacLauncher DXMT then reports an NVIDIA adapter with driver 581.29 through NVAPI, the DXGI user-mode driver version and the display adapter's driver key in the Windows registry (`DriverVersion` 32.0.15.8129, `ProviderName` NVIDIA). The registry values last for the session; afterwards Wine's own values return. When a session ends without unloading DXMT, MacLauncher puts Wine's values back at the next launch in that Windows environment, before the game starts. | Set by Game temporal integration in Runtime Settings. |
 
 | Locked | Reason |
 | --- | --- |

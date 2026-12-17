@@ -352,6 +352,9 @@ async function prepareLaunch(entry, context, dependencies = {}) {
     // A stopped private prefix is read directly, so unchanged values start no Wine.
     readCurrentRegistry: !registryEnvironment ? async () =>
       (await require("../../shared/runtime/wine-processes").runningState(prefixPath)).running ? null : Environments.registryValues(prefixPath) : undefined,
+    // DXMT's NVIDIA driver values left by a session that did not unload DXMT; a running prefix keeps its live values.
+    readDriverIdentity: async () =>
+      (await require("../../shared/runtime/wine-processes").runningState(prefixPath)).running ? null : Environments.savedDriverIdentity(prefixPath),
     assertWritable: registryEnvironment ? () => Environments.assertWritableRegistry(registryEnvironment) : undefined }, runRegistryTool);
   await Cpu.applyRegistry(translatorPlan.cpu, owned, runRegistryTool);
   const { workingDirectory, windowsExecutablePath, windowsWorkingDirectory } = Steps.gamePaths(entry, prefixPath,

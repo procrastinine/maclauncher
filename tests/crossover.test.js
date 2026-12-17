@@ -1136,6 +1136,36 @@ test('repeated Play skips unchanged settings only in a stopped private Wine regi
   assert.equal(writes[0][2], 'HKLM\\System\\CurrentControlSet\\Hardware Profiles\\Current\\Software\\Fonts');
 });
 
+test('CrossOver Play puts Wine display driver values back after a DXMT NVIDIA session that did not unload', async t => {
+  const directory = fixture(t), userDataDir = path.join(directory, 'data'), game = path.join(directory, 'game');
+  pe(path.join(game, 'Game.exe'));
+  const installed = Manager.importRuntime({ userDataDir, runtimePath: app(path.join(directory, 'CrossOver.app')) });
+  const entry = Detection.decorateEntry({ gameId: 'driver-identity', gamePath: game });
+  const calls = [], Processes = require('../src/modules/shared/runtime/wine-processes');let running = false, bottle = null;
+  t.mock.method(Processes, 'runningState', async () => ({ running }));
+  const key = 'System\\\\ControlSet001\\\\Control\\\\Class\\\\{4D36E968-E325-11CE-BFC1-08002BE10318}\\\\0000';
+  const run = async (_command, args) => {
+    calls.push(args);
+    if (!bottle) {
+      bottle = args[args.indexOf('--bottle') + 1];
+      fs.mkdirSync(bottle, { recursive: true });fs.writeFileSync(path.join(bottle, 'cxbottle.conf'), '[Bottle]\n');
+      fs.writeFileSync(path.join(bottle, 'system.reg'), `[${key}] 1\n"DriverVersion"="35.0.10.1000"\n`);
+    }
+    return { stdout: '', stderr: '' };
+  };
+  const launch = () => Launch.prepareLaunch(entry, { userDataDir, settings: {}, runtimeSettings: { version: installed.version } }, { run });
+  const registryCalls = () => calls.filter(args => args.includes('reg.exe')).map(args => args.slice(args.indexOf('reg.exe'))).filter(args => args[2].includes('\\Control\\Class\\'));
+  await launch();
+  assert.deepEqual(registryCalls(), [], "Wine's own values need no write");
+  fs.writeFileSync(path.join(bottle, 'system.reg'), `[${key}] 1\n"DriverVersion"="32.0.15.8129"\n"ProviderName"="NVIDIA"\n"DXMTWineDriverVersion"="35.0.10.1000"\n`);
+  running = true;calls.length = 0;await launch();
+  assert.deepEqual(registryCalls(), [], 'a running bottle keeps the values of its live session');
+  running = false;calls.length = 0;await launch();
+  const target = 'HKLM\\System\\ControlSet001\\Control\\Class\\{4D36E968-E325-11CE-BFC1-08002BE10318}\\0000';
+  assert.deepEqual(registryCalls(), [['reg.exe', 'add', target, '/v', 'DriverVersion', '/t', 'REG_SZ', '/d', '35.0.10.1000', '/f'],
+    ['reg.exe', 'delete', target, '/v', 'ProviderName', '/f'], ['reg.exe', 'delete', target, '/v', 'DXMTWineDriverVersion', '/f']]);
+});
+
 test('Wine supervisor timing follows the actual root lifetime without delaying spawn or changing Stop', async () => {
   const { EventEmitter } = require('node:events'), Processes = require('../src/modules/shared/runtime/wine-processes');
   const messages = [], bound = [], child = Object.assign(new EventEmitter(), { pid: 500, exitCode: null, signalCode: null });

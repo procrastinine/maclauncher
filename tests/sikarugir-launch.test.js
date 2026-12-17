@@ -877,6 +877,33 @@ test("WineVulkan helper changes invalidate the view without updating the Wine en
   assert.deepEqual(dependencies.calls.filter(call => call.args[0] === "wineboot.exe").map(call => call.args), [["wineboot.exe", "--update"]]);
 });
 
+test("Play puts Wine's display driver values back after a DXMT NVIDIA session that did not unload", async t => {
+  const directory = fixture(t), entry = game(directory), install = installation(directory), dependencies = adapters(install);
+  const context = {userDataDir: path.join(directory, "data"), settings: {}, runtimeSettings: {windowsVersion: "win10"}};
+  t.mock.method(require("../src/modules/shared/runtime/host-capabilities"), "getHostCapabilities", () => dependencies.host);
+  let running = false;
+  t.mock.method(require("../src/modules/shared/runtime/wine-processes"), "runningState", async () => ({running}));
+  const {prefixPath} = await Launch.prepareLaunch(entry, context, dependencies);
+  const key = "System\\\\ControlSet001\\\\Control\\\\Class\\\\{4D36E968-E325-11CE-BFC1-08002BE10318}\\\\0000";
+  const adapter = values => `[${key}] 1\n"DriverDesc"="Apple M2 Max"\n${values}\n[System\\\\ControlSet001\\\\Control\\\\Class\\\\{4D36E96E-E325-11CE-BFC1-08002BE10318}\\\\0000] 1\n"DXMTWineDriverVersion"="1.0"\n`;
+  const registryCalls = () => dependencies.calls.filter(call => call.args[0] === "reg.exe" && call.args[2].includes("\\Control\\Class\\")).map(call => call.args);
+  fs.writeFileSync(path.join(prefixPath, "system.reg"), adapter('"DriverVersion"="35.0.10.1000"'));dependencies.calls.length = 0;
+  await Launch.prepareLaunch(entry, context, dependencies);
+  assert.deepEqual(registryCalls(), [], "Wine's own values need no write");
+  fs.writeFileSync(path.join(prefixPath, "system.reg"), adapter('"DriverVersion"="32.0.15.8129"\n"ProviderName"="NVIDIA"\n"DXMTWineDriverVersion"="35.0.10.1000"'));
+  running = true;dependencies.calls.length = 0;
+  await Launch.prepareLaunch(entry, context, dependencies);
+  assert.deepEqual(registryCalls(), [], "a running prefix keeps the values of its live session");
+  running = false;dependencies.calls.length = 0;
+  await Launch.prepareLaunch(entry, context, dependencies);
+  const target = "HKLM\\System\\ControlSet001\\Control\\Class\\{4D36E968-E325-11CE-BFC1-08002BE10318}\\0000";
+  assert.deepEqual(registryCalls(), [
+    ["reg.exe", "add", target, "/v", "DriverVersion", "/t", "REG_SZ", "/d", "35.0.10.1000", "/f"],
+    ["reg.exe", "delete", target, "/v", "ProviderName", "/f"],
+    ["reg.exe", "delete", target, "/v", "DXMTWineDriverVersion", "/f"],
+  ], "only the display adapter class keys are restored");
+});
+
 test("MV selects legacy ANGLE D3D9 with WineD3D for missing Win32 sharing, preserving explicit choices", async t => {
   const { peFixture } = require("./helpers/pe-fixture");
   const { image, X64 } = require("./fixtures/macho-image");

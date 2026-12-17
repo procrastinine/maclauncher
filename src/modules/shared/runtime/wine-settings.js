@@ -75,7 +75,28 @@ function registry(settings, { executable = '', ngxCore = false } = {}) {
   }
   return commands;
 }
+// MacLauncher DXMT with NVIDIA extensions reports an NVIDIA driver in the
+// display adapter's class key: it keeps Wine's own DriverVersion as
+// DXMTWineDriverVersion, writes the NVIDIA DriverVersion and ProviderName, and
+// puts Wine's values back when the session's DXMT unloads. A session that ends
+// without that unload (a crash or a forced stop) leaves the NVIDIA values, so
+// the next session started in a stopped prefix, with any translator, gets
+// Wine's values back first. `machine` is the parsed machine registry.
+const SAVED_DRIVER_VERSION = 'DXMTWineDriverVersion';
+const DISPLAY_ADAPTER = /^System\\ControlSet001\\Control\\Class\\\{4d36e968-e325-11ce-bfc1-08002be10318\}\\\d{4}$/i;
+function driverIdentityRestore(machine) {
+  const commands = [];
+  for (const [key, values] of Object.entries(machine || {})) {
+    if (!DISPLAY_ADAPTER.test(key) || !Object.hasOwn(values, SAVED_DRIVER_VERSION)) continue;
+    const target = 'HKLM\\' + key, saved = values[SAVED_DRIVER_VERSION];
+    if (typeof saved === 'string' && saved && !/[\0\r\n]/.test(saved)) commands.push(['reg.exe', 'add', target, '/v', 'DriverVersion', '/t', 'REG_SZ', '/d', saved, '/f']);
+    if (values.ProviderName === 'NVIDIA') commands.push(['reg.exe', 'delete', target, '/v', 'ProviderName', '/f']);
+    commands.push(['reg.exe', 'delete', target, '/v', SAVED_DRIVER_VERSION, '/f']);
+  }
+  return commands;
+}
 async function applyRegistry(settings, options, run) {
+  const restore = driverIdentityRestore(await options?.readDriverIdentity?.());
   let commands = registry(settings, options);
   // A stopped private prefix has a flushed registry. Replaying an unchanged
   // value would boot Wine, stop its server, then boot it again for the game.
@@ -88,6 +109,7 @@ async function applyRegistry(settings, options, run) {
     const values = Object.entries(current[file] || {}).find(([stored]) => stored.toLowerCase() === key)?.[1];
     return values?.[name] !== (type === 'REG_DWORD' ? Number(value) : value);
   });
+  commands = [...restore, ...commands];
   if (commands.length) await options?.assertWritable?.();
   for (const args of commands) await run(args);
 }
@@ -97,4 +119,4 @@ function desktopArguments(settings, args, { crossover = false } = {}) {
   return crossover ? ['--desktop', 'MacLauncher', ...args] : ['explorer.exe', `/desktop=MacLauncher,${settings.virtualDesktop}`, ...args];
 }
 function explicitSettings(settings) { return Object.fromEntries(Object.entries(settings).filter(([,value]) => value !== 'inherit')); }
-module.exports = { explicitSettings, ENGINE_SETTINGS, WINDOWS_VERSIONS, inherit, environment, registry, applyRegistry, desktopArguments };
+module.exports = { explicitSettings, ENGINE_SETTINGS, WINDOWS_VERSIONS, inherit, environment, registry, driverIdentityRestore, applyRegistry, desktopArguments };

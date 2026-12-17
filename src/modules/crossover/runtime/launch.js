@@ -270,6 +270,9 @@ async function prepareLaunch(entry, context, { run, graphicsRoot, host } = {}) {
   await WineSettings.applyRegistry({ ...context.runtimeSettings, ...settings, windowsVersion: "" }, { ngxCore: vulkanDLSS.enabled === true,
     readCurrentRegistry: !existingEnvironment ? async () =>
       (await require('../../shared/runtime/wine-processes').runningState(bottlePath)).running ? null : Environments.registryValues(bottlePath) : undefined,
+    // DXMT's NVIDIA driver values left by a session that did not unload DXMT; a running bottle keeps its live values.
+    readDriverIdentity: async () =>
+      (await require('../../shared/runtime/wine-processes').runningState(bottlePath)).running ? null : Environments.savedDriverIdentity(bottlePath),
     assertWritable: existingEnvironment ? () => Environments.assertWritableRegistry(existingEnvironment) : undefined }, runRegistryTool);
   timing('bottle-settings');
   // The vendor wrapper restores these trusted game-only values after its
