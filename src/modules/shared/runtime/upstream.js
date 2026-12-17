@@ -112,19 +112,25 @@ function github(spec) {
 }
 // Commits of a branch: each listed revision is immutable. `recognize(commit)`
 // returns rows; `paths` become raw files and `archive: true` the source archive
-// at that revision.
+// at that revision. `commitRow({ revision, committedAt }, item)` builds the row
+// of a known commit outside the fetched list from an already recognized item.
 function githubCommits(spec) {
   const { repository: name, branch, recognize = () => ({}), limit = 20 } = pick("githubCommits", spec);
   const { owner, repo } = repository(name) || {};
-  const discover = require("./github-runtime-catalog").createGithubCommitDiscovery({ owner, repo, limit, ...(branch ? { branch } : {}), mapCommit: async (commit, context) => {
-    const sha = String(commit.sha).toLowerCase(), base = require("./github-runtime-catalog").githubCommitSource(commit, { owner, repo, head: context.head });
-    return many(await recognize(commit, { ...context, revision: sha })).map(item => row({ version: base.version, revision: sha, sourceUrl: base.sourceUrl,
+  const Catalog = require("./github-runtime-catalog");
+  const commitRows = (commit, items, head = false) => {
+    const base = Catalog.githubCommitSource(commit, { owner, repo, head }), sha = base.revision;
+    return many(items).map(item => row({ version: base.version, revision: sha, sourceUrl: base.sourceUrl,
       publishedAt: base.committedAt, label: base.versionLabel, ...item }, [
       ...(item?.archive ? [file({ name: `${repo}-${sha}.zip`, url: base.url })] : []),
       ...many(item?.paths).map(relative => file({ name: path.basename(relative), url: `https://raw.githubusercontent.com/${owner}/${repo}/${sha}/${relative}` }))
     ], "githubCommits")).filter(Boolean);
-  } });
-  return source("githubCommits", { repository: name }, async options => (await discover(options)).flat());
+  };
+  const discover = Catalog.createGithubCommitDiscovery({ owner, repo, limit, ...(branch ? { branch } : {}), mapCommit: async (commit, context) =>
+    commitRows(commit, await recognize(commit, { ...context, revision: String(commit.sha).toLowerCase() }), context.head) });
+  const commitRow = ({ revision, committedAt = null }, item = {}) =>
+    commitRows({ sha: String(revision || ""), commit: { committer: { date: committedAt } } }, [item])[0] || null;
+  return source("githubCommits", { repository: name }, async options => (await discover(options)).flat(), { commitRow });
 }
 // Public Actions artifacts of a workflow. `recognize(artifact, { run })` returns
 // rows; each recognized artifact is one file with GitHub's digest.

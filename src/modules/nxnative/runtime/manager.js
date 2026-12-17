@@ -1,7 +1,6 @@
 const { createManagedPythonTool } = require("../../shared/runtime/managed-python-tool");
 const Upstream = require("../../shared/runtime/upstream");
 const Custom = require("../../shared/runtime/custom-runtime");
-const { githubCommitSource } = require("../../shared/runtime/github-runtime-catalog");
 const { selectRuntimeVersion, managerDefaultVersion, savedDefaultVersion } = require("../../shared/runtime/version-choices");
 const { createManager: createLegacyManager } = require("./legacy-manager");
 const NativeTools = require("./native-tools");
@@ -18,18 +17,12 @@ function pairing(native) {
   const revision = String(requirement?.nativeSourceRevision || "").toLowerCase();
   return /^[a-f0-9]{40}$/.test(revision) ? { version: `git-${revision}`, revision, committedAt: requirement.nativeSourceCommittedAt || null } : null;
 }
-// The commit row of a paired revision in the shape githubCommits lists. The
-// pair is usually older than the newest commits the list fetches.
-function pairedRow({ revision, committedAt }) {
-  const base = githubCommitSource({ sha: revision, commit: { committer: { date: committedAt } } }, { owner: OWNER, repo: REPOSITORY });
-  return { version: base.version, revision, sourceUrl: base.sourceUrl, ...(base.committedAt ? { publishedAt: base.committedAt } : {}),
-    label: base.versionLabel, files: [{ name: `${REPOSITORY}-${revision}.zip`, url: base.url }] };
-}
-
 function createManager(dependencies = {}) {
   // The newest commits, and the commit each installed native-tools package was
-  // built from, so its paired source can be installed.
+  // built from, so its paired source can be installed. The pair is usually
+  // older than the newest commits the list fetches.
   const commits = Upstream.githubCommits({ repository: `${OWNER}/${REPOSITORY}`, recognize: () => ({ archive: true }) });
+  const pairedRow = pair => commits.commitRow(pair, { archive: true });
   const upstream = { ...commits, async discover(options = {}) {
     const rows = await commits.discover(options), seen = new Set(rows.map(row => row.version));
     for (const pair of options.userDataDir ? pairs(options.userDataDir) : []) if (!seen.has(pair.version)) { seen.add(pair.version);rows.push(pairedRow(pair)); }
