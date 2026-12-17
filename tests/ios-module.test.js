@@ -153,6 +153,20 @@ function preparedIpa(t) {
   return { ...f, module, options: { source: f.source, root: f.root, framework: f.framework, frameworkHash: f.frameworkHash } };
 }
 
+test("PlayTools localizations are copied from flat and versioned frameworks", async t => {
+  const f = preparedIpa(t);
+  // PlayTools 4: Versions/A/Resources with a top-level Resources link.
+  const resources = path.join(f.framework, "Versions/A/Resources");
+  for (const [language, text] of [["en", "\"menu\" = \"Menu\";"], ["fr", "\"menu\" = \"Menu FR\";"]]) {
+    fs.mkdirSync(path.join(resources, language + ".lproj"), { recursive: true }); fs.writeFileSync(path.join(resources, language + ".lproj/Playtools.strings"), text); }
+  fs.symlinkSync("A", path.join(f.framework, "Versions/Current")); fs.symlinkSync("Versions/Current/Resources", path.join(f.framework, "Resources"));
+  // An earlier flat framework keeps the folder at its top level.
+  fs.mkdirSync(path.join(f.framework, "de.lproj")); fs.writeFileSync(path.join(f.framework, "de.lproj/Playtools.strings"), "\"menu\" = \"Menü\";");
+  const prepared = await f.module.prepare(f.options);
+  for (const [language, text] of [["en", "Menu"], ["fr", "Menu FR"], ["de", "Menü"]])
+    assert.match(fs.readFileSync(path.join(prepared.appRoot, language + ".lproj/Playtools.strings"), "utf8"), new RegExp(text), language);
+});
+
 test("coarse iOS source identities use byte keys and preserve private generations", async t => {
   await t.test("equal-size IPA rewrites refresh clean contents without accumulating old generations", async t => {
     const f = ipaCache(t);coarseTimes(t, f.source);

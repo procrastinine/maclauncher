@@ -203,10 +203,14 @@ async function prepare({ source, root, framework, frameworkHash, frameworkDepend
         cloneOrCopySync(path.join(plugins, entry.name), target);
       }
     }
-    for (const entry of fs.readdirSync(framework, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.endsWith(".lproj")) continue;
-      const strings = path.join(framework, entry.name, "Playtools.strings");
-      if (fs.existsSync(strings)) { fs.mkdirSync(path.join(app, entry.name), { recursive: true }); cloneOrCopySync(strings, path.join(app, entry.name, "Playtools.strings")); }
+    // A flat PlayTools framework keeps its localizations at the top level; the
+    // versioned framework of PlayTools 4 keeps them in Resources.
+    for (const folder of [framework, path.join(framework, "Resources")].filter(folder => fs.existsSync(folder))) {
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !entry.name.endsWith(".lproj")) continue;
+        const strings = path.join(folder, entry.name, "Playtools.strings"), target = path.join(app, entry.name, "Playtools.strings");
+        if (fs.existsSync(strings) && !fs.existsSync(target)) { fs.mkdirSync(path.join(app, entry.name), { recursive: true }); cloneOrCopySync(strings, target); }
+      }
     }
     const plist = { ...info.info, MinimumOSVersion: "11.0" };
     fs.writeFileSync(path.join(app, "Info.plist"), JSON.stringify(plist));
