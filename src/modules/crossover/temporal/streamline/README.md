@@ -55,15 +55,11 @@ own folder.
 
 ## DXMT and D3DMetal
 
-On DXMT and D3DMetal, DLSS through Streamline runs without a camera. DXMT's
-adapted NGX and D3DMetal's own NGX receive the game's DLSS evaluations, so
-MetalFX Temporal is available through game temporal integration, and FSR 2 and
-FSR 3 are not.
+MacLauncher's DXMT NGX adapter captures Streamline constants in the game's
+interposer for the same frame and viewport. Camera-dependent providers are
+available when those constants supply a valid projection and the frame's
+other inputs meet the provider's requirements.
 
-## Interposer proxy sources
-
-`proxy.cpp`, `camera.hpp`, `resources.hpp`, `snapshots.hpp`,
-`snapshot-budget.hpp` and `camera-test.cpp` are the sources of the interposer
-proxy that graphics packages up to 0.3.14 include. No launch route places the
-proxy. It is built from the official MIT-licensed Streamline 2.9.0 headers at
-commit `b998246a3d499c08765c5681b229c9e6b4513348`.
+D3DMetal's own NGX receives the game's DLSS evaluations. On that route, game
+temporal integration can provide MetalFX Temporal. Camera-dependent FSR 2
+and FSR 3 require camera parameters supplied by the renderer.

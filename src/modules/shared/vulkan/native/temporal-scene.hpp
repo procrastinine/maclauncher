@@ -6,10 +6,10 @@
 #include <math.h>
 #include <stdbool.h>
 #include <string.h>
-/* Fixed producer conventions: Streamline b998246a3d499c08765c5681b229c9e6b4513348,
+/* Fixed producer conventions: Streamline 625db07d4bca5abc67d781c42af7e7fb0761f1b6,
  * docs/ProgrammingGuideDLSS_RR.md:138,146 (linear reflectance),166,357-358
  * (material roughness R, squared for BRDF alpha),212 (world hit distance).
- * docs/ProgrammingGuideDLSS_G.md:235-236: HUD-less matches the BACKBUFFER;
+ * docs/ProgrammingGuideDLSS_G.md:268-269: HUD-less matches the BACKBUFFER;
  * TEMPORAL_UI RGB is premultiplied. The carrier does not declare that backbuffer's
  * absolute domain, normal encoding/space, or an atlas ROI: do not infer them. */
 static bool mvkTemporalScene_matrix(const float *source, float *target)

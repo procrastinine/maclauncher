@@ -42,7 +42,7 @@ FSR1, AMD's spatial upscaler, runs EASU reconstruction followed by RCAS sharpeni
 
 ### Camera integration
 
-Some temporal upscalers, such as MacLauncher's FSR 2 and FSR 3, need the camera projection that the game used for each frame. MacLauncher's camera adapters obtain it from Godot games and from Windows games that call DLSS through NVIDIA Streamline. These adapters are built from Godot 4.4 GDExtension headers, Streamline 2.9 headers and DXMT sources at fixed commits, and the [MacLauncher Builds sources](https://github.com/procrastinine/maclauncher-builds/tree/main/producers/maclauncher) record those commits and the module adapters.
+Some temporal upscalers, such as MacLauncher's FSR 2 and FSR 3, need the camera projection that the game used for each frame. MacLauncher's camera adapters obtain it from Godot games and from Windows games that call DLSS through NVIDIA Streamline. These adapters are built from Godot 4.4 GDExtension headers, Streamline 2.14 headers and DXMT sources at fixed commits, and the [MacLauncher Builds sources](https://github.com/procrastinine/maclauncher-builds/tree/main/producers/maclauncher) record those commits and the module adapters.
 
 - The native [camera API](../../src/modules/shared/reshade/temporal/README.md) binds projection metadata to the Metal textures or command buffer of the same frame.
 - In Godot games, the metadata comes from eligible native Metal views through the [Godot adapter](../../src/modules/godot/graphics/README.md).
