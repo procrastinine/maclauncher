@@ -89,8 +89,9 @@ function createManagedPythonTool({ id, label, moduleName, scriptName, requiredFi
         if (!safeRelative(relative) || !/^[a-f0-9]{64}$/.test(item.sha256 || "") || !Number.isSafeInteger(item.bytes) || item.bytes < 0 ||
           item.bytes > limits.archive || item.bytes > limits.expanded - expandedBytes) return null;
         expandedBytes += item.bytes;
+        if (item.executable !== undefined && item.executable !== true) return null;
         const itemStat = fs.lstatSync(path.join(root, "files", relative));
-        if (!itemStat.isFile() || itemStat.isSymbolicLink() || itemStat.size !== item.bytes) return null;
+        if (!itemStat.isFile() || itemStat.isSymbolicLink() || itemStat.size !== item.bytes || item.executable && !(itemStat.mode & 0o100)) return null;
         identities.push([relative, itemStat.dev, itemStat.ino, itemStat.size, itemStat.mtimeMs, itemStat.ctimeMs]);
       }
       const identity = JSON.stringify([stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs, identities]);
@@ -162,7 +163,7 @@ function createManagedPythonTool({ id, label, moduleName, scriptName, requiredFi
   // (a wheel), below a recorded prefix, or in the shallowest folder holding
   // them all (a source archive).
   function extract(archive, destination, artifact) {
-    const zip = readZipEntries(archive);
+    const zip = readZipEntries(archive, { metadata: true });
     if (!zip?.entries?.length || zip.entries.length > limits.entries || zip.entries.length !== zip.info.entries) throw new Error(`${label} archive is invalid.`);
     const names = new Set(zip.entries.map(item => item.name));
     const prefix = artifact.archivePrefix ? artifact.archivePrefix.replace(/\/?$/, "/")
@@ -182,8 +183,12 @@ function createManagedPythonTool({ id, label, moduleName, scriptName, requiredFi
       if (Content.excludedReason(relative) && !required.includes(relative) || relative.split("/").some(part => [".git", "__pycache__"].includes(part))) continue;
       const data = readZipEntryBuffer(archive, item.name);
       if (!data || data.length !== item.uncompressedSize) throw new Error(`${label} archive extraction failed.`);
-      const file = path.join(destination, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, data);
-      files[relative] = { bytes: data.length, sha256: Native.hashFile(file) };
+      // A regular file the archive marks executable (a Unix mode with an
+      // execute bit, as git archives record 100755) stays executable.
+      const mode = item.externalAttributes >>> 16, executable = (mode & 0o170000) === 0o100000 && (mode & 0o111) !== 0;
+      const file = path.join(destination, relative); fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, data); fs.chmodSync(file, executable ? 0o755 : 0o644);
+      files[relative] = { bytes: data.length, sha256: Native.hashFile(file), ...(executable ? { executable: true } : {}) };
     }
     if (required.some(relative => !files[relative])) throw new Error(`${label} package is missing its application files.`);
     return files;

@@ -90,3 +90,13 @@ test("Python tools restore consented discovery, installed fallback and fill-on-f
     confirmRuntimeInstall: () => assert.fail("Exact installed tool stays offline") }, {}, {});
   assert.equal(exact.version, "2.0.0");
 });
+
+test("Python tool archives keep the execute bit of regular files the archive marks executable", async t => {
+  const f = fixture(t, [{ name: "source/bin/helper", data: "#!/bin/sh\n", mode: 0o100755 }, { name: "source/data.txt", data: "data", mode: 0o100644 }]);
+  const installed = await f.manager.installRuntime(f.context), mode = relative => fs.statSync(path.join(installed.filesRoot, relative)).mode & 0o777;
+  assert.equal(mode("bin/helper"), 0o755);assert.equal(mode("data.txt"), 0o644);assert.equal(mode("main.py"), 0o644);
+  assert.equal(installed.files["bin/helper"].executable, true);assert.equal(Object.hasOwn(installed.files["main.py"], "executable"), false);
+  // Verification notices a lost execute bit.
+  fs.chmodSync(path.join(installed.filesRoot, "bin/helper"), 0o644);
+  assert.equal(f.manager.resolve({ userDataDir: f.context.userDataDir, version: "1.0.0", verification: "status" }), null);
+});

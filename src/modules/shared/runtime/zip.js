@@ -194,7 +194,9 @@ function readCentralDirectory(fd, info, { metadata = false } = {}) {
   return entries;
 }
 
-function readZipEntries(filePath) {
+// With `metadata`, each entry also carries its flags, compression method, CRC
+// and external attributes (the Unix mode in the upper 16 bits).
+function readZipEntries(filePath, { metadata = false } = {}) {
   const fd = fs.openSync(filePath, "r");
   try {
     const info = findZipEocd(fd);
@@ -206,7 +208,7 @@ function readZipEntries(filePath) {
     const cdStart = info.zipBase + info.cdOffset;
     if (cdStart < 0 || cdStart > info.fileSize) return null;
     if (cdStart + info.cdSize > info.fileSize) return null;
-    const entries = readCentralDirectory(fd, info);
+    const entries = readCentralDirectory(fd, info, { metadata });
     return { info, entries };
   } finally {
     fs.closeSync(fd);

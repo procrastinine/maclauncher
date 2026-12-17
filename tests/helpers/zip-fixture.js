@@ -56,7 +56,8 @@ function writeZipArchive(filePath, entries, { prefix = Buffer.alloc(0), comment 
 
     const centralHeader = Buffer.alloc(46);
     centralHeader.writeUInt32LE(0x02014b50, 0);
-    centralHeader.writeUInt16LE(20, 4);
+    // `mode` records a Unix file mode, made by a Unix host, as git archives do.
+    centralHeader.writeUInt16LE(entry.mode ? 0x0314 : 20, 4);
     centralHeader.writeUInt16LE(20, 6);
     centralHeader.writeUInt16LE(0, 8);
     centralHeader.writeUInt16LE(entry.deflate ? 8 : 0, 10);
@@ -70,7 +71,7 @@ function writeZipArchive(filePath, entries, { prefix = Buffer.alloc(0), comment 
     centralHeader.writeUInt16LE(0, 32);
     centralHeader.writeUInt16LE(0, 34);
     centralHeader.writeUInt16LE(0, 36);
-    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(entry.mode ? (entry.mode << 16) >>> 0 : 0, 38);
     centralHeader.writeUInt32LE(zip64Entries ? 0xffffffff : offset, 42);
 
     centralParts.push(centralHeader, nameBuf);
