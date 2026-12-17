@@ -37,6 +37,11 @@ Localized names and icons come from the original base and split APKs through a
 native resource reader included with MacLauncher, so this step needs no Android
 or Java runtime either.
 
+MacLauncher prefers enabled activities declared with both `MAIN` and
+`LAUNCHER`. If the package has none, it looks for an exported `MAIN`
+activity with the `INFO` category, then for another exported `MAIN`
+activity. Activity aliases keep their declared identity and target.
+
 ## Inspector tools
 
 For Android games, the inspector groups its actions as **APK tools** (**Inspect Android
