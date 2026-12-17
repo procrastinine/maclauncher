@@ -15,17 +15,17 @@
     "demo:data": "node demo/data/inputs.cjs && NODE_PATH=node_modules node --require ./demo/data/host.cjs demo/data/generate.cjs"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "7.3.4",
-    "@astrojs/starlight": "0.42.7",
-    "@vitejs/plugin-react": "6.1.2",
-    "astro": "7.4.2",
+    "@astrojs/markdown-remark": "7.3.10",
+    "@astrojs/starlight": "0.42.11",
+    "@vitejs/plugin-react": "6.3.1",
+    "astro": "7.4.14",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sharp": "0.35.5",
-    "vite": "8.3.5"
+    "sharp": "0.35.6",
+    "vite": "8.4.2"
   },
   "devDependencies": {
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "typescript": "7.0.2"
   }
