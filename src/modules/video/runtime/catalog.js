@@ -3,7 +3,7 @@ const SOURCE_URL = "https://github.com/mpv-player/mpv/releases";
 const Archive = require("../../shared/runtime/archive");
 const Architecture = require("../../shared/runtime/architecture");
 // The publisher names each Mac build by its macOS floor and CPU, for example
-// mpv-v0.41.0-macos-14-arm.zip and mpv-v0.41.0-macos-15-intel.zip. A later
+// mpv-v0.42.0-macos-15-arm.zip and mpv-v0.42.0-macos-15-intel.zip. A later
 // CPU word, a universal build, a missing floor or another archive format is
 // read the same way.
 const LABELS = Object.freeze({ arm64: "Apple Silicon", x64: "Intel" });

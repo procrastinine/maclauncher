@@ -139,7 +139,7 @@ A shader row that cannot run in this arrangement, such as one with a missing fil
 
 mpv scales the video itself with `libplacebo:ewa_lanczossharp`, set through its `scale`, `cscale` and `dscale` options, when its registry provides that filter, and with bilinear otherwise. With **Graphics** off, the player still applies basic bilinear resizing. A v0.4.0 video record stored its mpv filter as a Simple scaling selection, and the one-time upgrade leaves that selection with mpv's own scaler without adding a row. A shared scaling method such as MetalFX is always a graph row.
 
-During an explicit installation, the mpv manager records `installationMetadata.scaleFilters` from the selected executable's scaler registry, and installation still succeeds when the registry cannot be inspected. The mpv 0.41.0 archive that the manager installs has a matching registry fallback keyed by version and checksum, and other installations without metadata keep the minimum standard filters. Status and ordinary selection read these records without launching mpv. The player's registry is separate from the shared libplacebo provider's registry and platform requirements.
+During an explicit installation, the mpv manager records `installationMetadata.scaleFilters` from the selected executable's scaler registry, and installation still succeeds when the registry cannot be inspected. An installation without that record uses the scaler registry in the `video-runtime.json` manifest of the MacLauncher Builds mpv package, and other installations keep the minimum standard filters. Status and ordinary selection read these records without launching mpv. The player's registry is separate from the shared libplacebo provider's registry and platform requirements.
 
 ### Coordinated updates
 
