@@ -16,10 +16,10 @@ An attestation shows where a file came from. It does not show that a recipe is s
 
 The commands below use the GitHub CLI, `gh`.
 
-1. The archive and its manifest are downloaded from the same release. This example uses the Apple Silicon app; the Intel app uses `MacLauncher-Intel.app.zip` and `MacLauncher-x64.build-manifest.json`.
+1. The archive and its manifest are downloaded from the same release. This example uses the Apple Silicon app of the latest release; for an earlier release, `tag` is set to that release's tag, such as `v0.8.8`. The Intel app uses `MacLauncher-Intel.app.zip` and `MacLauncher-x64.build-manifest.json`.
 
    ```sh
-   tag=v0.7.1
+   tag=$(gh release view --repo procrastinine/maclauncher --json tagName --jq .tagName)
    gh release download "$tag" --repo procrastinine/maclauncher \
      --pattern MacLauncher.app.zip --pattern MacLauncher-arm64.build-manifest.json
    ```
