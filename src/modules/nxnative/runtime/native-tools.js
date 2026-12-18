@@ -1,5 +1,6 @@
 const path = require("node:path");
 const Bundled = require("../../shared/runtime/bundled-native");
+const Custom = require("../../shared/runtime/custom-runtime");
 const { createManager: createPackageManager } = require("./legacy-manager");
 
 const ID = "nxnative-tools";
@@ -32,12 +33,15 @@ function createManager(dependencies = {}) {
     try { return { ...selected, sourceRequirement: sourceRequirement(selected.install) }; }
     catch (error) { return { ...selected, install: null, ready: false, reason: error.message }; }
   }
-  return { ...base, id: ID, resolveSelection, sourceRequirement,
+  const manager = { ...base, id: ID, resolveSelection, sourceRequirement,
     async installRuntime(options = {}) {
       const installed = await base.installRuntime(options);
       const selected = resolveSelection(null, options.settings, options.userDataDir, { version: installed.version });
       return selected.install;
     }
   };
+  // A registered package chosen through its registration carries the same
+  // source requirement, with the same checks, as an installed package.
+  return Custom.configure(manager, { selection: install => ({ sourceRequirement: sourceRequirement(install) }) });
 }
 module.exports = { ID, ADAPTER, sourceRequirement, createManager };

@@ -12,12 +12,14 @@ const Upstream = require("../src/modules/shared/runtime/upstream");
 const { confirmToolInstall } = require("../src/modules/shared/runtime/tool-install");
 const { prepareForLaunch } = require("../src/core/runtime-preparation");
 const { createManager } = require("../src/modules/nxnative/runtime/manager");
+const NativeTools = require("../src/modules/nxnative/runtime/native-tools");
+const Custom = require("../src/modules/shared/runtime/custom-runtime");
 
 const VERSION = "git-" + "a".repeat(40), OTHER = "git-" + "b".repeat(40);
 const NEWEST = "c".repeat(40), PAIR = "d".repeat(40);
 // `upstream` serves the GitHub commit list and commit archives to the
 // manager's own source list instead of a fixture index.
-function fixture(t, { upstream = false } = {}) {
+function fixture(t, { upstream = false, toolsManager = null } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nxnative-selection-")), events = [];
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const archive = path.join(root, "source.zip");
@@ -72,7 +74,7 @@ function fixture(t, { upstream = false } = {}) {
       return { version: version || null, install: version === previous?.version ? previous : null,
         ready: Boolean(version && version === previous?.version), reason: "Legacy runtime is not installed." };
     }, async installRuntime(options) { events.push("install-legacy:" + options.version);return { version: options.version }; } };
-  const manager = createManager({ ...(upstream ? {} : { sourceManager: source }), legacyManager: legacy, toolsManager: tools });
+  const manager = createManager({ ...(upstream ? {} : { sourceManager: source }), legacyManager: legacy, toolsManager: toolsManager || tools });
   const context = { userDataDir: path.join(root, "profile"), settings: {}, runtimeId: "nxnative",
     confirmRuntimeInstall: async plan => { events.push("consent:" + plan.managerId + ":" + (plan.version || "discovery"));return true; } };
   return { root, manager, source: manager.sourceManager, context, events, row, tools,
@@ -263,4 +265,52 @@ test("nxnative installs the source commit its native tools were built from ahead
   assert.ok(f.source.resolve({ userDataDir, version: paired }));
   fs.chmodSync(tool, 0o644);
   assert.equal(f.source.resolve({ userDataDir, version: paired, verification: "status" }), null);
+});
+
+// A native-tools package registered from its own folder: the manifest, runtime
+// profile and source record sit at the top level, without a payload folder.
+function toolsPackage(root, name, requirement) {
+  const directory = path.join(root, name);
+  const write = (relative, bytes, mode) => {
+    const file = path.join(directory, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });fs.writeFileSync(file, bytes);fs.chmodSync(file, mode);
+    return { path: relative, size: bytes.length, mode, sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
+      ...(mode & 0o111 ? { architectures: ["arm64"] } : {}) };
+  };
+  const profile = { schemaVersion: 1, id: NativeTools.ID, version: "MCLv10", nativeSourceRevision: requirement.nativeSourceRevision,
+    nativeSourceCommittedAt: "2026-12-17T02:44:44.000Z", architecture: "arm64", minimumMacOS: "13.0", executableRelative: "bin/nxnative",
+    runtimeFiles: { cli: "runtime/nxnative.py", host: "bin/nxnative-host" }, sourceRequirement: requirement };
+  // Bounded arm64 Mach-O executable headers, inspected as bytes and never run.
+  const executable = Buffer.alloc(32);
+  executable.writeUInt32LE(0xfeedfacf);executable.writeUInt32LE(0x0100000c, 4);executable.writeUInt32LE(2, 12);
+  const files = [write("bin/nxnative", executable, 0o755), write("bin/nxnative-host", executable, 0o755),
+    write("runtime/nxnative.py", Buffer.from("print('fixture')\n"), 0o644), write("runtime.json", Buffer.from(JSON.stringify(profile)), 0o644),
+    write("source.json", Buffer.from("{}"), 0o644)];
+  write("manifest.json", Buffer.from(JSON.stringify({ schemaVersion: 1, managerId: NativeTools.ID, version: "MCLv10",
+    upstreamRevision: requirement.nativeSourceRevision, platform: "darwin", arch: "arm64", minimumMacOS: "13.0",
+    executableRelative: "bin/nxnative", files, dependencies: [] })), 0o644);
+  return directory;
+}
+
+test("an automatically chosen registered native-tools package exposes its source requirement to source selection", async t => {
+  const tools = NativeTools.createManager({ systemVersionSync: () => "27.0" });
+  Custom.instrumentManagers([tools]);
+  const f = fixture(t, { toolsManager: tools }), entry = { moduleId: "nxnative", runtimeId: "nxnative", runtimeData: {} };
+  const userDataDir = f.context.userDataDir, requirement = { repository: "https://github.com/seedds/nxnative.git",
+    nativeSourceRevision: VERSION.slice(4), adapter: NativeTools.ADAPTER, shaderChain: "61b12039b76a" };
+  const directory = toolsPackage(f.root, "package", requirement);
+  await f.source.installRuntime(f.context);
+  await tools.registerCustomRuntime({ userDataDir, runtimePath: directory, settings: {} });
+  // With runtimes.nxnative-tools unset, the registration is the automatic choice.
+  const selected = f.manager.resolveSelection(entry, {}, userDataDir);
+  assert.equal(selected.ready, true, selected.reason);
+  assert.equal(selected.version, VERSION, "the source the registered tools were built from");assert.equal(selected.toolsVersion, directory);
+  const native = tools.resolveSelection(entry, {}, userDataDir);
+  assert.equal(native.version, directory);assert.equal(native.ready, true, native.reason);
+  assert.deepEqual(native.sourceRequirement, { nativeSourceCommittedAt: "2026-12-17T02:44:44.000Z", ...requirement });
+  // A registration meets the same source-selection checks as an installed package.
+  const other = toolsPackage(f.root, "other", { ...requirement, adapter: "another-adapter" });
+  await tools.registerCustomRuntime({ userDataDir, runtimePath: other, settings: {} });
+  const refused = tools.resolveSelection(entry, {}, userDataDir, { version: other });
+  assert.equal(refused.ready, false);assert.match(refused.reason, /does not support separately selected upstream sources/);
 });
