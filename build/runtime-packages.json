@@ -292,7 +292,7 @@
     {
       "schemaVersion": 2,
       "id": "reshade",
-      "version": "0.3.14",
+      "version": "0.3.15",
       "arch": "universal",
       "launcherArchitectures": [
         "arm64",
@@ -300,19 +300,19 @@
       ],
       "minimumMacOS": "13.0",
       "manifestRelative": "runtime.json",
-      "manifestSha256": "449b668cb8ac4f1caf22d67286d59bf077d4916fbe558b1e1be2e779fcb2bc2a",
-      "sourceSha256": "cb3563e2759059b61efce270959096ac48ae4ace6faa19c58b733ad0a216d3ec",
+      "manifestSha256": "2fb3c36521686c2916a2f1dc053f624a0214eca7ce9fafb12b6002dbf4ff9516",
+      "sourceSha256": "d1e9cc0c14dee1bdec2245cd6ab12ceac7f25b1df43677c31cb8dcf5f3f72585",
       "updatePolicy": "manual",
-      "tag": "reshade/v0.3.14/universal",
+      "tag": "reshade/v0.3.15/universal",
       "asset": {
-        "filename": "reshade-0.3.14-universal.tar.gz",
-        "sha256": "a58ea21e67ec25fa770bb0bfe9c3066a68e8fb371aca10ac20f934eb5e2a2603",
-        "bytes": 61838617,
-        "url": "https://github.com/procrastinine/maclauncher-builds/releases/download/reshade%2Fv0.3.14%2Funiversal/reshade-0.3.14-universal.tar.gz"
+        "filename": "reshade-0.3.15-universal.tar.gz",
+        "sha256": "f88822c9c07d6e575dacb2210d351c6fd5009f4df7e287547732fe82ccfe1c86",
+        "bytes": 62059886,
+        "url": "https://github.com/procrastinine/maclauncher-builds/releases/download/reshade%2Fv0.3.15%2Funiversal/reshade-0.3.15-universal.tar.gz"
       },
       "source": {
         "repository": "procrastinine/maclauncher-builds",
-        "revision": "ab996c7fb3c1510c7d170cbcbe7ac83eb8d71352"
+        "revision": "45b0e31dfbbebec6b5382e49da87b7270762fdc8"
       }
     },
     {
