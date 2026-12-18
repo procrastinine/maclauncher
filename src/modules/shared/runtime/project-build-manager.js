@@ -197,6 +197,12 @@ function createProjectBuildManager({ projectId, runtimeId = projectId, formerIds
     const intent = { automatic: !explicit && (!savedDefault || layer.source === "recommended"), selectionSource: layer.source };
     const published = core.core.listDiscoveredCatalog({ userDataDir }).filter(pin => pin.projectPackage && pin.asset);
     const select = selectedVersion => {
+      // An installed registration that the automatic layers choose is resolved
+      // through its registration: it has no published catalog record.
+      if (Custom.isPath(selectedVersion)) {
+        const registered = Custom.selection(manager, entry, settings, userDataDir, { ...options, version: selectedVersion });
+        if (registered) return { ...registered, ...intent };
+      }
       const version = selectedVersion.trim().replace(/^v(?=\d)/i, "");
       const bundled = all.find(item => item.version === version);
       const pin = core.core.catalog.find(item => item.version === version);

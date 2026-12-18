@@ -534,3 +534,38 @@ test('both managed package layouts load Intel libraries only after final install
     assert.equal(JSON.parse(fs.readFileSync(path.join(replaced.installDir,'runtime.json'))).installationMetadata.rosettaLoad.status,'not-loaded');
   });
 });
+
+test("an automatic choice of a registered custom package resolves through its registration beside a listed catalog", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "project-custom-automatic-"));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const id = "custom-automatic", repository = "example/runtime-builds", entry = Buffer.from("module.exports = {};"), source = Buffer.from("{}");
+  const archive = Buffer.from("published archive"), tag = id + "/v2.0/" + process.arch, filename = id + "-2.0-" + process.arch + ".tar.gz";
+  const listed = {schemaVersion: 2, id, version: "2.0", arch: process.arch, launcherArchitectures: [process.arch], minimumMacOS: "13.0",
+    manifestRelative: "manifest.json", manifestSha256: sha(Buffer.from("listed manifest")), sourceSha256: sha(source), updatePolicy: "manual", tag,
+    asset: {filename, bytes: archive.length, sha256: sha(archive), url: `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${filename}`}};
+  // A manager that checks installed manifests and accepts any installed version, as nxnative-tools does.
+  const manager = createProjectBuildManager({projectId: id, label: "Custom automatic", repository, supportsDefault: true,
+    versionCompatibility: () => true, validateManifest() {},
+    manifestRelative: "manifest.json", sourceRelative: "source.json", executableRelative: "entry.js", dataOnly: true,
+    verifyPayload: selected => Bundled.verifyPayload(selected.root, selected.declaration),
+    dependencies: {systemVersionSync: () => "27.0", fetchUrlBuffer: async () => ({status: 200,
+      body: Buffer.from(JSON.stringify({schemaVersion: 2, projectId: id, updatePolicy: "manual", packages: [listed]}))})}});
+  const userDataDir = path.join(root, "data"), directory = path.join(root, "package"), payload = path.join(directory, "files");
+  fs.mkdirSync(payload, {recursive: true});
+  const files = [["entry.js", entry], ["source.json", source]].map(([file, bytes]) => {
+    fs.writeFileSync(path.join(payload, file), bytes, {mode: 0o644});
+    return {path: file, size: bytes.length, mode: 0o644, sha256: sha(bytes)};
+  });
+  const manifest = {schemaVersion: 1, kind: "data", id, version: "1.0", arch: "arm64", minimumMacOS: "13.0", files};
+  const bytes = Buffer.from(JSON.stringify(manifest));
+  fs.writeFileSync(path.join(payload, "manifest.json"), bytes, {mode: 0o644});
+  fs.writeFileSync(path.join(directory, "runtime-package.json"), JSON.stringify({...manifest, sourceSha256: sha(source),
+    manifestRelative: "manifest.json", manifestSha256: sha(bytes), sourceRelative: "source.json",
+    files: [...files, {path: "manifest.json", size: bytes.length, mode: 0o644, sha256: sha(bytes)}]}));
+  await manager.refreshCatalog({userDataDir, force: true});
+  await manager.registerCustomRuntime({userDataDir, runtimePath: payload, settings: {}});
+  const selected = manager.resolveSelection(null, {}, userDataDir);
+  assert.equal(selected.version, payload, "Automatic selection prefers the installed registration over a listed package that is not installed");
+  assert.equal(selected.ready, true, selected.reason);
+  assert.equal(selected.install.installDir, payload);
+});
