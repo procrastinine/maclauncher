@@ -81,6 +81,30 @@ int main(){@autoreleasepool{try{
  value=macfx::temporalSceneContinuation(game,finalImage);require(value&&value->frameId()==4,"The newer scene of one producer continues");
  for(id<MTLCommandBuffer>commands:@[a.commands,b.commands,c.commands,d.commands])[commands commit];
  [d.commands waitUntilCompleted];
+
+ // A frame that the game's own scaler encodes keeps the scene chain: the
+ // latest scene, held by its producer, continues on the next final image.
+ id<MTLCommandBuffer>claimed=[queue commandBuffer];require(value->ready(claimed).encoded&&value->claim(claimed,finalImage),"The final image claims the newer scene");
+ require(!macfx::temporalSceneContinuation(game,finalImage),"A claimed scene leaves no continuation");
+ auto fallback=makeScene(queue,&producerA,5,color,depth,motion,output);
+ macfx::continueLatestTemporalScene(*macfx::presentedTemporalSceneDestination(fallback.frame));
+ auto repeated=macfx::temporalSceneContinuation(game,finalImage);require(repeated&&repeated!=value&&repeated->frameId()==4,"A fallback frame continues the latest scene");
+ id<MTLCommandBuffer>next=[queue commandBuffer];require(repeated->ready(next).encoded&&repeated->claim(next,finalImage),"The next final image claims the continued scene");
+ // A new scaler preparing its first scene continues the window's latest scene too.
+ auto newScaler=makeScene(queue,&producerB,1,color,depth,motion,output);
+ macfx::continueLatestTemporalScene(*macfx::presentedTemporalSceneDestination(newScaler.frame));
+ repeated=macfx::temporalSceneContinuation(game,finalImage);require(repeated&&repeated->frameId()==4,"Another producer's fallback frame continues the window's latest scene");
+ require(repeated->claim(next,finalImage),"The final image claims it");repeated.reset();
+ // A released producer's scene, or one that no producer holds, does not continue.
+ macfx::releaseTemporalSceneContinuations(&producerA);macfx::continueLatestTemporalScene(*macfx::presentedTemporalSceneDestination(newScaler.frame));
+ require(!macfx::temporalSceneContinuation(game,finalImage),"A released producer's scene does not continue");
+ auto held=makeScene(queue,&producerB,2,color,depth,motion,output);
+ auto receipt=macfx::publishRetainedTemporalSceneContinuation(held.commands,*macfx::presentedTemporalSceneDestination(held.frame),held.frame,execution,lease);
+ require(receipt&&receipt->claim(next,finalImage),"The final image claims the held scene");receipt.reset();
+ macfx::continueLatestTemporalScene(*macfx::presentedTemporalSceneDestination(held.frame));
+ require(!macfx::temporalSceneContinuation(game,finalImage),"A scene its producer dropped does not continue");
+ for(id<MTLCommandBuffer>commands:@[fallback.commands,newScaler.commands,held.commands,claimed,next])[commands commit];
+ [next waitUntilCompleted];
  [gameWindow close];[otherWindow close];
  std::puts("Presented scene continuation: pass");return 0;
 }catch(const std::exception&error){std::fprintf(stderr,"Presented scene continuation: %s\n",error.what());return 1;}}}

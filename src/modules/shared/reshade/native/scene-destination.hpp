@@ -43,7 +43,7 @@ public:
  virtual ShaderResult completion()const=0;
  virtual bool claim(id<MTLCommandBuffer>,id<MTLTexture>)=0;
 };
-void publishTemporalSceneContinuation(id<MTLCommandBuffer>,const TemporalSceneDestination&,const RSTemporalFrame&,std::shared_ptr<EffectExecution>,bool displayMapped=false);
+std::shared_ptr<TemporalSceneContinuation>publishTemporalSceneContinuation(id<MTLCommandBuffer>,const TemporalSceneDestination&,const RSTemporalFrame&,std::shared_ptr<EffectExecution>,bool displayMapped=false);
 std::shared_ptr<TemporalSceneContinuation>publishRetainedTemporalSceneContinuation(id<MTLCommandBuffer>,const TemporalSceneDestination&,const RSTemporalFrame&,std::shared_ptr<EffectExecution>,std::shared_ptr<const EffectSceneLease>,bool displayMapped=false,id<MTLSharedEvent>readyEvent=nil,uint64_t readyValue=0);
 std::shared_ptr<TemporalSceneContinuation>temporalSceneContinuation(const std::shared_ptr<const SceneWindowAuthority>&);
 // The continuation for this final image. A presented destination's scene
@@ -51,6 +51,12 @@ std::shared_ptr<TemporalSceneContinuation>temporalSceneContinuation(const std::s
 std::shared_ptr<TemporalSceneContinuation>temporalSceneContinuation(const std::shared_ptr<const SceneWindowAuthority>&,id<MTLTexture>finalImage);
 // Reissue the unchanged image receipt with its original producer dependency.
 std::shared_ptr<TemporalSceneContinuation>repeatTemporalSceneContinuation(const TemporalSceneDestination&,const std::shared_ptr<TemporalSceneContinuation>&);
+// A frame that the game's own scaler encodes, while a producer prepares or
+// cannot encode its scene, keeps the window's scene chain: the latest receipt
+// published for the destination window is reissued, so its presenter keeps
+// the accepted scene graph instead of preparing another one for the frame.
+// The receipt lives while its producer holds it.
+void continueLatestTemporalScene(const TemporalSceneDestination&);
 void releaseTemporalSceneContinuations(void*owner);
 void reportTemporalSceneRejection(const RSTemporalFrame&,const std::string&);
 std::string temporalSceneRejection(id<MTLDevice>);

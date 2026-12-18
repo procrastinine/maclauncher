@@ -651,6 +651,9 @@ extern "C" void rsReleaseTemporalOwner(void *key){
     unsigned imageKind;
     std::shared_ptr<macfx::SdkInterpolationProcessor>sdkInterval;
     std::mutex sdkIntervalMutex;uint64_t sdkIntervalFrame;
+    // The receipt of this scaler's latest scene; a later frame that falls
+    // back to the game's own scaler continues it (continueLatestTemporalScene).
+    std::shared_ptr<macfx::TemporalSceneContinuation>sceneReceipt;
 }
 @end
 @implementation MLTemporalOwner
@@ -694,18 +697,19 @@ void encodeDenoisedTemporal(id scaler,SEL selector,id<MTLCommandBuffer>commands,
   RSSceneMatrices matrices{};const auto captured=macfx::captureDenoisedScalerInputs(scaler,commands,frame.owner,packet.frameId,state->optionalMask,frame,packet,matrices);if(!captured.encoded){fallback(captured.reason);return;}
   auto lease=macfx::captureSceneAovs(packet,commands.device);if(!lease){fallback("the native denoised scene attachment contract is invalid");return;}lease->upstream=metadata;if(state->kind){frame.commandBufferKind=1;if(!state->metal4)state->metal4=std::make_shared<macfx::Metal4SceneIngress>(commands.device);const auto destination=macfx::temporalSceneDestination(frame,frame);auto result=state->metal4->encode(commands,frame,lease,matrices,destination,source.fence,macfx::Metal4ImageProvenance::Real,sdk.operation(),&sdk.recorded,now);originalRecorded=sdk.recorded;if(!result.encoded)sdk.fallback(commands);reportMetal4(state,"Original Metal 4 denoised output retained: ",result);if(result.encoded){state->reported=false;state->reset=false;}return;}if(macfx::bindSceneAovLease(frame,lease)!=RS_TEMPORAL_OK||rsBindTemporalSceneMatrices(&frame,&matrices)!=RS_TEMPORAL_OK){fallback("the exact native scene tuple could not be retained");return;}
   const auto color=macfx::readImageColor(packet.color);const auto destination=macfx::effectPlanRequested()?macfx::temporalSceneDestination(frame,frame):std::optional<macfx::TemporalSceneDestination>{};
+  const auto sceneFallback=[&](const std::string&reason){fallback(reason);if(destination)macfx::continueLatestTemporalScene(*destination);};
   if(macfx::effectPlanRequested()){
-   std::unique_lock lock(state->planMutex,std::try_to_lock);if(!lock){fallback("the ordered scene owner is processing another frame");return;}if(!state->plan){state->plan=std::make_unique<macfx::EffectPlanExecutor>();state->plan->setStatusContext(reinterpret_cast<uintptr_t>((__bridge void*)state));}
-   if(!state->plan->requiresTemporal())stopEncoderStatus(reinterpret_cast<uintptr_t>((__bridge void*)state),state->statusReported);
+   std::unique_lock lock(state->planMutex,std::try_to_lock);if(!lock){sceneFallback("the ordered scene owner is processing another frame");return;}if(!state->plan){state->plan=std::make_unique<macfx::EffectPlanExecutor>();state->plan->setStatusContext(reinterpret_cast<uintptr_t>((__bridge void*)state));}
+   if(!state->plan->requiresTemporal()){state->sceneReceipt.reset();stopEncoderStatus(reinterpret_cast<uintptr_t>((__bridge void*)state),state->statusReported);}
    else{
-    const bool direct=source.outputTexture.width==frame.outputWidth&&source.outputTexture.height==frame.outputHeight;if(!direct||(!destination&&!macfx::reserveTemporalOutput(commands,source.outputTexture))){fallback("the ordered scene boundary requires the complete declared final output");return;}
+    const bool direct=source.outputTexture.width==frame.outputWidth&&source.outputTexture.height==frame.outputHeight;if(!direct||(!destination&&!macfx::reserveTemporalOutput(commands,source.outputTexture))){sceneFallback("the ordered scene boundary requires the complete declared final output");return;}
     macfx::DepthFrame depth{source.depthTexture,frame.frameId,macfx::FrameOrigin::TopLeft};macfx::ShaderFrame context{commands,source.colorTexture,source.outputTexture,frame.frameId,now*1000,frame.frameTimeMs,macfx::FrameOrigin::TopLeft,macfx::spatialColorForDescription(color),&depth,color.alpha==macfx::ColorAlpha::Opaque};
-    const auto selected=state->plan->prepareWithColorDescription(context,true,&frame,macfx::imageColorLabel(color),color);if(selected.holdPrevious||selected.preparing&&!selected.execution||!selected.execution||!selected.execution->hasTemporal()){fallback(selected.error.empty()?"the ordered scene is preparing":selected.error);return;}
+    const auto selected=state->plan->prepareWithColorDescription(context,true,&frame,macfx::imageColorLabel(color),color);if(selected.holdPrevious||selected.preparing&&!selected.execution||!selected.execution||!selected.execution->hasTemporal()){sceneFallback(selected.error.empty()?"the ordered scene is preparing":selected.error);return;}
     bool originalEncoded=false;if(!selected.execution->replacesTemporal()){invokeOriginal(scaler,selector,commands,original,state->originalReset);originalEncoded=true;}
     if(source.fence){auto wait=[commands computeCommandEncoder];[wait waitForFence:source.fence];[wait endEncoding];}
     auto capture=macfx::FrameCapture::begin(commands,selected.execution->replacesTemporal()?source.colorTexture:source.outputTexture,frame.frameId,false,&color);bool mapped=false;const auto encoded=selected.execution->encodeScene(context,frame,&mapped,&depth);
-    if(!encoded.encoded){if(!originalEncoded)fallback(encoded.reason);else state->originalReset=false;return;}if(source.fence){auto update=[commands computeCommandEncoder];[update updateFence:source.fence];[update endEncoding];}
-    if(destination)macfx::publishTemporalSceneContinuation(commands,*destination,frame,selected.execution,mapped);else macfx::publishTemporalOutputWithDepth(commands,source.outputTexture,frame.frameId,selected.execution,std::move(capture),&depth,mapped,&frame);state->reset=false;
+    if(!encoded.encoded){if(!originalEncoded)fallback(encoded.reason);else state->originalReset=false;if(destination)macfx::continueLatestTemporalScene(*destination);return;}if(source.fence){auto update=[commands computeCommandEncoder];[update updateFence:source.fence];[update endEncoding];}
+    if(destination)state->sceneReceipt=macfx::publishTemporalSceneContinuation(commands,*destination,frame,selected.execution,mapped);else{macfx::publishTemporalOutputWithDepth(commands,source.outputTexture,frame.frameId,selected.execution,std::move(capture),&depth,mapped,&frame);state->sceneReceipt.reset();}state->reset=false;
     acceptEncodedScene(reinterpret_cast<uintptr_t>((__bridge void*)state),*selected.execution,frame,(id<MTLCommandBuffer>)commands);state->statusReported.store(true,std::memory_order_release);state->originalReset=true;state->reported=false;return;
    }
   }
@@ -858,7 +862,7 @@ void encodeTemporal(id scaler,SEL selector,id commands){
                     const auto selected=early?state->plan->prepareSceneContinuation(context,&f,macfx::imageColorLabel(early->execution()->imageColor()),early->execution()->imageColor(),early->execution()->sceneSuffixSnapshot(),early->execution()->sceneOutputIdentity()):state->plan->prepareWithColorDescription(context,true,&f,macfx::imageColorLabel(actualColor),actualColor);
                     if(selected.holdPrevious||(selected.preparing&&(!selected.execution||!selected.execution->hasTemporal()))){
                         group.end();invokeOriginal(scaler,selector,commands,original,state->originalReset);originalEncoded=true;
-                        if(!destination)macfx::publishTemporalPreparation(commands,s.outputTexture,f.frameId,selected.error);state->reset=true;state->originalReset=false;return;
+                        if(!destination)macfx::publishTemporalPreparation(commands,s.outputTexture,f.frameId,selected.error);else macfx::continueLatestTemporalScene(*destination);state->reset=true;state->originalReset=false;return;
                     }
                     if(selected.execution&&selected.execution->hasTemporal()) {
                         // A scene-only generator observes the game's original
@@ -871,8 +875,8 @@ void encodeTemporal(id scaler,SEL selector,id commands){
                         if(encoded.encoded) {
                             if(s.fence){auto update=[(id<MTLCommandBuffer>)commands computeCommandEncoder];update.label=@"MacLauncher temporal fence update";[update updateFence:s.fence];[update endEncoding];}
                             group.end();
-                            if(destination)macfx::publishTemporalSceneContinuation(commands,*destination,f,selected.execution,displayMapped);
-                            else macfx::publishTemporalOutputWithDepth(commands,s.outputTexture,f.frameId,selected.execution,std::move(capture),&depth,displayMapped,&f);
+                            if(destination)state->sceneReceipt=macfx::publishTemporalSceneContinuation(commands,*destination,f,selected.execution,displayMapped);
+                            else{macfx::publishTemporalOutputWithDepth(commands,s.outputTexture,f.frameId,selected.execution,std::move(capture),&depth,displayMapped,&f);state->sceneReceipt.reset();}
                             acceptEncodedScene(reinterpret_cast<uintptr_t>((__bridge void*)state),*selected.execution,f,(id<MTLCommandBuffer>)commands);state->statusReported.store(true,std::memory_order_release);
                             if(!state->replacementReported){macfx::nativeLog("Temporal scene replacement active: frame="+std::to_string(f.frameId)+(selected.execution->replacesTemporal()?" replaces the original scaler":" observes the original scaler"));state->replacementReported=true;}
                             // A transient first-frame fallback must not silence a later failure reason.
@@ -881,8 +885,9 @@ void encodeTemporal(id scaler,SEL selector,id commands){
                     }else reason=selected.error;
                 }catch(const std::exception &error){reason=error.what();}
                 if(!state->reported){macfx::nativeLog("Original temporal scaler retained: "+reason);state->reported=true;}
-                group.end();state->reset=true;if(!originalEncoded)invokeOriginal(scaler,selector,commands,original,state->originalReset);state->originalReset=false;return;
-            }else{macfx::releaseTemporalSceneContinuations((__bridge void*)state);state->plan.reset();stopEncoderStatus(reinterpret_cast<uintptr_t>((__bridge void*)state),state->statusReported);}
+                group.end();state->reset=true;if(!originalEncoded)invokeOriginal(scaler,selector,commands,original,state->originalReset);state->originalReset=false;
+                if(destination)macfx::continueLatestTemporalScene(*destination);return;
+            }else{macfx::releaseTemporalSceneContinuations((__bridge void*)state);state->sceneReceipt.reset();state->plan.reset();stopEncoderStatus(reinterpret_cast<uintptr_t>((__bridge void*)state),state->statusReported);}
         }
     }
     if(method<=RS_TEMPORAL_METALFX){invokeOriginal(scaler,selector,commands,original,state->originalReset);state->reset=state->originalReset=false;return;}

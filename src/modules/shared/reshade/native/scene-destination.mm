@@ -56,6 +56,8 @@ public:
  bool unclaimed()const{std::lock_guard lock(claimMutex);return !claimed;}
 };
 std::mutex continuationMutex;std::unordered_map<uint64_t,std::shared_ptr<Continuation>>continuations;
+// The latest published receipt per window. Its producer holds it.
+std::unordered_map<uint64_t,std::weak_ptr<Continuation>>latest;
 void retire(const Continuation*value){std::lock_guard lock(continuationMutex);const auto it=continuations.find(value->window->identity());if(it!=continuations.end()&&it->second.get()==value)continuations.erase(it);}
 // Presenters that continue scenes, with the window and device of their latest final image.
 struct Presenter{std::weak_ptr<const void>owner;std::shared_ptr<const macfx::SceneWindowAuthority>window;__weak id<MTLDevice>device;};
@@ -72,20 +74,22 @@ extern "C" int rsSetTemporalSceneDestinationFlagsForTextures(void*owner,void*nat
  if(!available)return RS_TEMPORAL_BUSY;available->owner=owner;available->window=authority;available->frameId=frameId;available->flags=flags;available->color=c;available->depth=d;available->motion=m;available->hasDepth=d!=nil;available->hasMotion=m!=nil;available->pending=true;recount();return RS_TEMPORAL_OK;
 }
 namespace macfx {
-void publishTemporalSceneContinuation(id<MTLCommandBuffer>commands,const TemporalSceneDestination&destination,const RSTemporalFrame&frame,std::shared_ptr<EffectExecution>execution,bool displayMapped){
- auto lease=execution?execution->captureSceneLease(commands):nullptr;publishRetainedTemporalSceneContinuation(commands,destination,frame,std::move(execution),std::move(lease),displayMapped);
+std::shared_ptr<TemporalSceneContinuation>publishTemporalSceneContinuation(id<MTLCommandBuffer>commands,const TemporalSceneDestination&destination,const RSTemporalFrame&frame,std::shared_ptr<EffectExecution>execution,bool displayMapped){
+ auto lease=execution?execution->captureSceneLease(commands):nullptr;return publishRetainedTemporalSceneContinuation(commands,destination,frame,std::move(execution),std::move(lease),displayMapped);
 }
 std::shared_ptr<TemporalSceneContinuation>publishRetainedTemporalSceneContinuation(id<MTLCommandBuffer>commands,const TemporalSceneDestination&destination,const RSTemporalFrame&frame,std::shared_ptr<EffectExecution>execution,std::shared_ptr<const EffectSceneLease>lease,bool displayMapped,id<MTLSharedEvent>readyEvent,uint64_t readyValue){
  if(!commands||!destination.window||!destination.window->alive()||!execution||commands.status>=MTLCommandBufferStatusCommitted||!commands.retainedReferences)return {};
  auto value=std::shared_ptr<Continuation>(new Continuation,[](Continuation*pointer){dispatch_async_f(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),pointer,[](void*value){delete static_cast<Continuation*>(value);});});
  value->mapped=displayMapped;value->presented=destination.presented;value->width=frame.outputWidth;value->height=frame.outputHeight;value->window=destination.window;value->destinationOwner=destination.owner;value->producerOwner=frame.owner;value->frame=frame.frameId;value->inputMask=temporalSceneInputMask(frame);value->effect=std::move(execution);value->lease=std::move(lease);if(!value->lease)return {};value->producer=commands;value->device=commands.device;value->event=readyEvent?:[commands.device newSharedEvent];value->eventValue=readyEvent?readyValue:1;if(!value->event||!value->eventValue)return {};
  if(!readyEvent)[commands encodeSignalEvent:value->event value:value->eventValue];std::weak_ptr<Continuation>weak=value;[commands addCompletedHandler:^(id<MTLCommandBuffer>completed){if(completed.status!=MTLCommandBufferStatusCompleted)if(auto held=weak.lock()){held->failed->store(true);if(held->event.signaledValue<held->eventValue)held->event.signaledValue=held->eventValue;}}];
- std::lock_guard lock(continuationMutex);for(auto it=continuations.begin();it!=continuations.end();)if(!it->second->window->alive())it=continuations.erase(it);else ++it;const auto key=destination.window->identity();if(continuations.size()>=64&&!continuations.count(key))return {};
+ std::lock_guard lock(continuationMutex);for(auto it=continuations.begin();it!=continuations.end();)if(!it->second->window->alive())it=continuations.erase(it);else ++it;
+ for(auto it=latest.begin();it!=latest.end();)if(it->second.expired())it=latest.erase(it);else ++it;
+ const auto key=destination.window->identity();if(continuations.size()>=64&&!continuations.count(key))return {};
  // Registration already rejected simultaneous ambiguous producers. A new
  // unambiguous camera may replace an earlier frame for this exact window.
  // Two producers before one presented final image are ambiguous: neither continues.
  if(destination.presented)if(const auto it=continuations.find(key);it!=continuations.end()&&it->second->presented&&it->second->producerOwner!=value->producerOwner&&it->second->unclaimed()){continuations.erase(it);return {};}
- continuations[key]=value;return value;
+ continuations[key]=value;latest[key]=value;return value;
 }
 std::shared_ptr<TemporalSceneContinuation>repeatTemporalSceneContinuation(const TemporalSceneDestination&destination,const std::shared_ptr<TemporalSceneContinuation>&receipt){
  auto previous=std::dynamic_pointer_cast<Continuation>(receipt);
@@ -103,6 +107,11 @@ std::shared_ptr<TemporalSceneContinuation>repeatTemporalSceneContinuation(const 
  if(continuations.size()>=64&&!continuations.count(key))return {};
  if(destination.presented)if(const auto it=continuations.find(key);it!=continuations.end()&&it->second->presented&&it->second->producerOwner!=value->producerOwner&&it->second->unclaimed()){continuations.erase(it);return {};}
  continuations[key]=value;return value;
+}
+void continueLatestTemporalScene(const TemporalSceneDestination&destination){
+ if(!destination.window||!destination.window->alive())return;std::shared_ptr<Continuation>receipt;
+ {std::lock_guard lock(continuationMutex);const auto it=latest.find(destination.window->identity());if(it==latest.end())return;receipt=it->second.lock();if(!receipt){latest.erase(it);return;}}
+ repeatTemporalSceneContinuation(destination,receipt);
 }
 std::shared_ptr<TemporalSceneContinuation>temporalSceneContinuation(const std::shared_ptr<const SceneWindowAuthority>&window){if(!window||!window->alive())return {};std::lock_guard lock(continuationMutex);const auto it=continuations.find(window->identity());return it==continuations.end()?nullptr:it->second;}
 std::shared_ptr<TemporalSceneContinuation>temporalSceneContinuation(const std::shared_ptr<const SceneWindowAuthority>&window,id<MTLTexture>finalImage){
@@ -131,7 +140,8 @@ std::optional<TemporalSceneDestination>presentedTemporalSceneDestination(const R
  if(!window)return {};return TemporalSceneDestination{window,frame.owner,frame.frameId,0,true};
 }
 std::optional<TemporalSceneDestination>temporalSceneDestination(const RSTemporalFrame&lookup,const RSTemporalFrame&actual){if(auto value=takeTemporalSceneDestination(lookup))return value;return presentedTemporalSceneDestination(actual);}
-void releaseTemporalSceneContinuations(void*owner){if(!owner)return;std::lock_guard lock(continuationMutex);for(auto it=continuations.begin();it!=continuations.end();)if(it->second->producerOwner==owner||it->second->destinationOwner==owner)it=continuations.erase(it);else ++it;}
+void releaseTemporalSceneContinuations(void*owner){if(!owner)return;std::lock_guard lock(continuationMutex);for(auto it=continuations.begin();it!=continuations.end();)if(it->second->producerOwner==owner||it->second->destinationOwner==owner)it=continuations.erase(it);else ++it;
+ for(auto it=latest.begin();it!=latest.end();){const auto held=it->second.lock();if(!held||held->producerOwner==owner||held->destinationOwner==owner)it=latest.erase(it);else ++it;}}
 std::shared_ptr<const SceneWindowAuthority>temporalSceneWindow(void*nativeWindow){NSWindow*window=(__bridge NSWindow*)nativeWindow;if(!window||![window isKindOfClass:NSWindow.class]||window.windowNumber<=0)return {};auto holder=(RSMSceneWindowAuthority*)objc_getAssociatedObject(window,&windowKey);if(holder)return holder->value;@synchronized(window){holder=(RSMSceneWindowAuthority*)objc_getAssociatedObject(window,&windowKey);if(!holder){holder=[RSMSceneWindowAuthority new];holder->value=std::make_shared<WindowAuthority>(window);objc_setAssociatedObject(window,&windowKey,holder,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}return holder->value;}}
 std::optional<TemporalSceneDestination>takeTemporalSceneDestination(const RSTemporalFrame&frame){
  if(!count.load(std::memory_order_acquire))return {};std::lock_guard lock(mutex);std::optional<TemporalSceneDestination>result;
