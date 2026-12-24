@@ -4277,7 +4277,8 @@ function adoptGraphicsStatus(entry) {
 }
 // An edited game reaches the library state without rebuilding it.
 function updateLibraryGame(entry) {
-  const index = cachedState?.recents.findIndex(game => game.gamePath === entry.gamePath) ?? -1;
+  if (!cachedState) return;
+  const index = cachedState.recents.findIndex(game => game.gamePath === entry.gamePath);
   if (index < 0) return rebuildState();
   const recents = cachedState.recents.slice();recents[index] = decorateRecentEntry(entry, loadSettings());
   cachedState = {...cachedState, recents};broadcastState();

@@ -309,7 +309,7 @@ async function extractZipEntry(filePath, entry, destination, {maxOutputBytes, si
     if (!name || name.toString("utf8") !== entry.name || start + entry.compressedSize > fs.fstatSync(fd).size)
       throw new Error("The ZIP entry range is invalid.");
   } finally { fs.closeSync(fd); }
-  const {Transform, Readable} = require("node:stream"), {pipeline} = require("node:stream/promises");
+  const {Transform, Readable} = require("node:stream"), {pipelineWithSignal} = require("./download-utils");
   const input = entry.compressedSize ? fs.createReadStream(filePath, {start, end: start + entry.compressedSize - 1,
     flags: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW}) : Readable.from([]);
   let bytes = 0, crc = 0, created = false;
@@ -322,7 +322,7 @@ async function extractZipEntry(filePath, entry, destination, {maxOutputBytes, si
     try { onProgress?.(bytes);callback(null, chunk); } catch (error) { callback(error); }
   }});
   try {
-    await pipeline(...(entry.compressionMethod === 8 ? [input, zlib.createInflateRaw(), bounded, output] : [input, bounded, output]), {signal});
+    await pipelineWithSignal(entry.compressionMethod === 8 ? [input, zlib.createInflateRaw(), bounded, output] : [input, bounded, output], signal);
     if (bytes !== entry.uncompressedSize || typeof zlib.crc32 === "function" && entry.crc32 !== undefined && crc !== entry.crc32)
       throw new Error("The ZIP entry has an invalid size or checksum.");
     return bytes;

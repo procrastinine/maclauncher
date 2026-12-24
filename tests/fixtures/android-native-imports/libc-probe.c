@@ -24,6 +24,7 @@ typedef struct {
 } kl_lx_msghdr;
 static jmp_buf fatal;
 static void die(const char *message){assert(strstr(message,"_chk"));longjmp(fatal,1);}
+static FILE *kl_host_file(void *stream){return stream;}
 static off_t kl_ftello(void *f){return ftello(f);}
 static int kl_fseeko(void *f,off_t offset,int whence){return fseeko(f,offset,whence);}
 int klj_directory_fd(void *directory){(void)directory;return -1;}

@@ -1,4 +1,5 @@
 const zlib = require("node:zlib");
+const { pipeline } = require("node:stream/promises");
 const Guards = require("./guards");
 const MAX_BUFFER_BYTES = 32 * 1024 * 1024;
 
@@ -35,6 +36,18 @@ function throwIfAborted(signal) {
   }
 }
 
+// An abort during a progress callback can close the writer before pipeline
+// observes cancellation. Keep genuine stream errors when no abort occurred.
+async function pipelineWithSignal(streams, signal) {
+  try {
+    await pipeline(streams, { signal });
+  } catch (error) {
+    if (error.code === "ERR_STREAM_PREMATURE_CLOSE") signal?.throwIfAborted();
+    throw error;
+  }
+  signal?.throwIfAborted();
+}
+
 function attachAbortSignal(signal, onAbort) {
   if (!signal) return () => {};
   if (signal.aborted) {
@@ -49,6 +62,7 @@ function attachAbortSignal(signal, onAbort) {
 module.exports = {
   MAX_BUFFER_BYTES,
   decodeResponseBody,
+  pipelineWithSignal,
   attachAbortSignal,
   createAbortError,
   isAbortError,

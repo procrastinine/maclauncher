@@ -1,5 +1,5 @@
 const fs = require("node:fs"), path = require("node:path");
-const { pipeline } = require("node:stream/promises");
+const { pipelineWithSignal } = require("../shared/runtime/download-utils");
 const Writable = require("../shared/writable-input");
 const pending = new Map();
 const inside = (root, file) => { const relative = path.relative(root, file); return relative === "" || relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative); };
@@ -44,7 +44,7 @@ async function copyTree(source, destination, state, signal) {
     try {
       const opened = await input.stat();
       if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) throw new Error("Android storage changed during import.");
-      await pipeline(input.createReadStream({ autoClose: false }), fs.createWriteStream(destination, { flags: "wx", mode: 0o600 }), { signal });
+      await pipelineWithSignal([input.createReadStream({ autoClose: false }), fs.createWriteStream(destination, { flags: "wx", mode: 0o600 })], signal);
       const after = await input.stat();
       if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs)
         throw new Error("Android storage changed during import.");

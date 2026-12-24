@@ -1,7 +1,7 @@
 // Copyright (c) MacLauncher contributors. MIT license.
 // Checkpoint metadata conversion only; image processing remains on the GPU.
 const fs=require('node:fs'),crypto=require('node:crypto');
-const {pipeline}=require('node:stream/promises');
+const {pipelineWithSignal}=require('../../runtime/download-utils');
 const Restoration=require('./restoration-models');
 function inspect(file){
   const Models=require('./models'),original=Models.inspectWeights(file,{identify:false});
@@ -34,7 +34,7 @@ async function convert(source,destination,{signal}={}){
   if(end!==source.stat.size-dataStart)throw new Error('The checkpoint contains undeclared tensor data.');
   const json=Buffer.from(JSON.stringify(converted)),length=Buffer.alloc(8);length.writeBigUInt64LE(BigInt(json.length));
   await fs.promises.writeFile(destination,Buffer.concat([length,json]),{flag:'wx'});
-  await pipeline(fs.createReadStream(source.file,{start:dataStart,flags:fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW,signal}),fs.createWriteStream(destination,{flags:'a'}),{signal});
+  await pipelineWithSignal([fs.createReadStream(source.file,{start:dataStart,flags:fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW}),fs.createWriteStream(destination,{flags:'a'})],signal);
   const after=await fs.promises.lstat(source.file);if(['dev','ino','size','mtimeMs','ctimeMs'].some(key=>source.stat[key]!==after[key]))throw new Error('The selected checkpoint changed during conversion.');
   const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(source.file,{signal}))hash.update(chunk);
   return {file:require('node:path').basename(source.file),sha256:hash.digest('hex'),adapter:source.adapter};

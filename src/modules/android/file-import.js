@@ -1,5 +1,5 @@
 const fs = require("node:fs"), path = require("node:path");
-const { pipeline } = require("node:stream/promises");
+const { pipelineWithSignal } = require("../shared/runtime/download-utils");
 const { Transform } = require("node:stream");
 const { getUiServices } = require("../shared/ui-services");
 const Writable = require("../shared/writable-input");
@@ -30,8 +30,8 @@ async function copySelected(item, target, context, completed, total) {
       copied += chunk.length;
       callback(copied > before.size ? new Error("A selected file changed during import. Select it again.") : null, chunk);
     } });
-    await pipeline(input.createReadStream({ autoClose: false }), limit,
-      fs.createWriteStream(target, { flags: "wx", mode: 0o600 }), { signal: context.signal });
+    await pipelineWithSignal([input.createReadStream({ autoClose: false }), limit,
+      fs.createWriteStream(target, { flags: "wx", mode: 0o600 })], context.signal);
     const after = await input.stat(), named = await regularFile(item.file);
     if (copied !== before.size || !unchanged(before, after) || !unchanged(before, named))
       throw new Error("A selected file changed during import. Select it again.");

@@ -3,7 +3,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const Zip = require("../shared/runtime/zip");
 const { Transform } = require("node:stream");
-const { pipeline } = require("node:stream/promises");
+const { pipelineWithSignal } = require("../shared/runtime/download-utils");
 const LIMITS = { entries: 65534, directory: 16 * 1024 * 1024, file: 1024 ** 3, total: 8 * 1024 ** 3 };
 // The CRC-32 working register: chunks chain through `initial`, and the stored
 // checksum is the final register ^ 0xffffffff. zlib computes it natively.
@@ -66,7 +66,7 @@ function open(file) {
         const source = fs.createReadStream(null, { fd, autoClose: false, start: entry.offset, end: entry.offset + entry.compressedSize - 1 });
         const streams = [source]; if (entry.compressionMethod === 8) streams.push(zlib.createInflateRaw());
         streams.push(check, fs.createWriteStream(target, { flags: "wx", mode: 0o600 }));
-        await pipeline(streams, { signal });
+        await pipelineWithSignal(streams, signal);
         if (count !== entry.uncompressedSize || ((crc ^ 0xffffffff) >>> 0) !== entry.crc32) throw new Error("IPA entry failed its size or checksum validation.");
       }
     }

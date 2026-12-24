@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const Upstream = require('../../runtime/upstream');
 const zlib = require('node:zlib');
 const {Readable, Transform} = require('node:stream');
-const {pipeline} = require('node:stream/promises');
+const {pipelineWithSignal} = require('../../runtime/download-utils');
 
 const maximumCompressed = 64 * 1024 * 1024, maximumEntry = 128 * 1024 * 1024;
 function declaration(row) {
@@ -74,7 +74,7 @@ async function downloadEntry(row, target, {signal, onProgress} = {}) {
   }});
   try {
     const decode = method === 8 ? zlib.createInflateRaw() : new Transform({transform(chunk, encoding, next) { next(null, chunk); }});
-    await pipeline(Readable.from(parts()), compressed, decode, output, handle.createWriteStream(), {signal});
+    await pipelineWithSignal([Readable.from(parts()), compressed, decode, output, handle.createWriteStream()], signal);
     if (downloaded !== archive.compressedBytes || expanded !== row.bytes || hash.digest('hex') !== row.sha256)
       throw new Error(`The downloaded NVIDIA model entry ${archive.entry} is not the selected model: its size or checksum differs.`);
     signal?.throwIfAborted();onProgress?.({downloaded: row.bytes, total: row.bytes, transferBytes: downloaded, transferTotal: archive.compressedBytes});
