@@ -536,9 +536,10 @@ test('Original PlayCore resolves installed APK asset packs to real bundle bytes'
   const home=javaHome(),runtime=process.env.KLEPTON_NATIVE_RUNTIME,launch=process.env.KLEPTON_ASSET_PACK_LAUNCH;
   if(!home||process.platform!=='darwin'||!runtime||!launch)return t.skip('Requires Java 21, Android runtime and a prepared asset-pack launch configuration');
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'android-installed-pack-'));t.after(()=>fs.rmSync(temporary,{recursive:true,force:true}));
-  const config=JSON.parse(fs.readFileSync(launch,'utf8'));
-  const cp=[...['android-host.jar','android-framework.jar'].map(name=>path.resolve(runtime,name)),config.convertedJar].join(path.delimiter),env={...process.env};
+  const cp=['android-host.jar','android-framework.jar'].map(name=>path.resolve(runtime,name)).join(path.delimiter),env={...process.env};
   for(const key of Object.keys(env))if(/^(DYLD_|KL_|RESHADE_)/.test(key)||['JAVA_TOOL_OPTIONS','JDK_JAVA_OPTIONS','_JAVA_OPTIONS','CLASSPATH'].includes(key))delete env[key];
+  const identities=path.join(temporary,'ids');fs.mkdirSync(identities,{mode:0o700});env.KL_ANDROID_ID_DIRECTORY=fs.realpathSync(identities);
+  env.KL_ANDROID_NATIVE_STARTUP_ENVIRONMENT=require('../src/modules/android/native-startup').encodeEnvironment({HOME:temporary,TMPDIR:temporary});
   run(path.join(home,'bin/javac'),['--release','21','-cp',cp,'-d',temporary,path.join(fixtures,'InstalledAssetPackProbe.java')],env);
   assert.match(run(path.join(home,'bin/java'),['-Djava.awt.headless=true','-Xverify:all','-cp',temporary+path.delimiter+cp,'InstalledAssetPackProbe',path.resolve(runtime),path.resolve(launch),temporary],env),/PASS original PlayCore locates real installed UnityDataAssetPack bundle/);
 });

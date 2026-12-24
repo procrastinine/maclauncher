@@ -33,6 +33,7 @@ test('Original Vulkan WSI delivers pixels and source resize through the common A
   const probe = path.join(output, 'presentation.dylib');
   run('clang++', [...flags, '-std=c++20', '-fobjc-arc', '-dynamiclib',
     path.join(fixture, 'vulkan-presentation-probe.mm'), path.join(native, 'pixel-copy.mm'), path.join(native, 'overlay.mm'), adapter,
+    ...require('./helpers/android-graphics').logObjects(native, output, ['-arch', 'arm64', '-mmacosx-version-min=13.0']),
     ...['Foundation', 'Metal', 'QuartzCore', 'IOSurface', 'AppKit'].flatMap(name => ['-framework', name]), '-o', probe]);
   run(path.join(jdk, 'bin/javac'), ['-d', output, path.join(fixture, 'VulkanPresentationProbe.java')]);
   const evidence = run(path.join(jdk, 'bin/java'), ['-XstartOnFirstThread', '-Xcheck:jni', '-Djava.awt.headless=true',

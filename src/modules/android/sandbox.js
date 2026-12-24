@@ -15,8 +15,7 @@ function captureCapabilities(config) {
 
 async function prepareSandbox({ javaPath, config, configFile, dataRoot, userDataDir, processIdentityVersion = 0, graphics = {}, signal, blockNetwork = false,
   installedPackages = [], localSockets = {}, accountCodeRoot = null, installedCodeRoot = null, vulkan = null, angleBackend = "metal", argumentAgent = null }, dependencies = {}) {
-  if (!["metal", "vulkan"].includes(angleBackend)) throw new Error("Select Metal or Vulkan for the Android OpenGL ES backend.");
-  if (angleBackend === "vulkan" && !vulkan) throw new Error("No Vulkan implementation is installed. Install MoltenVK or KosmicKrisp in Runtimes → Graphics.");
+  const angle = require("./graphics-selection").angleEnvironment(angleBackend, vulkan);
   if (config.webLinksAllowed != null && (config.webLinksAllowed !== 0 && config.webLinksAllowed !== 1 || blockNetwork && config.webLinksAllowed === 1))
     throw new Error("Android web links cannot bypass network isolation.");
   if (process.platform !== "darwin") throw new Error("Android file isolation requires macOS.");
@@ -144,7 +143,7 @@ async function prepareSandbox({ javaPath, config, configFile, dataRoot, userData
     preloads.join(path.delimiter), applicationExecutable] : [applicationExecutable];
   return { command: "/usr/bin/sandbox-exec", prefix: ["-f", profileFile, ...entry], executablePath: applicationExecutable,
     javaArguments,
-    environment: { ...systemEnvironment, ...androidEnvironment, ...vulkanEnvironment, ...identities.environment, ...bionic?.environment, KL_ANGLE_BACKEND: angleBackend, HOME: home, CFFIXED_USER_HOME: home, TMPDIR: temporary + path.sep, MACLAUNCHER_ANDROID_SYNC_SOCKET: syncSocket, MACLAUNCHER_ANDROID_NATIVE_ABI: require("./native-abi").fromDirectory(config.nativeRoot), ...nativeStartupEnvironment },
+    environment: { ...systemEnvironment, ...androidEnvironment, ...vulkanEnvironment, ...identities.environment, ...bionic?.environment, ...angle, HOME: home, CFFIXED_USER_HOME: home, TMPDIR: temporary + path.sep, MACLAUNCHER_ANDROID_SYNC_SOCKET: syncSocket, MACLAUNCHER_ANDROID_NATIVE_ABI: require("./native-abi").fromDirectory(config.nativeRoot), ...nativeStartupEnvironment },
     graphics: scoped.graphics, profile: text };
 }
 // WebKit checks its local process services before loading even an inline page.

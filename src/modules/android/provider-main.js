@@ -1,14 +1,14 @@
 const fs = require("node:fs"), path = require("node:path");
 const manifest = require("./manifest.json");
 const { detectGame, detectGameAsync } = require("./detect");
-const Package = require("./provider-package-set");
+const Package = require("./package-set");
 const Storage = require("./provider-storage");
 const Policy = require("./policy");
-const Writable = require("../shared/writable-input");
 const { bindProcessStop, afterProcessStop } = require("../../core/process-lifecycle");
 const provider = id => require("./providers/" + normalizeRuntimeId(id));
 function normalizeRuntimeId(id) { return id === "aim" ? "aim" : "macapk"; }
-function paths(entry, context) { return Storage.storagePaths(context.userDataDir, entry.gameId, normalizeRuntimeId(context.runtimeId || entry.preferredRuntime)); }
+function runtimeFor(entry, context) { return normalizeRuntimeId(context.runtimeId || entry.runtimeId || entry.preferredRuntime); }
+function paths(entry, context) { return Storage.storagePaths(context.userDataDir, entry.gameId, runtimeFor(entry, context)); }
 function googleAccounts(id) { return id === "macapk" ? require("./providers/macapk/google-accounts") : require("./provider-google-accounts"); }
 
 module.exports = {
@@ -22,11 +22,13 @@ module.exports = {
   onImport(entry, context) { entry.defaultSaveDir = paths(entry, context).androidRoot; },
   resolveSaveLocations(entry, context) {
     const storage = paths(entry, context), directories = [{ directory: storage.androidRoot, role: "primary" }];
-    if (fs.existsSync(storage.legacyDataRoot)) directories.push({ directory: storage.legacyDataRoot, role: "legacy" });
+    // Once initialized, data/ belongs to MacLauncher Android.
+    if (!fs.existsSync(path.join(storage.gameRoot, "storage.json")) && fs.existsSync(storage.legacyDataRoot))
+      directories.push({ directory: storage.legacyDataRoot, role: "legacy" });
     return { primaryDirectory: storage.androidRoot, directories };
   },
-  prepareSaveLocation(entry, context) { return Storage.prepareStorage(entry, context.userDataDir, { provider: normalizeRuntimeId(context.runtimeId), signal: context.signal }); },
-  ensureRuntime(entry, context) { return provider(context.runtimeId).ensureRuntime(entry, context); },
+  prepareSaveLocation(entry, context) { return Storage.prepareStorage(entry, context.userDataDir, { provider: runtimeFor(entry, context), signal: context.signal }); },
+  ensureRuntime(entry, context) { return provider(runtimeFor(entry, context)).ensureRuntime(entry, context); },
   async launchRuntime(runtimeId, entry, context) {
     if (!["macapk", "aim"].includes(runtimeId)) return null;
     const storage = await Storage.prepareStorage(entry, context.userDataDir, { provider: runtimeId, signal: context.signal });
@@ -96,19 +98,14 @@ module.exports = {
       return child;
     } catch (error) { await clipboard.close(); await google?.close(); if (!child) await descriptor?.cleanup?.(); else child.kill(); throw error; }
   },
-  cleanupGameData(entry, context) {
-    const storage = paths(entry, context);
-    Writable.assertOwnDirectory(context.userDataDir, storage.gameRoot, { create: false });
-    fs.rmSync(storage.gameRoot, { recursive: true, force: true }); return true;
-  },
   actions: {
-    listGoogleAccounts: (entry, payload, context) => googleAccounts(normalizeRuntimeId(context.runtimeId || entry.runtimeId)).choices(entry, payload, context),
-    inspectGame: async entry => {
-      const metadata = (await Package.inspectInput(entry.gamePath)).metadata;
+    listGoogleAccounts: (entry, payload, context) => googleAccounts(runtimeFor(entry, context)).choices(entry, payload, context),
+    inspectGame: async (entry, _payload, context) => {
+      const metadata = (await Package.inspectInput(entry.gamePath, { profile: require("./native-abi").inputProfile, signal: context?.signal })).metadata;
       return { ...metadata, architectureLabel: metadata.architectures.join(", ") || "Java",
         activity: metadata.launchers[0]?.activity || "No enabled launcher activity" };
     },
-    importFiles: (entry, payload, context) => require("./provider-file-import").importFiles(entry, payload, context)
+    importFiles: (entry, payload, context) => require("./file-import").importFiles(entry, payload, context, runtimeFor(entry, context))
   },
   settingsActions: {
     googleAccounts: (_payload, context) => require("./provider-google-accounts").state(context),

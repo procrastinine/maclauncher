@@ -1,5 +1,5 @@
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
-const { inspectApk, withApk, LIMITS: APK_LIMITS } = require("./apk");
+const { inspectApk, withApk, nativeLibraryPath, nativeLibraryEntry, LIMITS: APK_LIMITS } = require("./apk");
 const { INSPECTION_VERSION } = require("./binary-manifest");
 const Writable = require("../shared/writable-input");
 const { copyFileExclusive } = require("../shared/copy-file");
@@ -8,15 +8,10 @@ const Zip = require("../shared/runtime/zip");
 const Storage = require("./storage");
 const Cache = require("./prepared-cache");
 const Digests = require("./preparation-digests");
-const { hasFineChangeTime } = require("../shared/file-time");
+const { fileHash, copyOriginal } = require("./package-files");
 const { generationKey, generationPaths, retainPrepared, prunePrepared } = Cache;
 const PREPARATION_SCHEMA = 2;
 const NATIVE_INSTALL_VERSION = 1;
-const nativeLibrary = name => /^lib\/[^/]+\/[^/]+\.so$/.test(name);
-// Memory reuse complements the launcher-owned persistent index. Both use the
-// same fine-precision file identity, never a time-based freshness window.
-const fileHashes = new Map(), FILE_HASH_CACHE_LIMIT = 8192;
-const fileIdentity = Digests.identity;
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const inside = (root, file) => { const relative = path.relative(root, file); return relative === "" || relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative); };
 function newGeneration(directory, key) {
@@ -63,67 +58,6 @@ function applicationPaths(entry, userDataDir) {
   return { filesRoot, cacheRoot };
 }
 
-async function readHash(input, signal) {
-  signal?.throwIfAborted();
-  const digest = crypto.createHash("sha256");
-  for await (const chunk of input.createReadStream({ start: 0, autoClose: false, signal })) digest.update(chunk);
-  return digest.digest("hex");
-}
-
-async function fileHash(file, signal, digests) {
-  signal?.throwIfAborted();
-  const key=path.resolve(file),current=fs.lstatSync(file,{bigint:true});
-  if(!current.isFile())throw new Error("Android preparation inputs must be regular files.");
-  const cached=fileHashes.get(key) || digests?.get(key);
-  if(Digests.reusable(current,cached)){
-    fileHashes.delete(key);fileHashes.set(key,cached);digests?.set(key,cached);
-    if(fileHashes.size>FILE_HASH_CACHE_LIMIT)fileHashes.delete(fileHashes.keys().next().value);
-    return cached.sha256;
-  }
-  const input=await fs.promises.open(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
-  try {
-    const before=await input.stat({bigint:true});
-    if(!before.isFile())throw new Error("Android preparation inputs must be regular files.");
-    const identity=fileIdentity(before);
-    signal?.throwIfAborted();
-    fileHashes.delete(key);
-    const sha256=await readHash(input,signal);
-    // Whole-second change times cannot prove stability during a read either.
-    // Re-read the same descriptor from byte zero, without buffering the file.
-    const consistent=hasFineChangeTime(before) || await readHash(input,signal)===sha256;
-    const descriptorAfter=fileIdentity(await input.stat({bigint:true})),pathAfter=fileIdentity(fs.lstatSync(file,{bigint:true}));
-    if(!consistent || descriptorAfter!==identity || pathAfter!==identity)
-      throw Object.assign(new Error("An Android preparation file changed while being read."),{
-        code:"ANDROID_PREPARATION_INPUT_CHANGED",path:key,identityBefore:identity,identityDescriptorAfter:descriptorAfter,identityPathAfter:pathAfter
-      });
-    signal?.throwIfAborted();
-    if(fileHashes.size>=FILE_HASH_CACHE_LIMIT)fileHashes.delete(fileHashes.keys().next().value);
-    const value={identity,sha256};fileHashes.set(key,value);digests?.set(key,value);return sha256;
-  } catch(error) {fileHashes.delete(key);throw error;}
-  finally {await input.close();}
-}
-
-// Native copy-on-write copies avoid duplicate storage where supported while
-// imports and installed resources retain separate writable file identities.
-async function copyOriginal(input, output, expected, signal) {
-  signal?.throwIfAborted();
-  const source = await fs.promises.open(input, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-  try {
-    const before = await source.stat({ bigint: true });
-    if (!before.isFile() || fileIdentity(fs.lstatSync(input, { bigint: true })) !== fileIdentity(before))
-      throw new Error("Android preparation inputs must be regular files.");
-    await copyFileExclusive(input, output, { signal, mode: 0o600, validate: async staged => {
-      const digest = await fileHash(staged, signal);
-      // A clone may still contain the original bytes after its source changed.
-      // Coarse source metadata therefore needs its own current byte validation.
-      const sourceMatches = hasFineChangeTime(before) || await fileHash(input, signal) === expected;
-      if (fileIdentity(await source.stat({ bigint: true })) !== fileIdentity(before) ||
-          fileIdentity(fs.lstatSync(input, { bigint: true })) !== fileIdentity(before) || !sourceMatches || digest !== expected)
-        throw new Error("An Android package changed during preparation. Try Play again.");
-    } });
-  } finally { await source.close(); }
-}
-
 async function describePayload(payload, signal, digests, execution = "jvm") {
   if (!["jvm", "art"].includes(execution)) throw new Error("Unknown Android execution engine.");
   if (!path.isAbsolute(payload?.root || "") || !/^[\w.-]{1,128}$/.test(payload?.profile?.id || "") ||
@@ -155,11 +89,27 @@ async function describePayload(payload, signal, digests, execution = "jvm") {
     require("./conversion").argumentsFor(inputs, "converted.jar", []))) };
 }
 
+// APK reads use explicit offsets. Overlap independent file operations but keep
+// package order and drain active writes before closing or retiring a directory.
+async function mapFiles(files, operation) {
+  const results = new Array(files.length);
+  let next = 0;
+  async function worker() {
+    while (next < files.length) {
+      const index = next++;
+      try { results[index] = await operation(files[index]); }
+      catch (error) { next = files.length; throw error; }
+    }
+  }
+  const workers = await Promise.allSettled(Array.from({ length: Math.min(4, files.length) }, worker));
+  for (const result of workers) if (result.status === "rejected") throw result.reason;
+  return results;
+}
+
 async function extractInputs(apk, destination, signal, state = { total: 0, names: new Map(), files: new Set(), base: true }) {
-  const extracted = [];
-  await withApk(apk, async archive => {
+  return withApk(apk, async archive => {
     const selected = archive.entries.filter(entry => !entry.name.endsWith("/") &&
-      (state.assets !== false && entry.name.startsWith("assets/") || entry.name.startsWith("lib/" + (state.nativeAbi || "arm64-v8a") + "/") && /^lib\/[^/]+\/[^/]+\.so$/.test(entry.name) ||
+      (state.assets !== false && entry.name.startsWith("assets/") || entry.name.startsWith("lib/" + (state.nativeAbi || "arm64-v8a") + "/") && nativeLibraryEntry(entry) ||
        state.base && ["resources.arsc", "AndroidManifest.xml"].includes(entry.name)));
     // Compiled resources keep Android's case-sensitive ZIP namespace in
     // the original APK. They are not ordinary filesystem assets; valid AAPT names
@@ -168,32 +118,35 @@ async function extractInputs(apk, destination, signal, state = { total: 0, names
     // Validate the complete path set before creating any files. macOS commonly
     // folds case and Unicode names, unlike Android's asset namespace.
     for (const entry of selected) {
+      signal?.throwIfAborted();
       if (state.files.has(entry.name)) throw new Error("The Android packages contain colliding asset or library names.");
       state.files.add(entry.name);
       const parts = entry.name.split("/");
       for (let count = 1; count <= parts.length; count++) {
-        const original = parts.slice(0, count).join("/"), folded = original.normalize("NFC").toLowerCase();
-        if (names.has(folded) && names.get(folded) !== original) throw new Error("The APK contains colliding asset names.");
-        names.set(folded, original);
+        const folded = parts.slice(0, count).join("/").normalize("NFC").toLowerCase();
+        // Different spellings of a directory can share a Mac folder. Each
+        // file must still own a unique path, including across package splits.
+        const file = count === parts.length;
+        if (names.has(folded) && (file || names.get(folded))) throw new Error("The APK contains colliding asset names.");
+        names.set(folded, file);
       }
-    }
-    for (const entry of selected) {
-      signal?.throwIfAborted();
       const mode = entry.externalAttributes >>> 16;
       if ((mode & 0xf000) === 0xa000) throw new Error("The APK contains linked assets.");
       state.total += entry.uncompressedSize;
       if (state.total > APK_LIMITS.extractedBytes) throw new Error("The APK expands beyond the supported size.");
+    }
+    return mapFiles(selected, async entry => {
+      signal?.throwIfAborted();
       const output = path.join(destination, ...entry.name.split("/"));
       Writable.assertOwnDirectory(destination, path.dirname(output));
       const result = await archive.copy(entry.name, output, { signal });
       // Android installs native libraries as executables, including ELF helper
       // programs packaged with a .so suffix. ZIP permission bits are not the
       // installed package mode; ordinary assets remain private data files.
-      if (nativeLibrary(entry.name)) await fs.promises.chmod(output, 0o700);
-      extracted.push({ name: entry.name, ...result });
-    }
+      if (nativeLibraryEntry(entry)) await fs.promises.chmod(output, 0o700);
+      return { name: entry.name, ...result };
+    });
   });
-  return extracted;
 }
 
 async function convertSources(runtime, metadata, sources, output, java, execute, tool) {
@@ -219,6 +172,9 @@ async function existingCache(directory, key, signal, digests) {
     const receipt = JSON.parse(await fs.promises.readFile(receiptPath, "utf8"));
     if (receipt.schemaVersion !== PREPARATION_SCHEMA || receipt.key !== key || !Array.isArray(receipt.files) ||
         receipt.execution !== undefined && !["jvm", "art"].includes(receipt.execution)) return null;
+    // An earlier ABI decision may have picked a directory of empty files.
+    // Reinspect just those packages without replacing healthy preparations.
+    if (receipt.files.some(file => file.bytes === 0 && nativeLibraryPath(file.name))) return null;
     if (receipt.assetStorage !== undefined && (receipt.execution !== "art" || receipt.assetStorage !== "apk" ||
         receipt.files.some(file => file.name.startsWith("assets/")))) return null;
     if (receipt.sourceName !== undefined && !["source.apk", require("./package-set").installedName(null)].includes(receipt.sourceName)) return null;
@@ -233,16 +189,17 @@ async function existingCache(directory, key, signal, digests) {
       if(!stat.isDirectory())throw new Error("Android preparation directories must not be aliases.");
       directories.set(target,[stat.dev,stat.ino].join(":"));
     }
-    for (const file of [...(receipt.sources || [{ name: receipt.sourceName || "source.apk", sha256: receipt.apkSha256 }]), ...(receipt.execution === "art" ? [] : [{ name: "converted.jar", sha256: receipt.convertedSha256 }]),
+    const files = [...(receipt.sources || [{ name: receipt.sourceName || "source.apk", sha256: receipt.apkSha256 }]), ...(receipt.execution === "art" ? [] : [{ name: "converted.jar", sha256: receipt.convertedSha256 }]),
       // ART's original AssetManager reads these entries from the verified APKs.
       // Legacy extracted copies are not inputs to this execution engine.
       ...receipt.files.filter(item => receipt.execution !== "art" || !item.name.startsWith("assets/"))
-        .map(item => ({ ...item, name: "input/" + item.name }))]) {
+        .map(item => ({ ...item, name: "input/" + item.name }))];
+    await mapFiles(files, async file => {
       const target = path.resolve(directory, file.name);
-      if (target === directory || !inside(directory, target)) return null;
+      if (target === directory || !inside(directory, target)) throw new Error("Invalid prepared package path.");
       verifyDirectory(path.dirname(target));
-      if (await fileHash(target, signal, digests) !== file.sha256) return null;
-    }
+      if (await fileHash(target, signal, digests) !== file.sha256) throw new Error("Prepared package contents changed.");
+    });
     // Each ancestor is checked once per pass, and again after file validation:
     // replacing a checked directory with an alias cannot validate a generation.
     for(const [target,identity] of directories){
@@ -299,7 +256,7 @@ async function installedGeneration(directory, selected, signal) {
   if (receipt.nativeInstallVersion !== NATIVE_INSTALL_VERSION) {
     // Permission-only migration preserves converted bytes and active readers.
     // The preparation lock and verified receipt own these extracted files.
-    for (const file of receipt.files.filter(item => nativeLibrary(item.name))) {
+    for (const file of receipt.files.filter(item => nativeLibraryPath(item.name))) {
       signal?.throwIfAborted();
       const handle = await fs.promises.open(path.join(root, "input", file.name), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       try { await handle.chmod(0o700); } finally { await handle.close(); }
@@ -349,7 +306,7 @@ async function prepareApk(entry, { userDataDir, payload, java, signal, onToolPro
   Writable.assertOwnDirectory(userDataDir, cacheRoot);
   return Cache.locked(cacheRoot, async () => {
     signal?.throwIfAborted();
-    const digests=Digests.open(gameRoot);
+    const digests=Digests.open(gameRoot, execution);
     const runtime = await describePayload(payload, signal, digests, execution);
     const apkSha256 = await fileHash(entry.gamePath, signal, digests);
     const key = hash(JSON.stringify({ schemaVersion: PREPARATION_SCHEMA, apkSha256, payload: runtime.identity, nativeArchitectures: runtime.profile.arm32Version === 1 ? require("./native-abi").supported(runtime.profile) : undefined }));

@@ -66,14 +66,16 @@ async function retainPackageSource(userDataDir,record){
 }
 
 async function finishLocked(result, retain, {signal} = {}) {
+  const directory = path.dirname(result.root);
   if (result.sharedInputsVersion !== 1 && !inUse(result.root)) {
-    await require("./prepared-sharing").shareInputs(path.dirname(result.root), result.root, result,
-      {hashFile: require("./prepare").fileHash, signal});
+    const { skipSharing } = generationPlan(directory, result.root);
+    await require("./prepared-sharing").shareInputs(directory, result.root, result,
+      {hashFile: require("./prepare").fileHash, signal, skipSharing});
     const file = path.join(result.root, "prepared.json"), receipt = JSON.parse(fs.readFileSync(file, "utf8"));
     Writable.atomicWrite(file, JSON.stringify({...receipt, sharedInputsVersion: 1}), {root: result.root});
     result.sharedInputsVersion = 1;
   }
-  await pruneLocked(path.dirname(result.root), result.root);
+  await pruneLocked(directory, result.root);
   if (retain) handoffs.set(result, retainLocked(result.root));
   return result;
 }
@@ -114,9 +116,20 @@ function installedSource(directory) {
   } catch { return false; } // An unreadable catalog cannot authorize source eviction.
 }
 
-async function pruneLocked(directory, current) {
+// A conversion and an ART installation can point at the same signed APKs.
+// Compare the entire selected set in load order. An updated asset or ABI
+// split can change the installed application without changing the base APK.
+function installedInputs(receipt) {
+  if (receipt.sources === undefined) return receipt.apkSha256;
+  if (!Array.isArray(receipt.sources) || receipt.sources[0]?.sha256 !== receipt.apkSha256 ||
+      !receipt.sources.every(item => /^[a-f0-9]{64}$/.test(item?.sha256 || ""))) return null;
+  return receipt.sources.map(item => item.sha256).join(":");
+}
+
+function generationPlan(directory, current) {
+  const plan = { retire: new Set(), skipSharing: new Set() };
   const selected = installedSource(directory);
-  if (selected === false) return;
+  if (selected === false) return plan;
   const candidates = [];
   for (const root of generationPaths(directory)) {
     try {
@@ -125,11 +138,36 @@ async function pruneLocked(directory, current) {
       const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
       if (![1, 2].includes(receipt.schemaVersion) || receipt.key !== generationKey(path.basename(root)) ||
           !/^[a-f0-9]{64}$/.test(receipt.apkSha256 || "") || !Array.isArray(receipt.files)) continue;
-      candidates.push(root);
+      candidates.push({ root, execution: receipt.execution ?? "jvm", inputs: installedInputs(receipt) });
     } catch { /* Unrecognized paths are not owned conversion caches. */ }
   }
   const keep = new Set([current, selected]);
-  for (const root of candidates) if (!keep.has(root) && !inUse(root)) await fs.promises.rm(root, { recursive: true, force: true });
+  // Paths are newest first. Retain at most one preparation of the other
+  // engine for this installation, in addition to catalog and reader leases.
+  const active = candidates.find(item => item.root === current);
+  if (active?.inputs) {
+    const other = active.execution === "art" ? "jvm" : "art";
+    const alternate = candidates.find(item => item.execution === other && item.inputs === active.inputs);
+    if (alternate) keep.add(alternate.root);
+  }
+  for (const { root, execution } of candidates) {
+    if (root === current) continue;
+    // The catalog moves only after preparation succeeds. Its old generation
+    // must stay readable until then, but linking thousands of assets to that
+    // temporary copy buys nothing once the new installation replaces it.
+    if (root === selected) {
+      if (active?.execution === execution && !inUse(root)) plan.skipSharing.add(root);
+    } else if (!keep.has(root) && !inUse(root)) {
+      plan.retire.add(root);
+      plan.skipSharing.add(root);
+    }
+  }
+  return plan;
+}
+
+async function pruneLocked(directory, current) {
+  for (const root of generationPlan(directory, current).retire)
+    await fs.promises.rm(root, { recursive: true, force: true });
 }
 
 const prunePrepared = (directory, current) => locked(directory, () => pruneLocked(directory, current));

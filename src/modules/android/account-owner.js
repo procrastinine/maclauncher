@@ -72,7 +72,7 @@ async function start(owner, context, request) {
   owner.startupStage = "prepare-account-configuration";
   const presentation = Host.presentationEnvironment(payload, context);
   const config = { ...Host.launchConfig(entry, prepared, payload, { networkIsolation: blockNetwork, allowAds }, presentation, true),
-    serviceProcess: 1, accountService: 1, ...(record ? { accountProviderPackage: record.packageName } : {}), processName, authorityFd: 5, accountControlFd: 6,
+    serviceProcess: 1, accountService: 1, processName, authorityFd: 5, accountControlFd: 6,
     title: "Android accounts", ...(brokerStorage ? { accountSocketPath: brokerStorage.platformSocket } : {}),
     webLinksAllowed: 0 };
   if (config.networkAllowed != null) config.networkAllowed = blockNetwork ? 0 : 1;
@@ -80,7 +80,10 @@ async function start(owner, context, request) {
   const processContext = { ...context, userDataDir, signal, networkAllowed: !blockNetwork,
     runtimeSettings: { networkIsolation: blockNetwork, allowAds } };
   owner.startupStage = "prepare-installed-packages";
-  const installed = await Catalog.prepareInstalled(entry, prepared, processContext, payload, java, { uid: 1000 });
+  const installed = await Catalog.prepareInstalled(entry, prepared, processContext, payload, java,
+    { uid: 1000, discoverAuthenticators: sharedFramework });
+  if (record && (!sharedFramework || installed.services.some(service => service.record.packageName === record.packageName)))
+    config.accountProviderPackage = record.packageName;
   owner.startupStage = "prepare-connections";
   owner.services = await require("./service-processes").prepareConnections({ userDataDir, installed, game: prepared, config, signal,
     processIdentityVersion: payload.profile?.processIdentityVersion,

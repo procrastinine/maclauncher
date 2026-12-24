@@ -48,8 +48,8 @@ module.exports = [
   { id: "angle", label: "ANGLE", managerIds: ["android", "macapk"],
     description: "Applies to Android games, which draw OpenGL ES through ANGLE.",
     keys: [
-      { key: "ANGLE_FEATURE_OVERRIDES_ENABLED", description: "ANGLE features to turn on, separated by commas." },
-      { key: "ANGLE_FEATURE_OVERRIDES_DISABLED", description: "ANGLE features to turn off, separated by commas." },
+      { key: "ANGLE_FEATURE_OVERRIDES_ENABLED", description: "Enables ANGLE features listed by name and separated by colons." },
+      { key: "ANGLE_FEATURE_OVERRIDES_DISABLED", description: "Disables ANGLE features listed by name and separated by colons." },
       { key: "MTL_HUD_ENABLED", description: "1 shows the Metal Performance HUD with the Metal backend." }
     ],
     locked: [{ key: "KL_ANGLE_BACKEND", reason: "Set by OpenGL ES backend in Runtime Settings." },

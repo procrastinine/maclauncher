@@ -13,7 +13,8 @@ test('Canvas composition preserves both native source origins and horizontal pla
   const fixture=path.join(__dirname,'fixtures/android-overlay-origin');
   const run=(file,args)=>{const result=spawnSync(file,args,{encoding:'utf8',timeout:25000});assert.equal(result.status,0,result.error?.message||result.stderr||result.stdout);return result.stdout;};
   const library=path.join(temporary,'origin.dylib');
-  run('clang++',['-std=c++20','-O1','-fobjc-arc','-dynamiclib','-I'+native,'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),path.join(native,'overlay.mm'),path.join(fixture,'origin.mm'),...['Foundation','Metal','IOSurface'].flatMap(f=>['-framework',f]),'-o',library]);
+  run('clang++',['-std=c++20','-O1','-fobjc-arc','-dynamiclib','-I'+native,'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),path.join(native,'overlay.mm'),
+  ...require('./helpers/android-graphics').logObjects(native,temporary),path.join(fixture,'origin.mm'),...['Foundation','Metal','IOSurface'].flatMap(f=>['-framework',f]),'-o',library]);
   run(path.join(jdk,'bin/javac'),['-d',temporary,path.join(fixture,'OverlayOrigin.java')]);
   assert.match(run(path.join(jdk,'bin/java'),['-Xcheck:jni','-cp',temporary,'OverlayOrigin',library]),/PASS native source origins/);
 });

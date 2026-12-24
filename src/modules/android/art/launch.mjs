@@ -5,12 +5,12 @@ import {spawn,execFile} from 'node:child_process';
 import {once} from 'node:events';
 import {promisify} from 'node:util';
 import {createRequire} from 'node:module';
-import {startComposition} from './composition.mjs';
-import {layout,applicationLayout,installedCodeInputs,installedCodeLayout,environment,applicationEnvironment,guestArguments,guestPackageSources,guestNativeLibraryDirectory,guestDataDirectory,guestHooksArchive,prepareMountParents,publishPathMap} from './layout.mjs';
+import {binderArguments,startComposition} from './composition.mjs';
+import {layout,applicationLayout,installedCodeInputs,installedCodeLayout,environment,applicationEnvironment,guestArguments,guestPackageSources,guestNativeLibraryDirectory,guestDataDirectory,guestHooksArchive,prepareMountParents,publishPathMap,publishServiceMetadata} from './layout.mjs';
 import {prepareIsolation} from './isolation.mjs';
 import {compositionCache} from './composition-cache.mjs';
-import {processRunning as alive,stopProcess as stop,stopProcesses,waitForExit,retireAll,requireRetired,observeRetirement} from './process-retirement.mjs';
-const require=createRequire(import.meta.url),Host=require('../host'),Writable=require('../../shared/writable-input'),Storage=require('../storage'),Preparation=require('../prepare'),Packages=require('../service-packages');
+import {processRunning as alive,stopProcess as stop,stopProcesses,waitForExit,retireAll,requireRetired,observeRetirement,ownApplicationGroup} from './process-retirement.mjs';
+const require=createRequire(import.meta.url),Host=require('../host'),Writable=require('../../shared/writable-input'),Storage=require('../storage'),LaunchPolicy=require('../launch-policy');
 const execute=promisify(execFile);
 
 /** The game process environment: the launch values, then the chosen
@@ -30,20 +30,17 @@ export async function launch(entry,context,payload,dependencies={}){
  // ART is an arm64 host, so its Vulkan driver is always the arm64 build.
  let vulkan=await timing.measure('vulkan',()=>(dependencies.resolveVulkan||require('../../shared/vulkan').resolve)(context,require('../graphics-selection').VULKAN_OPTIONS));
  const supplier=require('./runtime').resolve(payload),java=await timing.measure('java',()=>Host.ensureJava(context,dependencies));
- const platformPayload=await timing.measure('platform-runtime',()=>require('../launch-policy').resolvePlatformRuntime({context,payload},dependencies));
- const apkPayload={...payload,profile:{...payload.profile,arm32Version:supplier.manifest.android.architectures.includes('armeabi-v7a')?1:0}};
- const prepared=await timing.measure('package',()=>(dependencies.prepare||Preparation.prepareApk)(entry,{userDataDir:context.userDataDir,payload:apkPayload,java,execution:'art',signal:context.signal,onToolProcessSpawn:context.onToolProcessSpawn,retain:true}));
- const release=await Preparation.retainPrepared(prepared),storage=Storage.storagePaths(context.userDataDir,entry.gameId);
+ const platformPayload=await timing.measure('platform-runtime',()=>LaunchPolicy.resolvePlatformRuntime({context,payload},dependencies));
+ const apkPayload=LaunchPolicy.packagePayload(payload,supplier);
+ const inputs={entry,context,payload,java,timing,engine:'art'};
+ const storage=Storage.storagePaths(context.userDataDir,entry.gameId);
+ const packages=await LaunchPolicy.preparePackages({...inputs,payload:apkPayload},dependencies);
+ const {prepared,release}=packages;
  // Host runtime mounts and IPC are not Android application files. Keeping
  // their lifetime beside app data also leaves native inode initialization
  // independent of earlier runtime sessions.
- const directory=path.join(storage.runtimeRoot,'art',crypto.randomUUID());Writable.assertOwnDirectory(storage.root,directory);
- const sensorRoot=path.join(directory,'sensors');fs.mkdirSync(sensorRoot,{recursive:true,mode:0o755});
- const nativeState=path.join(directory,'native');fs.mkdirSync(nativeState,{recursive:true});
- const blockNetwork=require('../launch-policy').networkBlocked(context);
- const systemOptions=require('../launch-policy').platformServiceOptions({context,payload,platformPayload,java});
- const config=Host.launchConfig(entry,prepared,payload,context.runtimeSettings);
- require('../web-links').prepareLaunch(config,context,dependencies);
+ const directory=path.join(storage.runtimeRoot,'art',crypto.randomUUID());
+ let ownsDirectory=false;
  let application,installed,installedPreparation,installedRetirement,system,systemPreparation,connections,connectionsPreparation,composition,compositionPreparation,binder,game,gamePreparation,retirement;
  const children=new Set();let cancelled=false;
  const releaseInstalled=()=>installedRetirement??=(async()=>{await (installed||await installedPreparation?.catch(()=>null))?.release();})();
@@ -58,12 +55,18 @@ export async function launch(entry,context,payload,dependencies={}){
    retire('system',async()=>{await (system||await systemPreparation?.catch(()=>null))?.close();}),
    async()=>{
     requireRetired([game,...children]);
-    await retireAll([retire('installed-packages',releaseInstalled),retire('prepared',release),retire('directory',()=>fs.promises.rm(directory,{recursive:true,force:true,maxRetries:4,retryDelay:25}))]);
+    await retireAll([retire('installed-packages',releaseInstalled),retire('prepared',release),retire('directory',()=>ownsDirectory&&fs.promises.rm(directory,{recursive:true,force:true,maxRetries:4,retryDelay:25}))]);
    }
   ]);
  });};
  const abort=()=>{void close().catch(error=>context.logger?.warn?.('[android] Native process retirement: '+error.message));};context.signal?.addEventListener('abort',abort,{once:true});
  try{
+  context.signal?.throwIfAborted();
+  Writable.assertOwnDirectory(storage.root,directory);ownsDirectory=true;
+  const sensorRoot=path.join(directory,'sensors');fs.mkdirSync(sensorRoot,{recursive:true,mode:0o755});
+  const nativeState=path.join(directory,'native');fs.mkdirSync(nativeState,{recursive:true});
+  const systemOptions=LaunchPolicy.platformServiceOptions({context,payload,platformPayload,java});
+  const config=Host.launchConfig(entry,prepared,payload,context.runtimeSettings);
   systemPreparation=require('../platform-services/client').prepare({...systemOptions,role:'system',access:'game',signal:context.signal,logger:context.logger});
   system=await systemPreparation;
   if(cancelled)throw Error('Android native launch was cancelled');
@@ -71,21 +74,18 @@ export async function launch(entry,context,payload,dependencies={}){
   ({renderer,vulkan}=await timing.measure('gles-provider',()=>require('../graphics-selection').resolveGraphics(
     entry,context,payload,prepared.metadata,{renderer,vulkan},dependencies)));
   if(cancelled)throw Error('Android native launch was cancelled');
-  installedPreparation=timing.measure('installed-packages',()=>Packages.prepareInstalled(entry,prepared,context,apkPayload,java,{prepare:(value,options)=>Preparation.prepareApk(value,{...options,execution:'art'})}));
-  installedPreparation.catch(()=>{});
-  await timing.measure('media-inputs',()=>require('../media-inputs').configureLaunch(config,entry,context,payload,dependencies.mediaSelection));
-  await timing.measure('metadata',()=>require('../package-metadata').applyLaunchIdentity(config,entry,prepared,payload,java,context));
+  installedPreparation=packages.prepareInstalled();
+  const {blockNetwork}=await LaunchPolicy.configureApplication({...inputs,config,prepared},dependencies);
   const iconHelper=path.join(payload.root,'native/android-application-icon');
   application=await timing.measure('application',()=>require('../application').prepare({executablePath:supplier.components.presenter,directory:path.join(storage.root,'application'),title:config.title,iconFile:config.iconFile,iconHelper:fs.existsSync(iconHelper)?iconHelper:null,signal:context.signal}));
   const graphics=await timing.measure('graphics',()=>context.getGameEffectsEnvironment()),sharedGraphics=dependencies.sharedGraphicsRoot||require('../../shared/reshade').runtimeRoot(context.app);
   installed=await installedPreparation;
   context.signal?.throwIfAborted();
   config.googleProviderCompatibility=installed.google?.enabled?1:0;
-  config.networkAllowed=blockNetwork?0:1;
   // Preserve inherited account/keystore capabilities. The system service lease
   // is also borrowed by native composition; it remains one profile owner.
   const serviceLaunch=async(service,serviceConfig,stdio)=>startApp(service.prepared,service.storage,service.record.uid,{...serviceConfig,networkAllowed:config.networkAllowed,allowAds:config.allowAds,webLinksAllowed:config.webLinksAllowed,serviceProcess:true},stdio);
-  connections=await (connectionsPreparation=timing.measure('service-connections',()=>require('../service-processes').prepareConnections({userDataDir:context.userDataDir,installed:{...installed,release:releaseInstalled},game:prepared,config,signal:context.signal,logger:context.logger,...require('../launch-policy').serviceOptions({context,payload,platformPayload,java,installed}),platformOwners:{system},launchService:serviceLaunch})));
+  connections=await (connectionsPreparation=timing.measure('service-connections',()=>require('../service-processes').prepareConnections({userDataDir:context.userDataDir,installed:{...installed,release:releaseInstalled},game:prepared,config,signal:context.signal,logger:context.logger,...LaunchPolicy.serviceOptions({context,payload,platformPayload,java,installed}),platformOwners:{system},launchService:serviceLaunch})));
   await timing.measure('sensor-storage',()=>execute(supplier.components.bootstrap,['initialize',String(installed.uid),sensorRoot],{signal:context.signal}));
   const binderName='maclauncher.android.art.'+crypto.randomUUID();
   const appMap=applicationLayout({packageName:prepared.metadata.packageName,dataRoot:storage.dataRoot,sourceApks:prepared.sourceApks||[prepared.sourceApk],nativeRoot:prepared.nativeRoot,nativeAbi:prepared.metadata.nativeAbi});
@@ -94,6 +94,7 @@ export async function launch(entry,context,payload,dependencies={}){
   // Android owners while the private host session stays beside app data.
   await timing.measure('application-storage',()=>execute(supplier.components.bootstrap,['initialize',String(installed.uid),storage.dataRoot],{signal:context.signal}));
   const baseMap=layout({supplier,state:nativeState})+appMap;
+  publishServiceMetadata(nativeState,connections.sandbox.localSockets?.connect,supplier);
   const nativeCache=await timing.measure('composition-cache',()=>compositionCache(context.userDataDir,supplier,context.signal));
   const isolated=await timing.measure('sandbox',()=>prepareIsolation({supplier,payload,directory,userDataDir:context.userDataDir,dataRoot:storage.dataRoot,prepared,application,installedPackages:connections.sandbox.installedPackages,physicalDataRoots:installed.services.map(service=>service.storage.dataRoot),graphics,sharedGraphics,binderName,localSockets:connections.sandbox.localSockets?.connect||[],blockNetwork,media:config,signal:context.signal,vulkan,compositionCache:nativeCache}));
   // Darwin confstr returns TMPDIR verbatim. Native framework temporary-file
@@ -103,11 +104,8 @@ export async function launch(entry,context,payload,dependencies={}){
    if(cancelled)throw Error('Android native launch was cancelled');
    const child=(dependencies.spawnProcess||spawn)(isolated.command,[...isolated.prefix,command,...args],{...options,cwd:storage.filesRoot,env:{...env,...options.env},detached:true});children.add(child);child.once('close',()=>children.delete(child));context.onToolProcessSpawn?.(child,{stopOnLauncherExit:true,ownerName:name,...observation});return child;
   };
-  const senderIdentity=supplier.manifest.binderSenderIdentityVersion;
-  if(senderIdentity!==undefined&&senderIdentity!==1)throw Error('Unsupported Android Binder identity version');
-  const processTable=path.join(directory,'composition','by-pid');
-  if(senderIdentity===1)Writable.assertOwnDirectory(directory,processTable);
-  const binderLog=path.join(directory,'binder.log'),log=fs.openSync(binderLog,'w');try{binder=spawnProcess('binder',supplier.components.binder,[...(payload.profile?.processIdentityVersion===1?['--host-module',supplier.components.hostLibrary]:[]),...(senderIdentity===1?['--process-table',processTable]:[]),'--service',binderName],{env,stdio:['ignore',log,log]},{logFiles:[{file:binderLog,channels:['stdout','stderr']}]});}finally{fs.closeSync(log);}
+  const binderArgs=binderArguments(supplier,payload,directory,binderName);
+  const binderLog=path.join(directory,'binder.log'),log=fs.openSync(binderLog,'w');try{binder=spawnProcess('binder',supplier.components.binder,binderArgs,{env,stdio:['ignore',log,log]},{logFiles:[{file:binderLog,channels:['stdout','stderr']}]});}finally{fs.closeSync(log);}
   try{await execute(supplier.components.bootstrap,['wait-binder',binderName],{timeout:6000,signal:context.signal});}
   catch(error){
    const file=fs.openSync(path.join(directory,'binder.log'),'r');let details;
@@ -125,11 +123,11 @@ export async function launch(entry,context,payload,dependencies={}){
    // Unmodified image services retain their matching image Binder library.
    map('ro','/system/lib64/libbinder.so',supplier.components.binderLibrary);
    map('ro',guestBase+'/assets',app.assetsRoot);map('ro',guestBase+'/resources',app.resourcesRoot);
-   for(const socket of connections.sandbox.localSockets?.connect||[])map('rw',socket,socket);
+   for(const socket of connections.sandbox.localSockets?.connect||[])map('ro',socket,socket);
    const sensorSource=guestData+'/cache/maclauncher-sensors',guestConfig=guestData+'/cache/maclauncher-launch.json';
    const browserCapability=crypto.randomUUID(),browserSocket='/dev/socket/maclauncher-webkit';
    await composition.browserRegistration({token:browserCapability,root:appStorage.dataRoot,guest:guestData,network:!blockNetwork});
-   map('rw',browserSocket,composition.browserSocket);
+   map('ro',browserSocket,composition.browserSocket);
    if(!launch.serviceProcess)map('rw',sensorSource,sensorRoot);
    const actual={...launch,runtimeUid:uid,browserSocket,browserCapability,browserProviderSource:guestHooksArchive,...(!launch.serviceProcess?{sensorSource}:{}),packageName,versionName:app.metadata.versionName||"unknown",versionCode:Number(app.metadata.versionCode||0),title:app.metadata.label||packageName,nativeServices:!launch.serviceProcess,sourceApk:guestBase+'/base.apk',sourceApks:guestPackageSources(packageName,sourceApks),nativeAbi:app.metadata.nativeAbi,nativeLibraryDir:guestNativeLibraryDirectory(packageName,app.metadata.nativeAbi),assetsRoot:guestBase+'/assets',resourcesRoot:guestBase+'/resources',filesRoot:guestData+'/files',cacheRoot:guestData+'/cache',display:composition.display};
    // Mount below the existing private application namespace. Read-only VFS
@@ -152,6 +150,7 @@ export async function launch(entry,context,payload,dependencies={}){
    const processEnvironment=gameEnvironment(supplier,{...env,...childIsolation.environment},{entry,context,renderer,vulkan,cacheRoot:appStorage.cacheRoot});
    const query=require('../process-channel').prepareProcessQuerySpawn(require('../launch-arguments').processOptions(context,{cwd:appStorage.filesRoot,env:processEnvironment,executablePath:supplier.components.linuxRun,graphicsExecutable:supplier.components.linuxRun,networkIsolationApplied:true,stdio:descriptors},launch.serviceProcess),path.join(payload.root,'native/android-supervisor-send'));
    const child=await context.spawnDetachedChecked(childIsolation.command,[...childIsolation.prefix,supplier.components.linuxRun,...args],query.options);
+   ownApplicationGroup(child,query.options);
    query.attach(child);
    browser.attach(child,{executablePath:application.executablePath,launchedAt:composition.launchedAt,presentation:composition.presenter});
    children.add(child);child.once('close',()=>{children.delete(child);void composition.browserRegistration({token:browserCapability,retire:true}).catch(error=>context.logger?.warn?.('[android] Browser registration retirement: '+error.message));});if(cancelled){await stop(child);throw Error("Android native launch was cancelled");}return child;

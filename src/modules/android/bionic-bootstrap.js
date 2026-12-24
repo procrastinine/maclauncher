@@ -19,6 +19,14 @@ async function generateLinkerConfiguration({ runner, systemRoot, pathMap, state,
   { env: { PATH: "/usr/bin:/bin" }, signal, timeout: 10000, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024 });
   signal?.throwIfAborted();
 }
+async function signalChain(runtime, jdk, relative) {
+  const bridge = await canonical(path.join(runtime, relative), "file");
+  const jsig = await canonical(path.join(jdk, "lib/libjsig.dylib"), "file");
+  if (!bridge.startsWith(runtime + path.sep) || !jsig.startsWith(jdk + path.sep))
+    throw new Error("The Android signal bridge must use the selected runtime and JDK.");
+  return { preloads: [bridge, jsig], environment: { KLJ_BIONIC_JSIG_LIBRARY: jsig } };
+}
+
 async function prepare({ config, dataRoot, userDataDir, jdk, signal }) {
   // Metadata and JVM tools have no installed application native-code owner.
   if (typeof config.nativeRoot !== "string" || !config.nativeRoot) return null;
@@ -27,7 +35,17 @@ async function prepare({ config, dataRoot, userDataDir, jdk, signal }) {
   if (NativeAbi.fromDirectory(config.nativeRoot) !== NativeAbi.ARM64) return null;
   const runtime = await canonical(config.runtimeRoot, "directory");
   const file = path.join(runtime, "native/bionic/profile.json");
-  let stat;try { stat = fs.lstatSync(file); } catch (error) { if (error.code === "ENOENT") return null; throw error; }
+  let stat;
+  try { stat = fs.lstatSync(file); }
+  catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    // Native APKs can register process signal handlers without a Bionic
+    // image. Keep HotSpot first in the chain when this runtime supplies
+    // the bridge and the selected JDK supplies its matching signal library.
+    const relative = "native/jsig-bridge.dylib";
+    if (!fs.existsSync(path.join(runtime, relative)) || !fs.existsSync(path.join(jdk, "lib/libjsig.dylib"))) return null;
+    return signalChain(runtime, jdk, relative);
+  }
   if (!stat.isFile() || stat.size > 16384) throw new Error("The Android native profile is invalid.");
   const profile = JSON.parse(fs.readFileSync(file, "utf8"));
   if (profile.schemaVersion !== 1 || profile.nativeAbi !== NativeAbi.ARM64) throw new Error("The Android native profile version is unsupported.");
@@ -45,8 +63,7 @@ async function prepare({ config, dataRoot, userDataDir, jdk, signal }) {
   const runner = await canonical(path.join(runtime, profile.linkerConfigRunner), "file");
   if (!runner.startsWith(runtime + path.sep) || !/^[a-f0-9]{64}$/.test(profile.linkerConfigRunnerSha256 || "") || hash(runner) !== profile.linkerConfigRunnerSha256)
     throw new Error("The Android native configuration helper is invalid.");
-  const bridge = await canonical(path.join(runtime, "native/bionic/jsig-bridge.dylib"), "file");
-  const jsig = await canonical(path.join(jdk, "lib/libjsig.dylib"), "file");
+  const signals = await signalChain(runtime, jdk, "native/bionic/jsig-bridge.dylib");
   const state = path.join(config.cacheRoot, "bionic");Writable.assertOwnDirectory(dataRoot, state);
   const image = await require("./system-image-manager").prepare({ context: { userDataDir, signal }, image: profile.systemImage.acquisition,
     expected: profile.systemImage.content, existingOnly: true, guestArchitecture: 'arm64' });
@@ -109,7 +126,7 @@ async function prepare({ config, dataRoot, userDataDir, jdk, signal }) {
   // read-only code inputs in the guest namespace, never a peer's writable data.
   text = prepareMountParents(text, path.join(state, "mounts"));
   const pathMap = publishPathMap(state, "namespace", text);
-  return { readDirectories: [systemRoot], readFiles: [bootstrap], readXattrs: codeDirectories, executables: [bootstrap, ...guestExecutables],
-    preloads: [bridge, jsig], environment: { KLJ_BIONIC_JSIG_LIBRARY: jsig } };
+  return { ...signals, readDirectories: [systemRoot], readFiles: [bootstrap], readXattrs: codeDirectories,
+    executables: [bootstrap, ...guestExecutables] };
 }
 module.exports = { prepare, generateLinkerConfiguration };

@@ -13,8 +13,8 @@ test('Signal handlers retain the faulting execution domain independently of APK 
  fs.writeFileSync(path.join(root,'signal-unit.c'),source.slice(start,end));
  const native=path.resolve('src/modules/android/native'),binary=path.join(root,'probe'),core=path.resolve(runtime,'native/libklepton-jvm.dylib');
  const run=(cmd,args)=>{const r=spawnSync(cmd,args,{encoding:'utf8',timeout:15000,maxBuffer:2<<20});assert.ifError(r.error);assert.equal(r.status,0,r.stdout+r.stderr);return r.stdout;};
- run('clang',['-std=gnu11','-Wall','-Wextra','-Werror','-I'+root,'-I'+native,'-I'+path.resolve(klepton,'runtime'),'-I'+path.resolve(klepton,'runtime/libc'),'-I'+path.resolve(klepton,'runtime/guest'),'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),path.resolve('tests/fixtures/android-native/signal-ownership.c'),...['process-identity.c','thread-identity.c','signal-bridge.c'].map(f=>path.join(native,f)),...signalComponent(native),core,'-Wl,-rpath,'+path.dirname(core),'-o',binary]);
- const result=run(binary,[]);
+ run('clang',['-std=gnu11','-Wall','-Wextra','-Werror','-I'+root,'-I'+native,'-I'+path.resolve(klepton,'runtime'),'-I'+path.resolve(klepton,'runtime/libc'),'-I'+path.resolve(klepton,'runtime/guest'),'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),path.resolve('tests/fixtures/android-native/signal-ownership.c'),...['process-identity.c','process-ids.c','thread-identity.c','signal-bridge.c'].map(f=>path.join(native,f)),...signalComponent(native),core,'-Wl,-rpath,'+path.dirname(core),'-o',binary]);
+ const result=run(binary,[root]);
  assert.match(result,/PASS host VM faults preserve native context/);
  assert.match(result,/real hardware faults retain native\/guest ownership and real software SIGSYS reaches Linux31/);
 });
@@ -32,7 +32,7 @@ test('Raw ARM64 rt_sigaction uses the original syscall and existing signal owner
  preparePlatformSyscalls(calls,{bionicSource:options['bionic-source'],include:options['ndk-headers'],python:options.python,importsDirectory,output:root});
  const native=path.resolve('src/modules/android/native'),binary=path.join(root,'probe'),core=path.resolve(runtime,'native/libklepton-jvm.dylib');
  const run=(cmd,args)=>{const r=spawnSync(cmd,args,{encoding:'utf8',timeout:30000,maxBuffer:2<<20});assert.ifError(r.error);assert.equal(r.status,0,r.stdout+r.stderr);return r.stdout;};
- run('clang',['-std=gnu11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-I'+root,'-I'+native,'-I'+path.resolve(klepton,'runtime'),'-I'+path.resolve(klepton,'runtime/libc'),'-I'+path.resolve(klepton,'runtime/guest'),'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),'-DANDROID_SYSCALL_SOURCE='+JSON.stringify(calls),path.resolve('tests/fixtures/android-native/kernel-sigaction.c'),...['process-identity.c','thread-identity.c','signal-bridge.c','inline-syscall.c','inline-syscall.S'].map(f=>path.join(native,f)),...signalComponent(native),core,'-Wl,-rpath,'+path.dirname(core),'-o',binary]);
+ run('clang',['-std=gnu11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-I'+root,'-I'+native,'-I'+path.resolve(klepton,'runtime'),'-I'+path.resolve(klepton,'runtime/libc'),'-I'+path.resolve(klepton,'runtime/guest'),'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),'-DANDROID_SYSCALL_SOURCE='+JSON.stringify(calls),path.resolve('tests/fixtures/android-native/kernel-sigaction.c'),...['process-identity.c','process-ids.c','thread-identity.c','signal-bridge.c','inline-syscall.c','inline-syscall.S'].map(f=>path.join(native,f)),...signalComponent(native),core,'-Wl,-rpath,'+path.dirname(core),'-o',binary]);
  const identities=path.join(root,'identities');fs.mkdirSync(identities,{mode:0o700});
  assert.match(run(binary,[core,identities]),/PASS original raw rt_sigaction ABI/);
 });
@@ -49,6 +49,6 @@ test('Saved native dispositions cross the original Linux signal-frame ABI when c
  run(path.join(ndk,'aarch64-linux-android35-clang'),['-O2','-fPIC','-ffreestanding','-fno-stack-protector','-fno-unwind-tables','-nostdlib','-shared',path.resolve('tests/fixtures/android-guest-executable-memory/linux-chain.c'),'-o',linux]);
  run(path.join(ndk,'llvm-objcopy'),['--only-section=.text','-O','binary',linux,instructions]);
  const native=path.resolve('src/modules/android/native'),binary=path.join(root,'probe'),core=path.resolve(runtime,'native/libklepton-jvm.dylib');
- run('clang',['-std=gnu11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-I'+root,'-I'+native,'-I'+path.resolve(klepton,'runtime'),'-I'+path.resolve(klepton,'runtime/libc'),'-I'+path.resolve(klepton,'runtime/guest'),'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),path.resolve('tests/fixtures/android-native/signal-chain.c'),...['process-identity.c','thread-identity.c','signal-bridge.c'].map(f=>path.join(native,f)),...signalComponent(native),core,'-Wl,-rpath,'+path.dirname(core),'-o',binary]);
+ run('clang',['-std=gnu11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-I'+root,'-I'+native,'-I'+path.resolve(klepton,'runtime'),'-I'+path.resolve(klepton,'runtime/libc'),'-I'+path.resolve(klepton,'runtime/guest'),'-I'+path.join(jdk,'include'),'-I'+path.join(jdk,'include/darwin'),path.resolve('tests/fixtures/android-native/signal-chain.c'),...['process-identity.c','process-ids.c','thread-identity.c','signal-bridge.c'].map(f=>path.join(native,f)),...signalComponent(native),core,'-Wl,-rpath,'+path.dirname(core),'-o',binary]);
  assert.match(run(binary,[instructions]),/PASS original Android handler chains saved Darwin disposition/);
 });

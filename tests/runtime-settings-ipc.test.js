@@ -10,14 +10,16 @@ function fixture(){
   const context={Date,logger:{warn:(...args)=>warnings.push(args.join(' '))},gameLaunchNotices:new Map(),saveLocationNotices:new Map(),loadSettings:()=>settings,loadGamesHydrated:options=>{assert.equal(options.persist,false);reads++;return [structuredClone(saved)];},
     findGameByPath:(games,gamePath)=>games.find(game=>game.gamePath===gamePath),resolveModuleId:game=>game.moduleId,
     Modules:{getModule:()=>module,getModuleInfo:()=>info},resolveModuleSettings:()=>({}),
+    provisionalEntryChecks:game=>({runtimeId:game.runtimeId}),
     normalizeGameEntry:game=>({...game,runtimeId:game.runtimeId||'default-player'}),
-    resolveRuntimeForEntry:requested=>requested,saveGameRecord:game=>{saved=structuredClone(game);},
+    resolveRuntimeForEntry:requested=>requested,saveGameRecord:game=>saved=structuredClone(game),
+    loadGameHydrated:gamePath=>gamePath===saved.gamePath?structuredClone(saved):null,decorateRecentEntry:game=>game,
     backendService:{request:async(...args)=>{refreshes.push(args);await refreshing;if(args[2]?.runtimeId==='failing-player'&&!fixed)throw new Error('drive went away');return {saveLocations:[]};}},
     buildState:(_settings,games)=>({recents:games}),broadcastState:()=>{broadcasts++;},
     createRuntimeSettingsWindow:async value=>opened.push(structuredClone(value)),
-    ipcMain:{handle:(name,handler)=>handlers.set(name,handler)},cachedState:null};
+    ipcMain:{handle:(name,handler)=>handlers.set(name,handler)},cachedState:{recents:[saved]}};
   const source=fs.readFileSync(path.join(__dirname,'../src/main/main.js'),'utf8');
-  for(const [startToken,endToken]of [['ipcMain.handle("launcher:setGameRuntime",','ipcMain.handle("launcher:setGameRuntimeSettings",'],
+  for(const [startToken,endToken]of [['function updateLibraryGame(', '// A renderer plan'],['ipcMain.handle("launcher:setGameRuntime",','ipcMain.handle("launcher:setGameRuntimeSettings",'],
       ['ipcMain.handle("launcher:openRuntimeSettings",','ipcMain.handle("launcher:setLauncherSettings",']]){
     const start=source.indexOf(startToken),end=source.indexOf(endToken,start);assert(start>=0&&end>start);vm.runInNewContext(source.slice(start,end),context);
   }
@@ -74,7 +76,7 @@ test('network IPC persists one concrete choice and broadcasts the same legacy/de
   assert.equal(saved.networkAccess,true,'The ordinary record read converts and persists the old explicit choice before serialization');
   const handlers=new Map();let broadcasts=0;
   const source=fs.readFileSync(path.join(__dirname,'../src/main/main.js'),'utf8');
-  const context={NetworkAccess:require('../src/core/network-access'),GAME_SCHEMA_VERSION:GameStore.CURRENT_RECORD_SCHEMA_VERSION,
+  const context={structuredClone,NetworkAccess:require('../src/core/network-access'),GAME_SCHEMA_VERSION:GameStore.CURRENT_RECORD_SCHEMA_VERSION,
     StoredPlan:{serialize:value=>value??null},
     loadSettings:()=>({launcher:{networkAccess:false}}),loadGamesHydrated:options=>{
       assert.equal(options.persist,false);return [GameStore.readGameRecord(root,saved.gameId)];},
@@ -82,7 +84,10 @@ test('network IPC persists one concrete choice and broadcasts the same legacy/de
     launcherService:{runAction:async(entry,action,payload)=>{
       assert.equal(action,'setGameNetworkAccess');Object.assign(entry,GameStore.setGameNetworkAccess(root,entry.gameId,payload.networkAccess));}},
     gameRecordsCache:[structuredClone(saved)],buildState:(_settings,games)=>({recents:games}),
-    broadcastState:()=>{broadcasts++;},cachedState:null,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}};
+    decorateRecentEntry:game=>game,broadcastState:()=>{broadcasts++;},cachedState:{recents:[saved]},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}};
+  for(const [from,to] of [['function loadGameHydrated(', 'function orderGames('],['function updateLibraryGame(', '// A renderer plan']]){
+    const at=source.indexOf(from);vm.runInNewContext(source.slice(at,source.indexOf(to,at)),context);
+  }
   const start=source.indexOf('function serializeGameEntry('),end=source.indexOf('\nfunction isGameRemoving(',start);
   assert(start>=0&&end>start);vm.runInNewContext(source.slice(start,end),context);
   assert.equal(context.serializeGameEntry(saved).networkAccess,true,'saved legacy choice matches the inspector');

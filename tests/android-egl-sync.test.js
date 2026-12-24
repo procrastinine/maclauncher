@@ -7,8 +7,8 @@ const {spawnSync} = require('node:child_process');
 
 test('ANGLE Metal EGL fences submit before producer pacing and wait without global locks', t => {
   if (process.platform !== 'darwin' || !process.env.KLEPTON_ANGLE_RUNTIME) return t.skip('Requires macOS and KLEPTON_ANGLE_RUNTIME');
-  const source = path.resolve(__dirname, '../src/modules/android/native');
-  const headers = path.resolve(__dirname, '../', JSON.parse(fs.readFileSync(path.join(source, 'gles-headers.json'))).directory, 'include');
+  const { androidSource } = require('./helpers/android-sources.cjs');
+  const headers = path.join(process.env.ANDROID_GLES_HEADERS || androidSource('android-gles-headers'), 'include');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'android-egl-sync-'));
   t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
   const run = (cmd,args) => {

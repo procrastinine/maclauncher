@@ -14,6 +14,32 @@ const clean = value => {
 };
 const record = (kind,guest,host) => [kind,clean(guest),clean(path.resolve(host))].join('\t')+'\n';
 
+/** The guest kernel enforces Unix socket permissions as well as directory
+ * search. Host services own private Darwin sockets. Supply the Linux metadata
+ * used by init without changing their host modes or exposing a host parent. */
+export function publishServiceMetadata(runtime,connections=[],supplier){
+ const entries=[
+  ['/dev/socket',1000,1000,'755'],
+  ['/dev/socket/property_service_for_system',0,1000,'660'],
+  ['/dev/socket/maclauncher-platform',1000,1000,'600'],
+  ['/dev/socket/maclauncher-webkit',1000,1000,'666'],
+ ];
+ if(supplier?.manifest?.lazyServiceVersion===1){
+  // The media HAL's init action creates this directory with media:mediadrm.
+  const directory=path.join(runtime,'data/data/vendor/mediadrm');
+  Writable.assertOwnDirectory(runtime,directory);
+  entries.push(['/data/vendor',0,0,'755'],['/data/vendor/mediadrm',1013,1031,'770']);
+ }
+ // App and relay processes receive individual mounts for their enrolled
+ // endpoints. The RPC handshake still authenticates the peer and process.
+ for(const socket of new Set(connections)){
+  if(!path.isAbsolute(clean(socket))||path.normalize(socket)!==socket||socket==='/'||socket.endsWith('/'))throw Error('Invalid Android service socket');
+  entries.push([socket,1000,1000,'666']);
+ }
+ const file=path.join(runtime,'fs-attrs');
+ fs.writeFileSync(file,entries.map(row=>row.join('\t')+'\n').join(''),{flag:'wx',mode:0o600});
+}
+
 /** The Linux ABI uses the map's parent as its shared kernel metadata owner.
  * Different process mount views must retain that same session directory.
  * Bind sources name their physical target at publication, as Android mounts
@@ -144,6 +170,7 @@ export function layout({supplier,state,application}){
   if(c.bootImage)for(const file of supplier.manifest.bootImage.files)rows.push(record('ro','/system/'+file,path.join(c.bootImage,file)));
   if(c.platformPackages)rows.push(record('ro','/system/etc/maclauncher-platform-packages.json',c.platformPackages));
   if(c.hwuiLibrary)rows.push(record('ro','/system/lib64/libhwui.so',c.hwuiLibrary));
+  if(c.webKitLibrary)rows.push(record('ro','/system/lib64/libart-webkit.so',c.webKitLibrary));
   if(c.nativeBridge){
    rows.push(record('ro','/system/lib64/'+arm32Components.bindings.art,c.nativeBridge));
    for(const item of arm32Components.preloads)if(c[item.name])rows.push(record('ro','/system/lib/'+item.file,c[item.name]));

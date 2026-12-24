@@ -11,15 +11,15 @@
 -(id<CAMetalDrawable>)nextDrawable{auto result=[super nextDrawable];self.captured=result;return result;}
 @end
 namespace {
-struct Probe {JavaVM *vm;Presenter *presenter;std::atomic<unsigned> complete{0};};
+struct Probe {JavaVM *vm;Presenter *presenter;std::atomic<unsigned> complete{0};std::atomic<bool> busy{false};};
 int nativeFrame(void *context,void *commands,void *texture){@autoreleasepool{
  auto probe=static_cast<Probe*>(context);JNIEnv *env=nullptr;
- bool attached=probe->vm->GetEnv((void**)&env,JNI_VERSION_1_8)==JNI_EDETACHED;
- if(attached)probe->vm->AttachCurrentThreadAsDaemon((void**)&env,nullptr);
+ if(probe->vm->GetEnv((void**)&env,JNI_VERSION_1_8)!=JNI_OK)env=nullptr;
  int result=klj_metal_native_frame(env,probe->presenter,commands,texture);
- if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();result=4;}
+ if(env&&env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();result=4;}
+ if(result==RS_FRAME_BUSY)probe->busy=true;
  if(!result)[(__bridge id<MTLCommandBuffer>)commands addCompletedHandler:^(id<MTLCommandBuffer>){++probe->complete;}];
- if(attached)probe->vm->DetachCurrentThread();return result==0;
+ return result==0;
 }}
 template<class T>T entry(const char *name){auto result=klj_graphics_symbol(name);check(result,(std::string("Missing ANGLE entry ")+name).c_str());return reinterpret_cast<T>(result);}
 #define EGL(name) entry<decltype(&name)>(#name)
@@ -99,10 +99,17 @@ extern "C" JNIEXPORT void JNICALL Java_AngleVulkanProbe_run(JNIEnv *env,jclass){
  fprintf(stderr,"Real ANGLE renderer=%s version=%s\n",GL(glGetString)(GL_RENDERER),GL(glGetString)(GL_VERSION));GLint actualMajor=0,actualMinor=0;GL(glGetIntegerv)(GL_MAJOR_VERSION,&actualMajor);GL(glGetIntegerv)(GL_MINOR_VERSION,&actualMinor);check(actualMajor==3&&actualMinor>=minor,"Actual GLES context is below the requested version");compute();if(minor>=2){customBorder();transformFeedback();}GLuint geometry=minor>=2?geometryTessellation():0;
  for(unsigned phase=0;phase<2;phase++){
   auto layer=(__bridge CAMetalLayer*)carrier;layer.bounds=CGRectMake(0,0,phase?32:64,phase?24:48);layer.drawableSize=layer.bounds.size;
-  GL(glViewport)(0,0,phase?32:64,phase?24:48);GL(glClearColor)(geometry?0:.2f,geometry?0:.4f,geometry?0:.6f,1);GL(glClear)(GL_COLOR_BUFFER_BIT);
-  if(geometry){GL(glUseProgram)(geometry);GL(glPatchParameteri)(GL_PATCH_VERTICES,3);GL(glDrawArrays)(GL_PATCHES,0,3);check(GL(glGetError)()==GL_NO_ERROR,"GLES3.2 tessellation/geometry draw failed");}
-  eglOkay(EGL(eglSwapBuffers)(display,surface),"eglSwapBuffers");
-  for(unsigned wait=0;probe.complete<=phase&&wait<500;wait++)CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,false);check(probe.complete>phase,"ANGLE Vulkan frame never reached common presenter");
+  // Scaling the resized surface may need asynchronous preparation. Only a
+  // rejected BUSY frame permits a fresh swap. A lost completion still fails.
+  auto deadline=CFAbsoluteTimeGetCurrent()+5;
+  do {
+      GL(glViewport)(0,0,phase?32:64,phase?24:48);GL(glClearColor)(geometry?0:.2f,geometry?0:.4f,geometry?0:.6f,1);GL(glClear)(GL_COLOR_BUFFER_BIT);
+      if(geometry){GL(glUseProgram)(geometry);GL(glPatchParameteri)(GL_PATCH_VERTICES,3);GL(glDrawArrays)(GL_PATCHES,0,3);check(GL(glGetError)()==GL_NO_ERROR,"GLES3.2 tessellation/geometry draw failed");}
+      eglOkay(EGL(eglSwapBuffers)(display,surface),"eglSwapBuffers");
+      do {CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,false);}
+      while(probe.complete<=phase&&!probe.busy&&CFAbsoluteTimeGetCurrent()<deadline);
+  } while(probe.busy.exchange(false)&&CFAbsoluteTimeGetCurrent()<deadline);
+  check(probe.complete==phase+1,"ANGLE Vulkan frame never reached common presenter");
   auto image=output.captured.texture;check(image&&image.width==64&&image.height==48,"Wrong common output extent");
   auto buffer=[image.device newBufferWithLength:256 options:MTLResourceStorageModeShared];auto queue=[image.device newCommandQueue];auto commands=[queue commandBuffer];auto copy=[commands blitCommandEncoder];[copy copyFromTexture:image sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(32,24,0) sourceSize:MTLSizeMake(1,1,1) toBuffer:buffer destinationOffset:0 destinationBytesPerRow:256 destinationBytesPerImage:256];[copy endEncoding];[commands commit];[commands waitUntilCompleted];
   auto pixel=(uint8_t*)buffer.contents;fprintf(stderr,"ANGLE native pixels phase=%u BGRA=%u,%u,%u,%u\n",phase,pixel[0],pixel[1],pixel[2],pixel[3]);check(abs(int(pixel[0])-153)<=2&&abs(int(pixel[1])-102)<=2&&abs(int(pixel[2])-51)<=2,"ANGLE Vulkan output pixels differ");

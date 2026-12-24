@@ -4,10 +4,20 @@ const Writable = require("../shared/writable-input");
 const pending = new Map();
 const inside = (root, file) => { const relative = path.relative(root, file); return relative === "" || relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative); };
 
-function storagePaths(userDataDir, gameId) {
+function applicationRoot(userDataDir, gameId) {
   if (!path.isAbsolute(userDataDir || "") || !/^[\w-]{1,128}$/.test(gameId || ""))
     throw new Error("Android storage requires a saved game identity.");
-  const root = path.join(userDataDir, "android", "apps", gameId);
+  return path.join(userDataDir, "android", "apps", gameId);
+}
+
+function withStorageLock(userDataDir, gameId, initialize) {
+  const parent = path.dirname(applicationRoot(userDataDir, gameId));
+  Writable.assertOwnDirectory(userDataDir, parent);
+  return require("./catalog-lock").withCatalogLock(path.join(parent, ".storage-" + gameId + ".lock"), initialize);
+}
+
+function storagePaths(userDataDir, gameId) {
+  const root = applicationRoot(userDataDir, gameId);
   const dataRoot=path.join(root,"data");
   return { root, dataRoot, filesRoot: path.join(dataRoot, "files"), cacheRoot: path.join(dataRoot, "cache"),
     runtimeRoot: path.join(root, "runtime"),
@@ -53,10 +63,17 @@ async function prepareStorage(entry, userDataDir, { signal, payloadRoot } = {}) 
         (typeof entry.saveDirOverride !== "string" || !path.isAbsolute(entry.saveDirOverride) || entry.saveDirOverride.includes("\0")))
       throw new Error("The Android save import must be an absolute folder path.");
     const marker = path.join(paths.root, "storage.json"), previous = await exists(paths.root);
-    if (previous) {
-      Writable.assertOwnDirectory(userDataDir, paths.root, { create: false });
-      const stat = await exists(marker);
-      if (!stat?.isFile() || stat.isSymbolicLink() || stat.size > 16384) throw new Error("Android storage already exists without a completed import.");
+    if (previous) Writable.assertOwnDirectory(userDataDir, paths.root, { create: false });
+    const stat = previous && await exists(marker);
+    if (previous && !stat) {
+      // Mac.apk and AIM can prepare the container before this runtime runs.
+      const entries = await fs.promises.readdir(paths.root, { withFileTypes: true });
+      if (entries.some(item => !(item.isFile() && item.name === ".DS_Store") &&
+          !(item.isDirectory() && ["providers", "packages"].includes(item.name))))
+        throw new Error("Android storage already exists without a completed import.");
+    }
+    if (stat) {
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16384) throw new Error("Android storage already exists without a completed import.");
       const record = JSON.parse(await fs.promises.readFile(marker, "utf8"));
       if (record.schemaVersion !== 1 || record.gameId !== entry.gameId) throw new Error("The Android storage identity is invalid.");
       const requested = entry.saveDirOverride ? path.resolve(entry.saveDirOverride) : null;
@@ -105,8 +122,23 @@ async function prepareStorage(entry, userDataDir, { signal, payloadRoot } = {}) 
       signal?.throwIfAborted();
       Writable.atomicWrite(path.join(temporary, "storage.json"), JSON.stringify({ schemaVersion: 1,
         gameId: entry.gameId, importedSaveDirectory: selected, importedSaveRequest: selected ? path.resolve(entry.saveDirOverride) : null, legacyRetained: Boolean(await exists(legacy)) }) + "\n", { root: temporary });
-      // A complete nonempty destination can never be replaced by this rename.
-      await fs.promises.rename(temporary, paths.root);
+      if (!previous) await fs.promises.rename(temporary, paths.root);
+      else {
+        // Keep provider trees in place. Publish the marker last under the
+        // same per-game lock used by every first-time reader.
+        const published = [];
+        try {
+          for (const name of ["data", "prepared", ...(await exists(path.join(temporary, "imports")) ? ["imports"] : []), "storage.json"]) {
+            const from = path.join(temporary, name), to = path.join(paths.root, name);
+            if (await exists(to)) throw new Error("Android storage changed during import.");
+            await fs.promises.rename(from, to);
+            published.push({ from, to });
+          }
+        } catch (error) {
+          for (const { from, to } of published.reverse()) await fs.promises.rename(to, from);
+          throw error;
+        }
+      }
       movedPrepared = null;
       return paths;
     } catch (error) {
@@ -118,15 +150,13 @@ async function prepareStorage(entry, userDataDir, { signal, payloadRoot } = {}) 
     } finally { if (!movedPrepared) await fs.promises.rm(temporary, { recursive: true, force: true }); }
   };
   const work = (async () => {
-    Writable.assertOwnDirectory(userDataDir, path.dirname(paths.root));
     // Publication is atomic, but independent launcher workers can all observe
     // the initial absence. Only that cold path needs a shared import owner.
-    if (fs.existsSync(paths.root)) return initialize();
-    return require("./catalog-lock").withCatalogLock(
-      path.join(path.dirname(paths.root), ".storage-" + entry.gameId + ".lock"), initialize);
+    if (fs.existsSync(path.join(paths.root, "storage.json"))) return initialize();
+    return withStorageLock(userDataDir, entry.gameId, initialize);
   })();
   pending.set(paths.root, work);
   try { return await work; } finally { if (pending.get(paths.root) === work) pending.delete(paths.root); }
 }
 
-module.exports = { storagePaths, prepareStorage };
+module.exports = { applicationRoot, withStorageLock, storagePaths, prepareStorage };

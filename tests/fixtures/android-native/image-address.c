@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdint.h>
@@ -12,6 +13,7 @@ int main(int argc,char **argv) {
     assert(argc==3);
     void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if(!core){fprintf(stderr,"%s\n",dlerror());return 1;}
+    configure_startup(core,argc,argv);
     int (*address)(const void *,Dl_info *)=dlsym(core,"klb_dladdr");
     void *(*lookup)(const char *)=dlsym(core,"kl_shim_lookup");
     void *(*load)(const char *,int)=dlsym(core,"klb_dlopen");

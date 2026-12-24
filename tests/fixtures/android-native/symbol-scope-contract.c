@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>
@@ -5,6 +6,7 @@
 #include <string.h>
 int main(int argc,char **argv){
  assert(argc==6);void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!core){fprintf(stderr,"%s\n",dlerror());return 2;}
+ configure_startup(core,argc,argv);
  void *(*load)(const char *)=dlsym(core,"kl_load");void (*publish)(const char *,void *)=dlsym(core,"kl_register_image");
  void *(*symbol)(void *,const char *)=dlsym(core,"kl_sym");void *(*open_guest)(const char *,int)=dlsym(core,"klb_dlopen");
  void *(*lookup)(void *,const char *)=dlsym(core,"klb_dlsym");int (*set_sdk)(unsigned)=dlsym(core,"klj_library_set_target_sdk");

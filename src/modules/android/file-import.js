@@ -3,7 +3,6 @@ const { pipeline } = require("node:stream/promises");
 const { Transform } = require("node:stream");
 const { getUiServices } = require("../shared/ui-services");
 const Writable = require("../shared/writable-input");
-const { prepareStorage, storagePaths } = require("./storage");
 
 const LIMITS = Object.freeze({ files: 128, fileBytes: 1024 ** 3, totalBytes: 4 * 1024 ** 3 });
 const pending = new Set();
@@ -54,8 +53,9 @@ async function publish(staged, directory, name) {
   throw new Error("Too many files share this name in the imports folder.");
 }
 
-async function importFiles(entry, payload = {}, context = {}) {
-  const paths = storagePaths(context.userDataDir, entry?.gameId);
+async function importFiles(entry, payload = {}, context = {}, provider) {
+  const storage = provider ? require("./provider-storage") : require("./storage");
+  const paths = storage.storagePaths(context.userDataDir, entry?.gameId, provider);
   assertIdle(context);
   if (pending.has(paths.root)) throw new Error("Files are already being imported for this application.");
   pending.add(paths.root);
@@ -85,7 +85,7 @@ async function importFiles(entry, payload = {}, context = {}) {
       if ((bytes += stat.size) > LIMITS.totalBytes) throw new Error("Select at most 4 GiB of files per import.");
       items.push({ file, stat });
     }
-    await prepareStorage(entry, context.userDataDir, { signal: context.signal });
+    await storage.prepareStorage(entry, context.userDataDir, { signal: context.signal, provider });
     assertIdle(context);
     const imports = path.join(paths.filesRoot, "imports");
     Writable.assertOwnDirectory(context.userDataDir, imports);

@@ -131,6 +131,21 @@ function sourceFilesPresent(root, names) {
 }
 
 async function retainSource(userDataDir, packageName, signal) {
+  try { return await retainPreparedSource(userDataDir, packageName, signal); }
+  catch (error) {
+    const record = error.installedRecord;
+    if (error.code !== "ANDROID_APK_SOURCE_MISSING" || record?.scope !== "caller" ||
+        record.packageName !== packageName || record.sourceNames.length !== 1) throw error;
+    signal?.throwIfAborted();
+    // Package retention keeps the original download while its digest is installed.
+    // A subsequent prepare publishes a fresh generation under the same UID.
+    const file = require("./google/packages").resolveInstalledApk(userDataDir, record);
+    if (!file) throw error;
+    return { record, root: path.dirname(file), sources: [file], recovered: true, release() {} };
+  }
+}
+
+async function retainPreparedSource(userDataDir, packageName, signal) {
   const selected = read(userDataDir).packages.find(item => item.packageName === packageName);
   if (!selected) throw notInstalled(packageName);
   const directory = Storage.storagePaths(userDataDir, storageId(selected)).preparedRoot;
@@ -170,13 +185,14 @@ async function retainSource(userDataDir, packageName, signal) {
 
 // Discovery may omit an unavailable installation, but never removes its UID,
 // private data or another source generation published by a concurrent owner.
-async function retainDiscoveredSource(userDataDir, item, signal, required = false) {
+async function retainDiscoveredSource(userDataDir, item, signal, policy = "retire") {
   try { return await retainSource(userDataDir, item.packageName, signal); }
   catch (error) {
-    if (required) throw error;
+    if (policy === "required") throw error;
     if (error.code === "ANDROID_PACKAGE_NOT_INSTALLED" && error.packageName === item.packageName &&
         !read(userDataDir).packages.some(record => record.packageName === item.packageName)) return null;
     if (error.code !== "ANDROID_APK_SOURCE_MISSING" || error.installedRecord?.packageName !== item.packageName) throw error;
+    if (policy === "preserve") return null;
     const missing = error.installedRecord, directory = Storage.storagePaths(userDataDir, storageId(missing)).preparedRoot;
     const retire = () => mutate(userDataDir, catalog => {
       signal?.throwIfAborted();
@@ -194,7 +210,7 @@ async function retainDiscoveredSource(userDataDir, item, signal, required = fals
   }
 }
 
-function savePrepared(userDataDir, prepared, processName, enabled = true, applicationId = null) {
+function savePrepared(userDataDir, prepared, processName, enabled = true, applicationId = null, recovered = null) {
   const packageName = prepared.metadata.packageName;
   const current = read(userDataDir), stored = current.packages.find(item => item.packageName === packageName);
   const selectedProcess = processName || prepared.metadata.applicationProcessName || packageName;
@@ -208,7 +224,11 @@ function savePrepared(userDataDir, prepared, processName, enabled = true, applic
       stored.versionCode === (prepared.metadata.versionCode || 0) && JSON.stringify(stored.sourceNames) === JSON.stringify(sourceNames))
     return { ...stored, uid: current.identities[packageName] };
   return mutate(userDataDir, catalog => {
-    const uid = identity(catalog, packageName), previous = catalog.packages.find(item => item.packageName === packageName);
+    const previous = catalog.packages.find(item => item.packageName === packageName);
+    if (recovered && (previous?.scope !== recovered.scope || previous.apkSha256 !== recovered.apkSha256 ||
+        previous.enabled !== recovered.enabled || previous.processName !== recovered.processName))
+      throw new Error("The Android service package changed during recovery.");
+    const uid = identity(catalog, packageName);
     if(applicationId&&previous?.scope==="caller")return {...previous,uid};
     const now = Date.now(), record = { packageName, preparedKey: prepared.key, preparedGeneration,
       sourceNames, processName: selectedProcess, processes,
@@ -272,8 +292,11 @@ async function prepareInstalled(entry, game, context, payload, java, dependencie
         Storage.storagePaths(context.userDataDir, entry.gameId), true));
     const preparePackage = async item => {
       context.signal?.throwIfAborted();
-      const source = await retainDiscoveredSource(context.userDataDir, item, context.signal,
-        google.enabled && Google.isGooglePackage(item.packageName));
+      // The profile account service discovers authenticators even for offline
+      // games. Only an explicit Google launch requires their APKs.
+      const policy = google.enabled && Google.isGooglePackage(item.packageName)
+        ? (dependencies.discoverAuthenticators ? "preserve" : "required") : "retire";
+      const source = await retainDiscoveredSource(context.userDataDir, item, context.signal, policy);
       if (!source) {
         unavailablePackages.push(item.packageName);
         context.logger?.warn?.("[android] Installed APK is unavailable: " + item.packageName);
@@ -283,10 +306,14 @@ async function prepareInstalled(entry, game, context, payload, java, dependencie
       const serviceEntry = { gameId: codeId(item.packageName), gamePath: source.sources.length === 1 ? source.sources[0] : source.root, name: item.packageName,
         ...(source.sources.length > 1 ? { moduleData: { packageSet: true } } : {}) };
       const prepared = await (dependencies.prepare || Preparation.prepareApk)(serviceEntry, { userDataDir: context.userDataDir,
-        payload, java, signal: context.signal, onToolProcessSpawn: context.onToolProcessSpawn, requireLauncher: false, retain: true });
+        payload, java, execution: dependencies.execution ?? game.execution ?? "jvm", signal: context.signal,
+        onToolProcessSpawn: context.onToolProcessSpawn, requireLauncher: false, retain: true });
       releases.push(await (dependencies.retain || Preparation.retainPrepared)(prepared));
       if (prepared.metadata.packageName !== item.packageName) throw new Error("The installed Android service identity changed.");
-      const record = await savePrepared(context.userDataDir, prepared, item.processName, item.enabled);
+      if (source.recovered && prepared.apkSha256 !== source.record.apkSha256)
+        throw new Error("The cached Android service APK changed during recovery.");
+      const record = await savePrepared(context.userDataDir, prepared, source.record.processName, source.record.enabled,
+        null, source.recovered ? source.record : null);
       const storage = await (dependencies.storage || Storage.prepareStorage)({ gameId: dataId(item.packageName, entry.gameId) }, context.userDataDir,
         { signal: context.signal, payloadRoot: payload.root });
       // Discovery is complete; the supervisor starts only demanded processes.

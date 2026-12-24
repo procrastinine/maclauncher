@@ -33,24 +33,31 @@ function folderFiles(directory) {
   return files.sort();
 }
 
-function directFiles(input) {
+function manifestBytes(file) {
+  return withApk(file, archive => archive.read("AndroidManifest.xml", Manifest.LIMITS.bytes));
+}
+
+function directFiles(input, inspected) {
   const stat = fs.lstatSync(input);
   if (stat.isSymbolicLink()) throw new Error("Linked Android package inputs are unsupported.");
   if (stat.isDirectory()) return folderFiles(input);
-  regular(input);
+  if (!stat.isFile()) throw new Error("Android packages must be regular files.");
   if (!/\.apk$/i.test(input)) return null;
-  const metadata = inspectApk(input);
+  // Only the manifest determines split membership. Leave DEX and native
+  // library inspection to the selected packages, even in a folder of games.
+  const metadata = inspected ?? Manifest.parseBinaryManifest(manifestBytes(input));
   const required = metadata.split || metadata.requiresSplitInstallation || metadata.requiredSplits.length;
   let siblings;
   try { siblings = folderFiles(path.dirname(input)); }
   catch (error) { if (required) throw error; return [input]; }
-  const matching = [];
+  const matching = [], selected = path.resolve(input);
   for (const file of siblings) {
     try {
-      const m = inspectApk(file);
+      const primary = path.resolve(file) === selected;
+      const m = primary ? metadata : Manifest.parseBinaryManifest(manifestBytes(file));
       if (m.packageName === metadata.packageName && m.versionCode === metadata.versionCode &&
           m.versionCodeMajor === metadata.versionCodeMajor &&
-          (metadata.split || m.split || path.resolve(file) === path.resolve(input))) matching.push({ file, metadata: m });
+          (metadata.split || m.split || primary)) matching.push({ file, metadata: m });
     }
     catch { /* Unrelated invalid files do not become part of a selected APK. */ }
   }
@@ -108,8 +115,8 @@ function plan(records, { verified = false, profile = {}, requireLauncher = true,
     active.delete(item); done.add(item); if (item !== base) ordered.push(item);
   }
   for (const item of [base, ...selected.filter(item => item !== base).sort((a, b) => a.metadata.split.localeCompare(b.metadata.split))]) visit(item);
-  const inspected = ordered.length === 1 ? base.metadata : { ...Manifest.parseBinaryManifestSet(ordered.map(item =>
-    withApk(item.file, archive => archive.read("AndroidManifest.xml", Manifest.LIMITS.bytes)))), libraries: base.metadata.libraries };
+  const inspected = ordered.length === 1 ? base.metadata : {
+    ...Manifest.parseBinaryManifestSet(ordered.map(item => manifestBytes(item.file))), libraries: base.metadata.libraries };
   const metadata = { ...inspected, nativeAbi, splitApks: ordered.map(item => item.metadata.split),
     architectures: [...new Set(ordered.flatMap(item => item.metadata.architectures))].sort(),
     requiredGlEsVersion: Math.max(0, ...ordered.map(item => item.metadata.requiredGlEsVersion || 0)),

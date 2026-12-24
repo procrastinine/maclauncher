@@ -7,8 +7,10 @@ const { hasFineChangeTime } = require("../shared/file-time");
 // ctime also detects same-size edits whose original mtime was restored.
 const identity = stat => [stat.dev, stat.ino, stat.size, stat.mode, stat.mtimeNs, stat.ctimeNs].join(":");
 const reusable = (stat, value) => hasFineChangeTime(stat) && value?.identity === identity(stat);
-function open(root) {
-  const file = path.join(root, ".preparation-digests.json");
+function open(root, execution = "jvm") {
+  // ART reads assets from the APK. Its smaller working set must not evict
+  // thousands of verified JVM files when switching engines and back.
+  const file = path.join(root, execution === "art" ? ".preparation-digests-art.json" : ".preparation-digests.json");
   let previous = {};
   try {
     const stat = fs.lstatSync(file);

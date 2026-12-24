@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -63,6 +64,7 @@ extern const uint8_t inline_state_begin[],inline_state_end[];
 struct state {uint64_t registers[32];uint8_t vectors[512];uint64_t flags[3],before,after;};
 int main(int argc,char **argv){
     assert(argc==3||argc==4);void *lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!lib){puts(dlerror());return 1;}
+    configure_startup(lib,argc,argv);
     int (*configure)(const char *)=dlsym(lib,"klj_process_ids_configure");assert(configure&&configure(argv[2])>0);
     void (*enter)(void)=dlsym(lib,"kl_thread_init");assert(enter);enter();
     const uint64_t *slot=dlsym(lib,"klj_inline_call_slot_offset");assert(slot);

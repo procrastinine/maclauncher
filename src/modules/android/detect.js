@@ -2,7 +2,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { inspectApk } = require("./apk");
 const Package = require("./package-set");
-const Abi = require("./provider-native-abi");
+const Abi = require("./native-abi");
 
 function result(file, metadata, packageSet = false) {
   return { gameType: "scripted", engine: "android", gamePath: file,
@@ -19,14 +19,14 @@ function detectGame(context) {
   const file = context?.inputPath;
   if (typeof file !== "string" || !path.isAbsolute(file)) return null;
   try {
-    const profile = Abi.installedProfile();
+    const profile = Abi.inputProfile;
     if (fs.lstatSync(file).isDirectory()) {
       const selected = Package.inspectFiles(Package.directFiles(file), { profile, inspection: true });
       return result(selected.base.file, selected.metadata, true);
     }
     if (!/\.apk$/i.test(file)) return null;
     const metadata = inspectApk(file, { nativeArchitectures: Abi.supported(profile) });
-    const files = Package.directFiles(file);
+    const files = Package.directFiles(file, metadata);
     if (files.length > 1 || metadata.split || metadata.requiresSplitInstallation || metadata.requiredSplits.length) {
       const selected = Package.inspectFiles(files, { profile, inspection: true });
       return result(selected.base.file, selected.metadata, true);
@@ -38,7 +38,7 @@ function detectGame(context) {
 async function detectGameAsync(context) {
   const file = context?.inputPath;
   if (typeof file !== "string" || !path.isAbsolute(file) || !Package.ARCHIVES.test(file)) return detectGame(context);
-  try { return result(file, (await Package.inspectInput(file, { profile: Abi.installedProfile(), inspection: true })).metadata, true); } catch { return null; }
+  try { return result(file, (await Package.inspectInput(file, { profile: Abi.inputProfile, inspection: true })).metadata, true); } catch { return null; }
 }
 
 module.exports = { detectGame, detectGameAsync };

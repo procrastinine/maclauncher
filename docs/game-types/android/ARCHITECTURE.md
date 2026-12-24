@@ -149,6 +149,10 @@ MacLauncher's backend prepares an application and then starts a separate Java
 process to run it. The launcher's Electron renderer never runs application code
 and never performs blocking conversion or native compilation. Prepared
 application code is cached apart from persistent application data.
+Each engine keeps its own file verification index for the current preparation.
+Switching to ART preserves the JVM index for extracted assets. Independent
+files are extracted and verified with up to four concurrent operations.
+The resulting file list retains APK order.
 
 To inspect an APK, MacLauncher reads the declaration, namespace, resource-map
 and character-data chunks of its binary XML using Android's resource layouts.
@@ -165,6 +169,9 @@ applications, whereas original imports and writable application data always keep
 their own storage. Compact hints point to candidate files that may match. Before anything
 is shared, the exact content and file mode are verified while the package
 preparation locks are held, and candidates that are busy or stale are skipped.
+An update keeps the installed files available until the package catalog
+switches to the new version. It skips sharing with the previous version of the
+same engine unless an active reader still uses that version.
 Mach-O libraries are not shared and keep separate files, so that their
 loader-relative dependency resolution keeps working. When a retired preparation
 is removed, files that another active preparation links to stay in place.
@@ -195,6 +202,10 @@ published. Google service packages that are selected for a launch keep their
 installation record and report the missing source files instead.
 
 ### Split APKs
+
+When opening a single APK, the launcher reads neighboring APK manifests to
+find splits with the same package name and version. It inspects bytecode and
+native libraries only in the matching package set.
 
 Feature split APKs are parsed together with the base APK by Android's original
 cluster parser, so the parse includes their activities, aliases, services,
@@ -301,6 +312,12 @@ dequeued and released. The mapping keeps native addresses and the existing
 allocators, and foreign-memory scopes that already exist keep their original
 lifetime. Framework calls and converted DEX calls both go through the same NIO
 portability boundary.
+
+The JVM maps Android NIO buffer access to the JDK's own backing storage.
+Native and converted code use the same element width and position for
+typed buffers and slices. Direct addresses describe accessible native
+storage. Heap buffers expose the backing array and its byte offset only
+when the buffer permits array access.
 
 ## Processes and identity
 
@@ -415,6 +432,16 @@ Rust and C++ code that registers its services, so they keep the original AIDL
 descriptors. While a process uses a service, it holds its authenticated
 connection and a controller lease; releasing them ends that enrollment, and the
 supervisor can then stop a helper that is no longer used.
+
+The foreground JVM window needs Settings and application locales. When the
+launcher starts that process it can start the shared system directory alongside
+JVM initialization. The game receives its authenticated connection only after
+its Android identity is verified and it requests the directory. If it exits during
+startup the launcher releases the pending lease. If the system service owner
+exits unexpectedly before connection, both engines allow one fresh start
+under the profile lock within the same deadline. The launcher verifies the
+new owner before enrollment. KeyStore, account services and background APK
+processes start on their own requests.
 
 Under ART, composition keeps only the system services it actually uses. Its
 Binder, presenter, linker and original graphics services initialize together
@@ -603,6 +630,15 @@ output. Up navigation goes through the same task manager and keeps the original
 destination Intent, caller result and launch mode: a reusable parent receives a
 new Intent, and a standard parent goes through ordinary Activity creation and
 replacement.
+
+The initial Activity receives the top-resumed callback after it resumes.
+Activity changes, platform dialogs and host sleep release that position before
+pausing the owner. The foreground Activity regains it on return.
+
+Activity, permission and PendingIntent results share a delivery path. A covered
+activity stays paused or stopped while its Android activity record holds the
+results. ActivityThread delivers them before the activity resumes. Closing the
+whole task discards results for activities being removed.
 
 When a service in another process is bound or an Activity is launched there, the
 request waits on the destination's asynchronous readiness future until that
@@ -873,7 +909,10 @@ Orientation requests from Activities follow one output policy. The JVM applies
 it through its native window session, whereas ART selects an actual native
 window mode through the original SurfaceComposerClient and Composer3 interfaces,
 and in both cases a shared Mac placement routine fits each orientation to the
-screen. Each rendered buffer commits the display dimensions and the pointer
+screen. When a covering Activity changes the orientation, an Activity with
+unspecified orientation recovers its previous window orientation on return.
+An explicit request from the returning Activity takes precedence.
+Each rendered buffer commits the display dimensions and the pointer
 coordinate range together, and pointer positions are mapped from Mac window
 points into the Android display size committed this way. Window selection and
 local coordinates use the original ViewRoot's screen frame, and Android applies
@@ -897,6 +936,11 @@ display interval of the real screen has passed. Native input and Canvas frame
 publication can therefore progress while animations keep the original queue
 busy, and callback execution, message order, barriers, native descriptor events
 and idle handlers stay under the control of Android's original Looper.
+
+A game can draw and post a software Surface from a worker thread. Each
+layer retains its latest pixels under the scene lock. The next display
+callback composes those layers on the window thread, and a newer post
+can replace a pending image from the same layer before that callback.
 
 ### Window shutdown
 
@@ -942,6 +986,24 @@ bottom-left GLES images. Canvas changes are redrawn over a completed GPU
 snapshot of the native image, which lets text and controls update independently
 of the game's frame rate. These redraws use the same size-limited image pool and
 common graphics presenter, and an empty overlay adds no native image copy.
+Vulkan queues submit frames without attaching the driver thread to Java.
+An attached caller can receive a Java exception. Errors on a detached queue
+reach the Android process log.
+
+The JVM and ART GLES adapters use ANGLE's original compile result. When
+an application checks a failed fragment shader and every compiler error
+reports missing float precision, the adapter retries with a high precision
+float default. The original source remains available to the application.
+If the retry fails, the application receives the original diagnostics.
+Other shaders compile without additional synchronization.
+
+On a display surface, a zero EGL presentation timestamp replaces any
+previous target with immediate presentation. Nonzero timestamps use the
+shared presenter's timing and rejection rules.
+The JVM delivers asynchronous PixelCopy and composition results on daemon
+threads owned by the corresponding producer. Metal and dispatch callbacks
+transfer the completed buffers without attaching system workqueue threads
+to Java. Queued copies retain their request and memory limits until delivery.
 Audio, video, image storage and JNI references stay with the code that
 originally holds them throughout asynchronous work and shutdown.
 
@@ -1010,6 +1072,24 @@ application redirects or closes its standard streams. The native presentation
 service's own log keeps a startup segment and two recent segments.
 
 ### Surfaces, buffers and video
+
+On the JVM, native library lookup checks the dedicated graphics, sound,
+media and XR providers before reusing a library registered by Java. Ordinary
+game libraries retain their own native handles. For applications declaring
+VR-only mode or OpenXR access with Oculus VR focus handling, automatic
+selection keeps ANGLE Metal for projection. An explicit backend choice still
+applies. The selected driver determines the available OpenGL ES version.
+
+OpenXR and OVRPlugin use the active ANGLE context for their first swapchain
+texture allocations. The desktop projection compositor uses the eye texture's
+Metal device for synchronization in both directions. A retained native
+SurfaceView displays the projected image at its existing position among the
+Android layers. UI above that layer remains visible. Releasing the window or
+ending projection restores ordinary composition.
+
+Desktop projection uses keyboard and mouse input while the application has
+focus. The OpenXR stage origin is at floor level and the local origin is at
+the initial eye height of 1.6 metres.
 
 PixelCopy reads a surface as it was submitted, before effects and scaling, even
 when its producer is idle. Native drawables, EGL window buffers, projection
@@ -1392,9 +1472,11 @@ snapshot delivery. The JVM calls the physical WebKit layer directly, while ART
 carries the same typed requests and callbacks to its Mac window thread.
 Notifications that return nothing stay in order on the Android window queue
 without making the shared physical window thread wait for that queue. Resource
-bytes, navigation decisions and JavaScript interface results keep their
-synchronous replies and reentrant client calls, and during reentrant calls the
-window thread stays in charge of the browser.
+bytes and navigation decisions keep their synchronous replies. Each WebView
+dispatches calls to registered JavaScript interfaces in order on a private
+Android handler thread. JavaScript waits for each result while the window
+thread can still service browser requests. Destroying the view cancels pending
+prompts and stops its handler thread.
 
 Under ART, the WebView reader keeps native transport state separate from Android
 callback references. An explicit session close joins the reader and releases
@@ -1402,6 +1484,24 @@ those references on the Android thread. When the native process is torn down, it
 signals shutdown without waiting under the loader lock, and the platform DSO
 stays mapped for the life of the process while the reader releases its
 descriptors.
+
+WebView redraw requests follow the Android window and view hierarchy. Requests
+made during a capture remain pending even if WebKit discards the old drawable
+during a resize. A frame completes the visual-state callbacks that were pending
+when capture began. An attached invisible view can request its first frame and
+become visible from that callback.
+
+The Android compositor receives WebKit snapshots. Where WebKit exposes
+separate drawing controls, the provider keeps page layers and 2D canvas
+painting in the process that produces the bitmap. This avoids waiting for a
+remote drawing buffer during window changes. WebGL and media retain their
+WebKit settings.
+
+The ART platform library includes the browser transport. A separately built
+`libart-webkit.so` can replace that transport when supplied by the runtime.
+It registers the browser JNI methods on load so both directions of the
+connection use the same transport. The presenter writes snapshots in the
+framework bitmap layout, RGBA on ART and BGRA on the JVM.
 
 Browser storage belongs to the enrolled application, and the launcher provides
 each process's storage capability and the path of the provider's runtime

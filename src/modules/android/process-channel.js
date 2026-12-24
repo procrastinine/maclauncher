@@ -110,18 +110,19 @@ function helperCommand(helper, args, descriptor, { maximumOutput = 16384, signal
     if(signal?.aborted)return reject(signal.reason);
     // Borrow the numeric FD. Passing its stream would transfer Node's reader.
     const child = spawn(helper, args, { stdio: ["ignore", "pipe", "pipe", descriptor ?? "ignore"] });
-    let output = "", detail = "", overflow = false;
+    let output = "", detail = "", overflow = false, timedOut = false;
     const abort=()=>child.kill("SIGKILL");signal?.addEventListener("abort",abort,{once:true});
-    const timer = setTimeout(() => child.kill("SIGKILL"), 5000); timer.unref();
+    const timer = setTimeout(() => { timedOut = child.kill("SIGKILL"); }, 5000); timer.unref();
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); };
     child.stdout.on("data", value => { output += value; if (output.length > maximumOutput) { overflow = true; child.kill("SIGKILL"); } });
     child.stderr.on("data", value => { detail = (detail + value).slice(-4096); });
-    child.once("error", error => { clearTimeout(timer);signal?.removeEventListener("abort",abort);reject(error); });
+    child.once("error", error => { cleanup(); reject(signal?.aborted ? signal.reason : error); });
     // The process can exit before Node has drained its response pipe.
-    child.once("close", (code, signal) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort",abort);
-      if(signal?.aborted)return reject(signal.reason);
-      if (code !== 0 || overflow) return reject(Error("Android process identity failed: " + (detail.trim() || signal || code)));
+    child.once("close", (code, exitSignal) => {
+      cleanup();
+      if (signal?.aborted) return reject(signal.reason);
+      if (timedOut) return reject(Object.assign(Error("Android process identity timed out."), { code: "ETIMEDOUT" }));
+      if (code !== 0 || overflow) return reject(Error("Android process identity failed: " + (detail.trim() || exitSignal || code)));
       try { resolve(JSON.parse(output)); } catch (error) { reject(error); }
     });
   });

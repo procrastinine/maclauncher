@@ -1,6 +1,56 @@
+import {ChildProcess} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+
 const retirements = new WeakMap();
+const applicationGroups = new WeakMap();
 
 export const processRunning = child => child && child.pid && child.exitCode == null && child.signalCode == null;
+
+// A native fork can outlive its JVM or ART leader with the application's
+// Binder sockets, log pipes and writable files still open. Start retirement at
+// the leader's exit, while the detached group is still ours. Never look up a
+// group again once it has disappeared or signal a saved PID on a later close.
+export function ownApplicationGroup(child, {detached = true, graceMs = 1500, killMs = 1500} = {}) {
+  if (!detached || !(child instanceof ChildProcess) || !(child.pid > 1) || applicationGroups.has(child)) return;
+  const group = {pending:false};
+  applicationGroups.set(child, group);
+  const pid = child.pid;
+  let denied;
+  const signal = value => {
+    try { process.kill(-pid, value); return true; }
+    catch (error) {
+      if (error.code === 'ESRCH') return false;
+      // Darwin can retain the group briefly with only zombie members.
+      // No member can receive the signal then, so killpg returns EPERM.
+      // Probe for disappearance within the existing grace period. A
+      // persistent denial still blocks release and must not escalate.
+      if (error.code === 'EPERM') { denied ??= error; return true; }
+      throw error;
+    }
+  };
+  async function drain() {
+    for (const [value,timeout] of [['SIGTERM',graceMs],['SIGKILL',killMs]]) {
+      if (!signal(value)) return;
+      const deadline = performance.now() + timeout;
+      for (;;) {
+        if (!signal(0)) return;
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) break;
+        await delay(Math.min(remaining,25));
+      }
+      if (denied) throw denied;
+    }
+    throw Object.assign(Error('Android application descendants did not exit.'), {pid});
+  }
+  const finish = () => {
+    group.pending = true;
+    group.done = drain().then(() => { group.pending = false; });
+    // stopProcess reports a failed retirement to the resource owner.
+    group.done.catch(() => {});
+  };
+  if (processRunning(child)) child.prependOnceListener('exit', finish);
+  else finish();
+}
 
 /** Optional observation retains the original operation and rejection. */
 export function observeRetirement(phase, operation, observer) {
@@ -45,15 +95,16 @@ function signalProcess(child, signal, group) {
 /** Runtime files and descriptors outlive every process that can write them.
  * A successful kill request alone does not establish process retirement. */
 export function stopProcess(child, { graceMs = 2000, killMs = 2000, initialSignal = 'SIGTERM', group = true } = {}) {
-  if (!processRunning(child)) return Promise.resolve();
+  if (!processRunning(child)) return applicationGroups.get(child)?.done ?? Promise.resolve();
   const existing = retirements.get(child);
   if (existing) return existing;
   const retired = (async () => {
     let failure = initialSignal ? signalProcess(child, initialSignal, group) : undefined;
-    if (await waitForExit(child, graceMs)) return;
+    if (await waitForExit(child, graceMs)) return applicationGroups.get(child)?.done;
     failure = signalProcess(child, 'SIGKILL', group) || failure;
     if (!await waitForExit(child, killMs)) throw Object.assign(
       Error('Android process did not exit.', failure ? {cause: failure} : undefined), {pid: child.pid});
+    return applicationGroups.get(child)?.done;
   })();
   retirements.set(child, retired);
   return retired;
@@ -75,6 +126,6 @@ export async function stopProcesses(children, options) {
 
 /** Failed signaling is not permission to release files still in use. */
 export function requireRetired(children) {
-  const pids = [...new Set(children)].filter(processRunning).map(child => child.pid);
+  const pids = [...new Set(children)].filter(child => processRunning(child) || applicationGroups.get(child)?.pending).map(child => child.pid);
   if (pids.length) throw Object.assign(Error('Android processes are still running.'), {pids});
 }

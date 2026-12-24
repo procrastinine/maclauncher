@@ -359,8 +359,8 @@ Android games draw OpenGL ES through ANGLE, so these variables apply to them. Th
 
 | Variable | Effect | Launcher value |
 | --- | --- | --- |
-| `ANGLE_FEATURE_OVERRIDES_ENABLED` | ANGLE features to turn on, separated by commas. |  |
-| `ANGLE_FEATURE_OVERRIDES_DISABLED` | ANGLE features to turn off, separated by commas. |  |
+| `ANGLE_FEATURE_OVERRIDES_ENABLED` | Enables ANGLE features listed by name and separated by colons. |  |
+| `ANGLE_FEATURE_OVERRIDES_DISABLED` | Disables ANGLE features listed by name and separated by colons. |  |
 | `MTL_HUD_ENABLED` | 1 shows the Metal Performance HUD with the Metal backend. |  |
 
 | Locked | Reason |

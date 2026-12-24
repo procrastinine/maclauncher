@@ -1,16 +1,18 @@
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
-const { cloneOrCopy } = require("../shared/copy-file");
+const { fileHash, copyOriginal } = require("./package-files");
+const { inputProfile } = require("./native-abi");
 const Writable = require("../shared/writable-input");
-const Package = require("./provider-package-set");
+const Package = require("./package-set");
+const { applicationRoot, withStorageLock } = require("./storage");
 const PROVIDERS = new Set(["macapk", "aim"]);
 
 function storagePaths(userDataDir, gameId, provider = "macapk") {
-  if (!path.isAbsolute(userDataDir || "") || !/^[\w-]{1,128}$/.test(gameId || "") || !PROVIDERS.has(provider))
+  if (!PROVIDERS.has(provider))
     throw new Error("Android storage requires a saved game and runtime selection.");
-  const gameRoot = path.join(userDataDir, "android", "apps", gameId), root = path.join(gameRoot, "providers", provider);
+  const gameRoot = applicationRoot(userDataDir, gameId), root = path.join(gameRoot, "providers", provider);
   const home = path.join(root, "home"), cacheRoot = path.join(root, "cache"), androidRoot = path.join(root, "android");
   return { gameRoot, root, providerRoot: root, provider, androidRoot, dataRoot: androidRoot, home,
-    filesRoot: path.join(home, "Downloads", "imports"), cacheRoot, temporary: path.join(cacheRoot, "tmp"),
+    filesRoot: path.join(home, "Downloads"), cacheRoot, temporary: path.join(cacheRoot, "tmp"),
     runtimeRoot: path.join(root, "runtime"), packagesRoot: path.join(gameRoot, "packages"),
     legacyDataRoot: path.join(gameRoot, "data"), logFile: path.join(root, "runtime.log") };
 }
@@ -18,6 +20,12 @@ function storagePaths(userDataDir, gameId, provider = "macapk") {
 async function prepareStorage(entry, userDataDir, { provider = "macapk", signal } = {}) {
   signal?.throwIfAborted();
   const paths = storagePaths(userDataDir, entry?.gameId, provider);
+  // A concurrent MacLauncher Android import publishes the whole game folder.
+  if (!fs.existsSync(paths.gameRoot)) {
+    await withStorageLock(userDataDir, entry.gameId,
+      () => Writable.assertOwnDirectory(userDataDir, paths.gameRoot));
+    signal?.throwIfAborted();
+  }
   for (const directory of [paths.root, paths.androidRoot, paths.home, paths.filesRoot, paths.cacheRoot, paths.temporary, paths.runtimeRoot, paths.packagesRoot])
     Writable.assertOwnDirectory(userDataDir, directory);
   for (const name of ["Documents", "Pictures", "Movies", "Music", "Desktop", "Library/Caches", "Library/Application Support"])
@@ -25,55 +33,36 @@ async function prepareStorage(entry, userDataDir, { provider = "macapk", signal 
   return paths;
 }
 
-const unchanged = (a, b) => ["dev", "ino", "size", "mtimeNs", "ctimeNs"].every(key => a[key] === b[key]);
 async function identity(file) {
   const stat = await fs.promises.lstat(file, { bigint: true });
   if (stat.isSymbolicLink() || !stat.isFile() && !stat.isDirectory()) throw new Error("Android inputs must be regular files or folders.");
   return [file, ...["dev", "ino", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]))];
 }
-async function inputIdentity(input) {
+async function packageInputs(input) {
   const values = [await identity(input)];
-  if (!Package.ARCHIVES.test(input)) for (const file of Package.directFiles(input)) values.push(await identity(file));
-  return crypto.createHash("sha256").update(JSON.stringify(values)).digest("hex");
+  const files = Package.ARCHIVES.test(input) ? [] : Package.directFiles(input);
+  for (const file of files) values.push(await identity(file));
+  return { files, key: crypto.createHash("sha256").update(JSON.stringify(values)).digest("hex") };
 }
-
-async function copyPackage(source, destination, signal) {
-  const input = await fs.promises.open(source, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-  try {
-    const before = await input.stat({ bigint: true });
-    if (!before.isFile()) throw new Error("Android packages must be regular files.");
-    const hash = crypto.createHash("sha256"); let bytes = 0;
-    for await (const chunk of input.createReadStream({ autoClose: false })) {
-      signal?.throwIfAborted(); bytes += chunk.length;
-      if (BigInt(bytes) > before.size) throw new Error("An Android package changed during import.");
-      hash.update(chunk);
-    }
-    const sha256 = hash.digest("hex");
-    // APFS shares the immutable blocks with the imported package. Each
-    // provider reads this same store; writes create private blocks.
-    await cloneOrCopy(source, destination, { signal, exclusive: true });
-    await fs.promises.chmod(destination, 0o400);
-    const copied = crypto.createHash("sha256");
-    for await (const chunk of fs.createReadStream(destination)) { signal?.throwIfAborted(); copied.update(chunk); }
-    if (copied.digest("hex") !== sha256) throw new Error("An Android package changed during import.");
-    if (!unchanged(before, await input.stat({ bigint: true })) || BigInt(bytes) !== before.size || !unchanged(before, await fs.promises.lstat(source, { bigint: true })))
-      throw new Error("An Android package changed during import.");
-    return { sha256, bytes };
-  } finally { await input.close(); }
-}
+async function inputIdentity(input) { return (await packageInputs(input)).key; }
 
 async function preparePackages(entry, context, storage) {
   const input = entry.gamePath, signal = context.signal;
   if (!path.isAbsolute(input || "")) throw new Error("The Android package path is missing.");
-  const key = await inputIdentity(input), destination = path.join(storage.packagesRoot, key), marker = path.join(destination, "packages.json");
+  const { key, files: direct } = await packageInputs(input);
+  const destination = path.join(storage.packagesRoot, key), marker = path.join(destination, "packages.json");
   Writable.assertOwnDirectory(context.userDataDir, storage.packagesRoot);
-  async function readPrepared() {
+  async function readRecord() {
     Writable.assertOwnDirectory(storage.packagesRoot, destination, { create: false });
     const stat = await fs.promises.lstat(marker);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 131072) throw new Error("The installed Android package record is invalid.");
     const record = JSON.parse(await fs.promises.readFile(marker, "utf8"));
     if (record.schemaVersion !== 1 || record.key !== key || !Array.isArray(record.files) || !record.files.length || record.files.length > 64)
       throw new Error("The installed Android package record is invalid.");
+    return record;
+  }
+  async function readPrepared() {
+    const record = await readRecord();
     const files = [];
     for (const item of record.files) {
       if (typeof item.name !== "string" || path.basename(item.name) !== item.name || !/^(?:base|split_[^/]+)\.apk$/.test(item.name))
@@ -82,27 +71,51 @@ async function preparePackages(entry, context, storage) {
       if (!current.isFile() || current.isSymbolicLink() || current.size !== item.bytes) throw new Error("An installed Android package is unavailable.");
       files.push(file);
     }
-    return { ...Package.inspectFiles(files), root: destination, key, apks: files };
+    return { ...Package.inspectFiles(files, { profile: inputProfile }), root: destination, key, apks: files };
   }
   try { return await readPrepared(); } catch (error) { if (error.code !== "ENOENT") throw error; }
   const staging = await fs.promises.mkdtemp(path.join(storage.packagesRoot, ".import-"));
   try {
     const archive = Package.ARCHIVES.test(input), unpacked = path.join(staging, "unpacked");
     if (archive) await fs.promises.mkdir(unpacked, { mode: 0o700 });
-    const files = archive ? (await Package.unpack(input, unpacked, signal)).map(item => item.file) : Package.directFiles(input);
-    const selected = Package.inspectFiles(files), records = [];
+    const files = archive ? (await Package.unpack(input, unpacked, signal)).map(item => item.file) : direct;
+    const selected = Package.inspectFiles(files, { profile: inputProfile }), records = [];
     for (const item of selected.selected) {
       signal?.throwIfAborted();
       const name = Package.installedName(item.metadata.split);
-      records.push({ name, ...await copyPackage(item.file, path.join(staging, name), signal) });
+      records.push({ name, ...await copyOriginal(item.file, path.join(staging, name), null, signal, { mode: 0o400 }) });
     }
     if (await inputIdentity(input) !== key) throw new Error("Android packages changed during preparation.");
     await fs.promises.rm(unpacked, { recursive: true, force: true });
-    Writable.atomicWrite(path.join(staging, "packages.json"), JSON.stringify({ schemaVersion: 1, key, files: records }) + "\n", { root: staging });
+    const record = { schemaVersion: 1, key, files: records };
+    const stagedMarker = path.join(staging, "packages.json");
+    Writable.atomicWrite(stagedMarker, JSON.stringify(record) + "\n", { root: staging });
     try { await fs.promises.rename(staging, destination); }
-    catch (error) { if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error; }
+    catch (error) {
+      if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
+      // Another importer may have published the set, or a cleanup may have
+      // removed individual files. Fill holes without replacing live inputs.
+      const checkRecord = async () => {
+        if (!require("node:util").isDeepStrictEqual(await readRecord(), record))
+          throw new Error("The installed Android package record does not match the selected APKs.");
+      };
+      try { await checkRecord(); } catch (failure) { if (failure.code !== "ENOENT") throw failure; }
+      for (const { name, sha256 } of records) {
+        signal?.throwIfAborted();
+        const target = path.join(destination, name);
+        try { await fs.promises.link(path.join(staging, name), target); }
+        catch (failure) {
+          if (failure.code !== "EEXIST") throw failure;
+          if (await fileHash(target, signal) !== sha256)
+            throw new Error("An installed Android package differs from its original.");
+        }
+      }
+      signal?.throwIfAborted();
+      try { await fs.promises.link(stagedMarker, marker); }
+      catch (failure) { if (failure.code !== "EEXIST") throw failure; await checkRecord(); }
+    }
     return await readPrepared();
   } finally { await fs.promises.rm(staging, { recursive: true, force: true }); }
 }
 
-module.exports = { storagePaths, prepareStorage, preparePackages, inputIdentity, copyPackage };
+module.exports = { storagePaths, prepareStorage, preparePackages, inputIdentity };

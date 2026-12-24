@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -25,6 +26,7 @@ static void *worker(void *argument){
 }
 int main(int argc,char **argv){
     assert(argc==4);void *runtime=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!runtime){puts(dlerror());return 2;}
+    configure_startup(runtime,argc,argv);
     int (*configure)(const char *)=dlsym(runtime,"klj_process_ids_configure");assert(configure&&configure(argv[3])>0);
     void *(*lookup)(const char *)=dlsym(runtime,"kl_shim_lookup");assert(lookup);
     void *(*load)(const char *,int)=lookup("dlopen"),*(*symbol)(void *,const char *)=lookup("dlsym");

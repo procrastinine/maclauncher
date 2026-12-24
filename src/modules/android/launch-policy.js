@@ -10,6 +10,12 @@ function networkBlocked(context = {}) {
   return context.runtimeSettings?.networkIsolation !== false || context.networkAllowed === false;
 }
 
+function packagePayload(payload, artSupplier) {
+  if (!artSupplier) return payload;
+  const arm32Version = artSupplier.manifest.android.architectures.includes("armeabi-v7a") ? 1 : 0;
+  return { ...payload, profile: { ...payload.profile, arm32Version } };
+}
+
 function platformServiceOptions({ context, payload, platformPayload = payload, java }) {
   if ((payload.profile?.processIdentityVersion ?? 0) !== (platformPayload.profile?.processIdentityVersion ?? 0))
     throw new Error("The Android application and platform runtime use incompatible process identities.");
@@ -49,4 +55,39 @@ function serviceOptions({ context, payload, platformPayload = payload, java, ins
   };
 }
 
-module.exports = { execution, networkBlocked, serviceOptions, platformServiceOptions, resolvePlatformRuntime };
+/** Keep the game and its service APKs on one engine and ABI profile. Each
+ * engine starts service preparation as soon as its own runtime is ready. */
+async function preparePackages({ entry, context, payload, java, timing, engine }, dependencies = {}) {
+  const Preparation = require("./prepare");
+  const prepared = await timing.measure("package", () => (dependencies.prepare || Preparation.prepareApk)(entry, {
+    userDataDir: context.userDataDir, payload, java, execution: engine, signal: context.signal,
+    onToolProcessSpawn: context.onToolProcessSpawn, retain: true
+  }));
+  const release = prepared.root ? await Preparation.retainPrepared(prepared) : () => {};
+  function prepareInstalled() {
+    const pending = timing.measure("installed-packages", () =>
+      (dependencies.prepareInstalledServices || require("./service-packages").prepareInstalled)(
+        entry, prepared, context, payload, java, { execution: engine }));
+    // Metadata and graphics can finish first. The caller joins this promise
+    // on success and during retirement, even when a parallel operation fails.
+    pending.catch(() => {});
+    return pending;
+  }
+  return { prepared, release, prepareInstalled };
+}
+
+async function configureApplication({ config, entry, context, prepared, payload, java, timing, engine }, dependencies = {}) {
+  await timing.measure("metadata", () =>
+    require("./package-metadata").applyLaunchIdentity(config, entry, prepared, payload, java, context));
+  if (engine === "art" || payload.profile?.mediaInputsVersion === 1) {
+    await timing.measure("media-inputs", () =>
+      require("./media-inputs").configureLaunch(config, entry, context, payload, dependencies.mediaSelection));
+  }
+  const blockNetwork = networkBlocked(context);
+  if (engine === "art" || config.networkAllowed != null) config.networkAllowed = blockNetwork ? 0 : 1;
+  const browser = require("./web-links").prepareLaunch(config, context, dependencies);
+  return { blockNetwork, browser };
+}
+
+module.exports = { execution, networkBlocked, serviceOptions, platformServiceOptions, resolvePlatformRuntime,
+  packagePayload, preparePackages, configureApplication };

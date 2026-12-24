@@ -6,8 +6,64 @@ import {cloneOrCopySync} from '../../shared/copy-file.js';
 import {processIdentity,MAX_FRAME} from '../process-channel.js';
 import net from 'node:net';
 import {stopProcess,stopProcesses,retireAll,requireRetired} from './process-retirement.mjs';
-export function nativeServiceIdentity(name,context,uid=1000,groups='1003 1004 3009',capabilities=8388608){
- return `service\t${name}\nuid\t${uid}\ngid\t${uid}\ngroups\t${groups}\ncap_effective\t${capabilities}\ncap_permitted\t${capabilities}\ncap_bounding\t${capabilities}\nseclabel\tu:r:${context}:s0\n`;
+import Writable from '../../shared/writable-input.js';
+
+/** Publish one credential table before Binder registers any service. Both
+ * executors use it for the native processes belonging to this composition. */
+export function binderArguments(supplier,payload,directory,binderName){
+ const {binderSenderIdentityVersion, posixBrokerVersion}=supplier.manifest??{};
+ if(binderSenderIdentityVersion!==undefined&&binderSenderIdentityVersion!==1)
+  throw Error('Unsupported Android Binder identity version');
+ if(posixBrokerVersion!==undefined&&(posixBrokerVersion!==1||binderSenderIdentityVersion!==1||!supplier.components.lockHolder))
+  throw Error('Unsupported Android POSIX owner');
+ const args=[];
+ if(payload.profile?.processIdentityVersion===1)args.push('--host-module',supplier.components.hostLibrary);
+ if(binderSenderIdentityVersion===1){
+  const table=path.join(directory,'composition','by-pid');
+  Writable.assertOwnDirectory(directory,table);
+  args.push('--process-table',table);
+ }
+ return [...args,'--service',binderName];
+}
+export function nativeServiceIdentity(name,context,uid=1000,groups='1003 1004 3009',capabilities=8388608,gid=uid){
+ return `service\t${name}\nuid\t${uid}\ngid\t${gid}\ngroups\t${groups}\ncap_effective\t${capabilities}\ncap_permitted\t${capabilities}\ncap_bounding\t${capabilities}\nseclabel\tu:r:${context}:s0\n`;
+}
+
+// These image services retain their original init identities. Android's
+// ServiceManager requests the declared interface when a client needs it.
+export function lazyServices(supplier){
+ if(supplier.manifest?.lazyServiceVersion!==1)return [];
+ return [
+  {name:'drm-clearkey',interface:'aidl/android.hardware.drm.IDrmFactory/clearkey',
+   program:'/vendor/bin/hw/android.hardware.drm-service-lazy.clearkey',
+   identity:nativeServiceIdentity('vendor.drm-clearkey-service','hal_drm_clearkey_aidl',1013,'1026',0,1031)},
+  {name:'drm-widevine',interface:'aidl/android.hardware.drm.IDrmFactory/widevine',
+   program:'/apex/com.google.android.widevine/bin/hw/android.hardware.drm-service.widevine',
+   identity:nativeServiceIdentity('vendor.drm-widevine-hal','hal_drm_widevine',1013,'1031 1026 1000',0)},
+ ].filter(item=>fs.existsSync(path.join(supplier.components.image,item.program)));
+}
+
+/** Only a table index crosses the private property-service socket. Coalesce
+ * concurrent requests, and allow a cleanly idle service to start again. */
+export function activateServices(stream,services,start,report,closing){
+ const running=new Set();
+ stream.on('data',slots=>{
+  for(const slot of slots){
+   const service=services[slot];
+   if(!service||closing()||running.has(slot))continue;
+   running.add(slot);
+   try{
+    const child=start(service);
+    let failed=false;
+    child.once('error',error=>{failed=true;if(!closing())report(service.name,error);});
+    child.once('close',(code,signal)=>{
+     if(code===0)running.delete(slot);
+     else if(!closing()&&!failed)report(service.name,Error('Android service stopped ('+(signal||code)+')'));
+    });
+   }catch(error){report(service.name,error);}
+  }
+ });
+ stream.on('error',error=>{if(!closing())report('service-activation',error);});
 }
 /** The combined window/network owner embeds original netd's resolver. Like
  * netd.rc it needs CHOWN for per-app route-probe socket ownership; SYS_NICE
@@ -69,6 +125,7 @@ export async function startComposition({directory,supplier,payload,sharedGraphic
  if(!['application','graphics'].includes(scope))throw new TypeError('Invalid Android native composition scope');
  const graphicsOnly=scope==='graphics';
  const c=supplier.components;
+ const services=graphicsOnly?[]:lazyServices(supplier);
  const platformReady=Promise.resolve(owner?.ready||owner);platformReady.catch(()=>{});
  if(typeof spawnProcess!=='function')throw new TypeError('Android native process owner is required');
  const root=path.join(directory,'composition');fs.mkdirSync(root,{recursive:true});
@@ -87,6 +144,10 @@ export async function startComposition({directory,supplier,payload,sharedGraphic
  cloneOrCopySync(c.halManifests,manifest);
  const maps=['/vendor/lib64/libandroid-log-stderr.so','/system/lib64/libandroid-log-stderr.so','/apex/com.android.hardware.power/lib64/libandroid-log-stderr.so','/apex/com.android.media.swcodec/lib64/libandroid-log-stderr.so'].map((p,i)=>{const file=path.join(root,'log-'+i+'.so');cloneOrCopySync(c.logLibrary,file);return ['ro',p,file];}).concat([['rw','/dev/socket/dnsproxyd',path.join(root,'sockets/dnsproxyd')],['rw','/dev/socket/property_service',path.join(root,'sockets/property_service')],['rw','/dev/socket/property_service_for_system',path.join(root,'sockets/property_service_for_system')],['ro','/dev/__properties__',path.join(root,'properties')],['ro','/vendor/etc/vintf/manifest',manifest],['ro','/vendor/lib64/egl/libGLES_aim.so',path.join(c.halRoot,'libgles.so')],['ro','/vendor/lib64/hw/mapper.aim.so',path.join(c.halRoot,'libmapper.so')],['ro','/vendor/bin/hw/android.hardware.graphics.allocator-service.aim',path.join(c.halRoot,'allocator-service')],['ro','/vendor/bin/hw/android.hardware.graphics.composer3-service.aim',c.composerHal]]);
  maps.unshift(['ro','/system/bin/maclauncher-art-window',c.compositionRoot]);
+ for(const {program} of services)if(program.startsWith('/apex/')){
+  const lib=program.split('/').slice(0,3).join('/')+'/lib64/libandroid-log-stderr.so';
+  maps.push(['ro',lib,c.logLibrary]);
+ }
  if(!graphicsOnly)maps.unshift(['ro','/vendor/bin/hw/android.hardware.sensors-service.aim',c.sensorsHal],['ro','/dev/maclauncher-sensor-source',sensorRoot]);
  if(c.serviceWaiter)maps.unshift(['ro','/system/bin/maclauncher-art-service-wait',c.serviceWaiter]);
  maps.unshift(['ro','/apex/com.android.tethering/lib64/libcom.android.tethering.dns_helper.so',c.dnsPolicyLibrary]);
@@ -107,6 +168,7 @@ export async function startComposition({directory,supplier,payload,sharedGraphic
  const registrationWriter=browserRegistrationWriter(browserWrite,error=>{if(!closing)failed(error);});
  const browserRegistration=value=>closing?Promise.resolve():registrationWriter.send(value);
  const mediaNames=new Set(['system-suspend','mediametrics','audio-hal','audioserver','mediaextractor','media-swcodec','mediaserver','sensors-hal','sensorservice']);const mediaFailures=[];
+ for(const service of services)mediaNames.add(service.name);
  const report=(name,error)=>{if(mediaNames.has(name)){mediaFailures.push({service:name,error:String(error)});console.error('Native media service: '+name+': '+error);}else failed(error);};
  const children=[];
  function child(name,command,args,environment=env,transient=false){
@@ -115,7 +177,8 @@ export async function startComposition({directory,supplier,payload,sharedGraphic
   if(command.endsWith('/linux-run')&&name!=='linkerconfig')environment={...environment,LD_PRELOAD:guestProgram.startsWith('/vendor/')?'/vendor/lib64/libandroid-log-stderr.so':guestProgram.startsWith('/apex/')?guestProgram.split('/').slice(0,3).join('/')+'/lib64/libandroid-log-stderr.so':'/system/lib64/libandroid-log-stderr.so'};
   const observed=name==='presenter',file=path.join(root,name+'.log');
   const log=observed?boundedLog(file):fs.openSync(file,'w');
-  const inherited=observed?[inputWrite,controlRead,browserRead]:name==='window-root'?['ignore','ignore','pipe']:[];
+  const inherited=observed?[inputWrite,controlRead,browserRead]:name==='window-root'?['ignore','ignore','pipe']:
+   name==='properties'&&services.length?['pipe']:[];
   let p;try{p=spawnProcess(name,command,args,{env:environment,stdio:['pipe',observed?'pipe':log,observed?'pipe':log,...inherited],detached:true},{logFiles:[{file,channels:['stdout','stderr']}]});}
   catch(error){if(observed)log.close();else fs.closeSync(log);throw error;}
   if(observed){
@@ -157,7 +220,9 @@ export async function startComposition({directory,supplier,payload,sharedGraphic
  ]));};
 
  try{
- child('properties',c.bootstrap,['serve',c.image,root,byPid],env);
+ const properties=child('properties',c.bootstrap,['serve',c.image,root,byPid,...services.map(service=>service.interface)],env);
+ if(services.length)activateServices(properties.stdio[3],services,
+  service=>child(service.name,linux,[...args,'--identity-text',service.identity,service.program],env,true),report,()=>closing);
  const entry=nativePresenterEntry(payload,application,[socket,c.hostLibrary],env);
  const launchedAt=Date.now(),presenter=child('presenter',entry.command,entry.args,{...env,KLEPTON_FRAME_LIBRARY:path.join(sharedGraphics,'libreshade-macos.dylib'),MACLAUNCHER_ANDROID_TITLE:appLabel,...(appIcon?{MACLAUNCHER_ANDROID_ICON:appIcon}:{}),MACLAUNCHER_ART_BROWSER_SOCKET:browserSocket,MACLAUNCHER_ANDROID_ALLOW_ADS:allowAds?'1':'0',MACLAUNCHER_ART_WIDTH:String(viewport.width),MACLAUNCHER_ART_HEIGHT:String(viewport.height),MACLAUNCHER_ART_DENSITY:String(viewport.densityDpi)});
  fs.closeSync(controlRead);descriptors.delete(controlRead);fs.closeSync(browserRead);descriptors.delete(browserRead);
@@ -182,7 +247,7 @@ export async function startComposition({directory,supplier,payload,sharedGraphic
  // Keep that load alongside the original publishers rather than after them.
  let window,windowIdentityReady;
  if(!graphicsOnly){
- const windowMap=publishPathMap(kernelRuntime,'window',`ro\t/system/lib64/libbinder.so\t${c.binderLibrary}\n`+`rw\t/dev/socket/maclauncher-platform\t${owner.socketPath}\n`+map);
+ const windowMap=publishPathMap(kernelRuntime,'window',`ro\t/system/lib64/libbinder.so\t${c.binderLibrary}\n`+`ro\t/dev/socket/maclauncher-platform\t${owner.socketPath}\n`+map);
  const windowArgs=[...args];windowArgs[windowArgs.indexOf('--path-map')+1]=windowMap;
  window=child('window-root',linux,[...windowArgs,...(sharedIdentity?[]:['--host-module',c.hostLibrary]),'--identity-text',nativeResolverIdentity(),'/system/bin/maclauncher-art-window','--platform-stdin',String(appUid),networkAllowed?'1':'0',allowAds?'1':'0']);
  windowIdentityReady=measure('composition-window-identity',()=>processIdentity(window,{version:payload.profile?.processIdentityVersion}));

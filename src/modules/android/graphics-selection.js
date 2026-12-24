@@ -11,6 +11,27 @@ const VULKAN_OPTIONS = Object.freeze({ architecture: "arm64" });
 // queries or an application API check. ANGLE's Vulkan backend still runs GLES.
 const METAL_GLES_CEILING = 0x30000;
 
+function angleEnvironment(backend, vulkan) {
+  if (!["metal", "vulkan"].includes(backend)) throw new Error("Select Metal or Vulkan for the Android OpenGL ES backend.");
+  if (backend === "vulkan" && !vulkan) throw new Error("No Vulkan implementation is installed. Install MoltenVK or KosmicKrisp in Runtimes → Graphics.");
+  const environment = { KL_ANGLE_BACKEND: backend };
+  // MoltenVK can encounter new shader variants at draw time after ANGLE
+  // has cached the linked program. Persist them through the same EGL store.
+  if (backend === "vulkan" && vulkan.backend === "moltenvk")
+    environment.ANGLE_FEATURE_OVERRIDES_ENABLED = "syncMonolithicPipelinesToBlobCache";
+  return environment;
+}
+
+// The desktop projection compositor shares Metal eye textures and events
+// directly with the guest EGL context. ANGLE Vulkan cannot import them.
+function usesProjection(metadata) {
+  const tags = metadata.applicationMetadata;
+  if (tags?.["com.samsung.android.vr.application.mode"]?.value === "vr_only" ||
+      tags?.["pvr.app.type"]?.value === "vr") return true;
+  return tags?.["com.oculus.vr.focusaware"]?.value === true &&
+    metadata.permissions?.includes("org.khronos.openxr.permission.OPENXR");
+}
+
 function explicitBackend(entry, context) {
   // A caller that already normalized the entry retains its original overrides
   // separately. Defaults inserted by normalization are not explicit choices.
@@ -48,6 +69,10 @@ async function resolveGraphics(entry, context, payload, metadata, { renderer, vu
     return { renderer, vulkan };
   const requested = context.runtimeSettings?.translatorVulkan || "auto";
   const native = context.runtimeSettings?.execution === "art";
+  if (!native && usesProjection(metadata)) {
+    context.logger?.info?.("[android] OpenGL ES projection uses ANGLE Metal for shared eye textures.");
+    return { renderer, vulkan };
+  }
   // ART's original gralloc imports need MoltenVK's Metal texture attachment
   // interface. A selected native Vulkan library remains an explicit preference.
   if (native && vulkan?.backend !== "moltenvk" && requested !== "auto")
@@ -59,4 +84,4 @@ async function resolveGraphics(entry, context, payload, metadata, { renderer, vu
   return { renderer: "vulkan", vulkan };
 }
 
-module.exports = { VULKAN_OPTIONS, METAL_GLES_CEILING, explicitBackend, resolveGraphics };
+module.exports = { VULKAN_OPTIONS, METAL_GLES_CEILING, angleEnvironment, explicitBackend, resolveGraphics };

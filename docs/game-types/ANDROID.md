@@ -17,10 +17,16 @@ Import accepts a single `.apk`, a folder containing a base APK and its split
 APKs, or an `.xapk`, `.apkm` or `.apks` archive. Because an app can be split
 across several APKs, selecting one split APK is enough: MacLauncher finds the
 rest of its package set in the same folder by package name and complete version
-code, and APKs with other versions stay separate. OBB expansion files, whether
-beside an APK or inside a package archive, are placed in the application's
-private expansion storage. Downloads and updates that the application makes are
-kept there as well, even when the runtime changes.
+code, and APKs with other versions stay separate. Selecting a base APK excludes
+other copies of that base in the same folder. Mac.apk and AIM share a read-only
+copy of the selected APK set for that library entry. Missing files in this
+copy can be restored from the unchanged original package.
+
+Each runtime has private OBB expansion storage. It accepts matching expansion
+files beside the APK, in the package archive or under
+`Android/obb/<package name>`. An OBB without a package name beside an APK
+is used only when the folder contains a single package set. Existing files,
+including updates made by the application, stay in their original runtime.
 
 A package set can hold up to 64 APKs and 4 GiB of extracted data. During import,
 archive paths, ranges and checksums are validated, and Android's case-sensitive
@@ -92,8 +98,10 @@ kept. Like JADX, Apktool runs on a compatible Temurin Java host.
 
 ### Importing files
 
-**Import files…** copies selected Mac files into the application's container
-and leaves the originals unchanged. It accepts up to 128 regular files, with at
+**Import files…** copies selected Mac files into the selected runtime's
+application container and leaves the originals unchanged. MacLauncher Android
+uses `data/files/imports`. Mac.apk and AIM each use `Downloads/imports` in
+their own home folder. The action accepts up to 128 regular files, with at
 most 1 GiB per file and 4 GiB in total.
 
 ### Google Play library
@@ -127,14 +135,18 @@ prepared code, application files, downloaded assets, caches, no-backup files and
 temporary files each have their own location. Saves and downloaded assets are
 therefore stored apart from prepared code. The runtime's two execution engines,
 JVM and ART, use the same per-game data, so saves, preferences, databases and
-downloaded assets stay available when the engine changes; only the generated
-JVM and ART code is cached separately. The engines run a game one at a time in
-its existing container.
+downloaded assets stay available when the engine changes. Both engines use
+the same package selection, application identity, account selection and network
+policy. JVM converts DEX to Java classes. ART reads the original DEX and assets
+from the installed APKs. The engines run a game one at a time in its existing
+container.
 
 Mac.apk and AIM keep their writable data in a folder of their own,
 `~/Library/Application Support/maclauncher/android/apps/<gameId>/providers/<runtimeId>/`,
 which holds the runtime's Android root, home, cache and temporary files. Shared
-runtime binaries are kept apart from this application data.
+runtime binaries are kept apart from this application data. Starting MacLauncher
+Android after Mac.apk or AIM initializes its own saves and leaves the other
+runtime's data and installed APKs in place.
 
 Switching to another runtime keeps the existing application directories, but
 their saves, downloaded assets and accounts are not imported into the new
@@ -286,6 +298,7 @@ dependency loaders, so each feature inherits its declared parent and the base
 classes while sibling features keep their classes and resources apart. Each
 component's context stays with the split that declares it.
 
+Empty `.so` entries are ignored during ABI selection and extraction.
 ARM64 native libraries are preferred, but a runtime that contains the ARM32
 execution component selects `armeabi-v7a` or `armeabi` libraries when
 appropriate. Dynarmic translates their ARM32 instructions into ARM64 code, which
@@ -327,9 +340,13 @@ checks each file's device and inode numbers, size and mode along with its
 nanosecond modification and change times, and any input that has changed is
 read and verified again.
 
-Only the current prepared version stays cached, although older versions are
-kept until every process using them has released them. Installed APKs are
-copied with filesystem copy-on-write where it is available, and each base or
+The cache keeps one current preparation per execution engine for the same
+base and split APK contents. Switching to ART and back can reuse the JVM
+conversion. Replacing a split also invalidates the other engine's old set.
+Active processes retain their prepared versions until they release them.
+During replacement, only retained preparations supply identical files for
+sharing. This avoids relinking assets to copies scheduled for removal.
+Installed APKs are copied with filesystem copy-on-write where available, and each base or
 split package keeps one canonical name. These installed archives supply
 Android's resources and the signatures that identify the package. Launcher
 workers take a shared kernel lock to select a prepared version, add a new one
@@ -356,7 +373,9 @@ another runtime build does not disturb a launch in progress.
 #### Display and input
 
 Android content and input reach the native window through Android's original
-PhoneWindow and ViewRoot. Android's layout bounds, display metrics and touch
+PhoneWindow and ViewRoot. Each attached window has its own Android window
+identity. A dialog and the activity behind it report focus separately.
+Android's layout bounds, display metrics and touch
 coordinates are taken from the window's dimensions, and native input devices
 report coordinate ranges for the display size currently in effect. The size
 actually rendered can differ, because it depends on how the native window fits
@@ -434,7 +453,9 @@ and programs in the same native cache format. Each application's cache stays in
 that application's storage, while ART's immutable native services share one
 native cache for the launcher. Binaries for different drivers and macOS
 versions are kept apart in the cache, and on a cache miss the original compiler
-runs.
+runs. With ANGLE on MoltenVK, the cache also stores Vulkan pipeline data for
+shader variants first used while drawing. An explicit list of enabled ANGLE
+features replaces this default. Disabled features take precedence.
 
 **Settings → Android** sets the default **OpenGL ES backend** and **Vulkan
 implementation**. Each game's runtime settings can override them, and changes
@@ -447,7 +468,9 @@ backend, joystick and account fields keep their saved values.
 Some APKs require a newer OpenGL ES version than the default Metal backend
 supports. For these, the launch selects ANGLE's Vulkan backend on an installed
 Vulkan implementation, and native execution uses MoltenVK for its shared Android
-buffers. A saved backend choice takes precedence over this automatic selection,
+buffers. On the JVM, dedicated VR applications keep the Metal backend so that
+the desktop compositor can share their eye textures. A saved backend choice
+takes precedence over this automatic selection,
 which only provides OpenGL ES and does not switch an application to its own
 Vulkan rendering mode. The OpenGL ES version that an app sees, including the
 minor version, comes from creating a context on the selected backend. GLES and
@@ -543,6 +566,8 @@ paused, and waking resumes it if it still exists. Alarms deliver callbacks and
 pending intents through the running application's Android queue. JobScheduler
 runs application-lifetime jobs on the same queue, with namespaces,
 cancellation, delayed and periodic requests, completion and retry backoff.
+It binds the declared service and uses its job interface, including when the
+service embeds Android's JobServiceEngine.
 
 No location is set at first. When an application requests one, a sheet asks for
 a latitude and longitude: **Share** passes those coordinates to the application
@@ -572,6 +597,11 @@ Google integration for one game keeps the shared accounts and other games'
 selections. Applications with Google integration share one Android account
 service, and anonymous mode hides Google accounts while using the same service
 and process boundary.
+
+If the prepared copy of an installed microG package is missing, MacLauncher
+can recreate it from the original verified download with the same version
+and checksum. Games with Google integration off can use Android system
+services even when the Google packages are unavailable.
 
 All accounts are held by one original AccountManagerService, which keeps the
 launcher's account database and authenticator sessions. Authenticators run in

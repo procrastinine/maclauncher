@@ -85,7 +85,7 @@ module.exports = {
     importFiles: (entry, payload, context) => require("./file-import").importFiles(entry, payload, context),
     addToGooglePlay: (entry, payload, context) => require("./play-library").acquire(entry, payload, context),
     inspectGame: async (entry, _payload, context) => {
-      const abi = require("./native-abi"), profile = Runtime.resolveSelected(entry, context)?.profile || require("./provider-native-abi").installedProfile();
+      const abi = require("./native-abi"), profile = Runtime.resolveSelected(entry, context)?.profile || abi.inputProfile;
       const metadata = entry.moduleData?.packageSet ? (await require("./package-set").inspectInput(entry.gamePath, { profile })).metadata : inspectApk(entry.gamePath, { nativeArchitectures: abi.supported(profile) });
       return { ...metadata, architectureLabel: metadata.architectures.join(", ") || "Java",
         activity: metadata.launchers[0]?.activity || "No enabled launcher activity",

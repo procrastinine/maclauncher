@@ -205,14 +205,14 @@ async function isMachO(file) {
 }
 
 /** Caller holds the package preparation lock; destination has no live reader. */
-async function shareInputs(directory, destination, receipt, {hashFile, signal} = {}) {
+async function shareInputs(directory, destination, receipt, {hashFile, signal, skipSharing} = {}) {
   if (typeof hashFile !== "function") throw new TypeError("Prepared sharing requires verified file hashes");
   Writable.assertOwnDirectory(directory, destination, {create: false});
   const candidates = new Map(), result = {linkedFiles: 0, sharedBytes: 0}, where = location(directory), releases = [];
   for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
     if (!entry.isDirectory() || entry.isSymbolicLink() || !generation(entry.name)) continue;
     const root = path.join(directory, entry.name);
-    if (root === destination) continue;
+    if (root === destination || skipSharing?.has(root)) continue;
     let other;
     try {
       const file = path.join(root, "prepared.json"), stat = fs.lstatSync(file);

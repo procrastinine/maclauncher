@@ -67,26 +67,44 @@ function installedReleases(userDataDir) {
   });
 }
 function packageRoot(userDataDir) { return installedReleases(userDataDir)[0]?.root || null; }
+function resolvePackage(release, item, verification, verify) {
+  const pin = { ...release.packages.find(value => value.packageName === item.packageName), signers: catalog.signers };
+  const file = path.join(release.root, path.basename(pin.filename || "")), stat = fs.lstatSync(file, { bigint: true });
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== BigInt(pin.bytes)) throw new Error("Invalid microG package.");
+  const identity = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs, pin.packageName, pin.versionCode, pin.sha256].join(":");
+  const previous = validated.get(file);
+  let verified = previous?.identity === identity ? previous.verified : null;
+  if (!verified && verification !== "status") {
+    verified = verify(file, pin);
+    if (!verified) throw new Error("microG package verification failed.");
+    if (validated.size >= 32) validated.delete(validated.keys().next().value);
+    validated.set(file, { identity, verified });
+  }
+  return { ...pin, file, verified: !!verified, ...(verified ? { signers: verified.signers } : {}) };
+}
+
+// The original download survives a purge of converted code. A newer release
+// or an unrelated missing companion must not change the selected installation.
+function resolveInstalledApk(userDataDir, record, verify = Identity.verifyPublishedApk) {
+  if (!catalog.packages.some(item => item.packageName === record.packageName) ||
+      !/^[a-f0-9]{64}$/.test(record.apkSha256 || "")) return null;
+  for (const release of installedReleases(userDataDir)) {
+    try {
+      const pin = release.packages.find(value => value.packageName === record.packageName);
+      if (pin?.sha256 !== record.apkSha256 || pin.versionCode !== record.versionCode) continue;
+      Writable.assertOwnDirectory(userDataDir, release.root, { create: false });
+      return resolvePackage(release, record, "full", verify).file;
+    } catch { /* Only a verified copy of this exact installation can be used. */ }
+  }
+  return null;
+}
+
 function resolvePackages(userDataDir, { verification = "full", verify = Identity.verifyPublishedApk } = {}) {
   let failure = null;
   for (const release of installedReleases(userDataDir)) {
     try {
       Writable.assertOwnDirectory(userDataDir, release.root, { create: false });
-      const packages = catalog.packages.map(item => {
-        const pin = { ...release.packages.find(value => value.packageName === item.packageName), signers: catalog.signers };
-        const file = path.join(release.root, path.basename(pin.filename || "")), stat = fs.lstatSync(file, { bigint: true });
-        if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== BigInt(pin.bytes)) throw new Error("Invalid microG package.");
-        const identity = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
-        const previous = validated.get(file);
-        let verified = previous?.identity === identity ? previous.verified : null;
-        if (!verified && verification !== "status") {
-          verified = verify(file, pin);
-          if (validated.size >= 32) validated.delete(validated.keys().next().value);
-          validated.set(file, { identity, verified });
-        }
-        if (!verified && verification !== "status") throw new Error("microG package verification failed.");
-        return { ...pin, file, verified: !!verified, ...(verified ? { signers: verified.signers } : {}) };
-      });
+      const packages = catalog.packages.map(item => resolvePackage(release, item, verification, verify));
       return { version: release.version, root: release.root, packages };
     } catch (error) { failure ||= error; }
   }
@@ -130,4 +148,4 @@ async function ensurePackages(context, dependencies = {}) {
     } finally { fs.rmSync(staging, { recursive: true, force: true }); }
   }, { userDataDir: context.userDataDir });
 }
-module.exports = { catalog, source, packageRoot, resolvePackages, ensurePackages, discoverRelease, verifyDownload, releaseAsset, installedReleases };
+module.exports = { catalog, source, packageRoot, resolvePackages, resolveInstalledApk, ensurePackages, discoverRelease, verifyDownload, releaseAsset, installedReleases };

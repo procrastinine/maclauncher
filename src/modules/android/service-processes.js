@@ -47,7 +47,7 @@ async function processIdentity(child, packageName, processName, uid, version) {
 
 /** One supervisor owns process demand, authenticated capabilities and retirement. */
 async function prepareConnections({ userDataDir, installed, game, config, launchService, signal, logger, descriptorSender, platformOptions, serviceOwners, accountOptions, platformOwners, profileReservation, processIdentityVersion = 0, lazyProfileServicesVersion = 0 }) {
-  const {retireAll,stopProcess,stopProcesses,requireRetired}=await import('./art/process-retirement.mjs');
+  const {retireAll,stopProcess,stopProcesses,requireRetired,ownApplicationGroup}=await import('./art/process-retirement.mjs');
   const services = installed.services;
   const packages = [descriptor(game, installed.uid), ...new Map(services
     .filter(item => item.record.packageName !== game.metadata.packageName)
@@ -72,6 +72,31 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
   // endpoint paths can be granted before any consumer asks them to start.
   const requestedProfiles=profileRequests({platformOptions,accountOptions,platformOwners});
   const lazyProfiles=lazyProfileServicesVersion===1;
+  let windowSystem, windowStartup;
+  // The foreground JVM always requests Settings for PhoneWindow and the
+  // application's locales. Prepare the same directory as ART while the JVM
+  // initializes. Enrollment and socket delivery still require its own demand.
+  function prepareWindowSystem(child) {
+    const request = lazyProfiles && requestedProfiles.find(item => item.role === "system");
+    if (!request || !config.activityClass || profileReservation.owners.has("system")) return;
+    // The launcher already owns the native process. Waiting here for the JVM
+    // to publish its Android PID serializes the two independent VM startups.
+    if (!Number.isSafeInteger(child.pid) || child.pid < 2 || !live(child)) return;
+    channel(child);
+    windowStartup = new AbortController();
+    windowSystem = require("./platform-services/client").prepare({
+      ...request.options, signal:windowStartup.signal, logger
+    });
+    windowSystem.catch(() => {}); // The request reports failure with its original ID.
+  }
+  async function acquireProfile(from, request) {
+    if (windowSystem && from === gameChild && request.role === "system") {
+      const pending = windowSystem;
+      windowSystem = null;
+      return (await pending).ready;
+    }
+    return require("./platform-services/client").acquire({...request.options,signal,logger});
+  }
   if(lazyProfiles)for(const request of requestedProfiles)slots.set(key(request.packageName,request.processName),{profile:request});
   const declaredOwners={...(lazyProfiles?Object.fromEntries(requestedProfiles.map(request=>[request.role==="accounts"?"account":request.role,{packageName:request.packageName,processName:request.processName}])):{}),...serviceOwners};
   function initializing(child) {
@@ -115,7 +140,7 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
   }
 
   function stop(child) {
-    if (!live(child)) return Promise.resolve();
+    if (!live(child)) return stopProcess(child);
     if (stopping.has(child)) return stopping.get(child);
     const result = retireAll([
       ()=>child.stdio?.[5]?.end(),
@@ -194,7 +219,7 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
       route.release=()=>releasing??=(async()=>{try{if(enrolled)await owner.retire(identity);}finally{await owner?.close();}})();
       route.ready=(async()=>{
         try{
-          owner=await require("./platform-services/client").acquire({...request.options,signal,logger});route.owner=owner;
+          owner=await acquireProfile(from,request);route.owner=owner;
           initializing(from);if(route.cancelled)throw Error("Android process demand was retired.");
           await owner.enroll(identity,request.role==="accounts"?{packages,account:accountOptions?.account||null,networkAllowed:accountOptions?.networkAllowed===true}:request.role==="system"?{packages}:undefined);
           enrolled=true;route.toIdentity=owner.identity;
@@ -316,9 +341,16 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
         processName: service.record.processName };
       if (config.googleProviderCompatibility != null) fields.googleProviderCompatibility = config.googleProviderCompatibility;
       const child = await launchService(service, fields, ["ignore", "ignore", "pipe", "ignore", "ignore", "pipe"], sandbox);
+      ownApplicationGroup(child);
       children.add(child); slot.child = child;
-      child.once("exit", () => {children.delete(child);if(service.release)Promise.resolve(service.release()).catch(()=>{});});
-      if (!live(child)) children.delete(child);
+      const finished = () => {
+        void stopProcess(child).then(async () => {
+          children.delete(child);
+          await service.release?.();
+        }).catch(error => logger?.warn?.("[android] Service retirement: " + error.message));
+      };
+      if (live(child)) child.once("exit", finished);
+      else finished();
       if (closed) { await stop(child); throw Error("Android service startup was cancelled."); }
       stage = "process-identity";
       slot.identity = await processIdentity(child, service.record.packageName, service.record.processName, service.record.uid, processIdentityVersion);
@@ -376,6 +408,7 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
   function close() {
     if (closing) return closing;
     closed = true; signal?.removeEventListener("abort", exited);
+    windowStartup?.abort();
     let clipboardClosed;
     // An error event is not an exit observation. Keep every acquired consumer
     // here even if a transport removes it from its normal pending-work set.
@@ -399,6 +432,7 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
       async()=>{const results=await Promise.allSettled([...new Set([gameChild,...children])].filter(Boolean).map(stop));const failure=results.find(result=>result.status==='rejected');if(failure)throw failure.reason;},
       ()=>clipboardClosed,
       ()=>retireAll([...routes].map(([id,route])=>()=>retireRoute(id,route))),
+      async()=>{await (await windowSystem?.catch(()=>null))?.close();},
       async()=>{
         requireRetired(consumers);routes.clear();
         await retireAll([
@@ -436,12 +470,13 @@ async function prepareConnections({ userDataDir, installed, game, config, launch
     }));
     return { sandbox,
       stdio(base) { const streams = [...base]; while (streams.length < 6) streams.push("ignore"); streams[5] = "pipe"; return streams; },
-      async connect(child, { presentation = child } = {}) {
+      async connect(child, { presentation = child, windowServices = false } = {}) {
         const operation=(async()=>{
         signal?.throwIfAborted(); if (closed) throw Error("Android service startup was cancelled.");
         gameChild = child; child.once("exit", exited); child.once("close", exited);
         if(acquiring){const owners=await acquiring,failed=owners.find(result=>result.status==="rejected");if(failed)throw failed.reason;}
         signal?.throwIfAborted();if(closed)throw Error("Android service startup was cancelled.");
+        if (windowServices) prepareWindowSystem(child);
         gameIdentity = await processIdentity(child, config.packageName, gameProcess, installed.uid, processIdentityVersion);
         initializing(child);
         // The separate presenter is a physical Mac window/clipboard owner;

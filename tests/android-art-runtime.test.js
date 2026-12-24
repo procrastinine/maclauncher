@@ -1,10 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const { denied } = require('./helpers/environment.cjs');
-const {resolve}=require('../src/modules/android/art/runtime');
+const {resolve,attachSupplier}=require('../src/modules/android/art/runtime');
+const {componentSupplier}=require('./helpers/android-art-supplier');
 const definition=require('../src/modules/android/art/supplier.json');
 const {untilTestEnds}=require('./helpers/fixture-process');
 function fixture(t,cleanup){const root=fs.mkdtempSync(path.join(os.tmpdir(),'android-art-'));t.after(()=>{cleanup?.(root);fs.rmSync(root,{recursive:true,force:true});});return root;}
 const componentNames=Object.keys(require('../src/modules/android/art/components.json'));
+function storageSupplier(root){
+ const payload={root:path.resolve(root),profile:{artExecutionVersion:1}};
+ return resolve(process.env.ANDROID_ART_IMAGE?attachSupplier(payload,componentSupplier(payload.root)):payload);
+}
 test('actual ART native host binds the selected runner identity API before guest execution',{timeout:15000},t=>{
  if(process.platform!=='darwin'||process.arch!=='arm64')return t.skip('Requires the native Apple Silicon ART supplier');
  const {spawnSync}=require('node:child_process');
@@ -275,7 +280,7 @@ test('ART app and provider mappings preserve the live native session',async t=>{
 test('original ART app enrollment preserves the native linker namespace owner',async t=>{
  const payload=process.env.ANDROID_ART_PAYLOAD,runner=process.env.ANDROID_ART_LINUX_RUN;
  if(process.platform!=='darwin'||!payload||!runner)return t.skip('Requires the matched ART payload and Linux runner');
- const {execFileSync}=require('node:child_process'),supplier=resolve({root:payload,profile:{artExecutionVersion:1}});
+ const {execFileSync}=require('node:child_process'),supplier=storageSupplier(payload);
  const root=fixture(t),data=path.join(root,'app'),state=path.join(root,'session/native');fs.mkdirSync(state,{recursive:true});fs.mkdirSync(data);
  const retained=path.join(data,'files/retained-path'),sibling=path.join(root,'sibling/private');
  fs.mkdirSync(path.dirname(retained),{recursive:true});fs.writeFileSync(retained,'same private file');
@@ -309,7 +314,7 @@ test('ART mount ancestors expose exact inputs without exposing private host sibl
 test('original Bionic realpath retains each opened mount across descriptor lifetime',async t=>{
  const payload=process.env.ANDROID_ART_PAYLOAD,runner=process.env.ANDROID_ART_LINUX_RUN,clang=process.env.ANDROID_CLANG;
  if(process.platform!=='darwin'||!payload||!runner||!clang)return t.skip('Requires matched ART payload, Linux runner and Android Clang');
- const {execFileSync}=require('node:child_process'),supplier=resolve({root:payload,profile:{artExecutionVersion:1}});
+ const {execFileSync}=require('node:child_process'),supplier=storageSupplier(payload);
  const root=fixture(t),data=path.join(root,'app'),state=path.join(data,'cache/art/native'),executable=path.join(root,'storage-proof');
  for(const folder of [state,path.join(data,'files')])fs.mkdirSync(folder,{recursive:true});
  execFileSync(clang,['--target=aarch64-linux-android35','tests/fixtures/android-art-storage/probe.c','-o',executable],{stdio:'pipe'});
@@ -323,7 +328,7 @@ test('original Bionic realpath retains each opened mount across descriptor lifet
 test('original Bionic image names survive shared hardlink and translated-cache inodes',async t=>{
  const payload=process.env.ANDROID_ART_PAYLOAD,runner=process.env.ANDROID_ART_LINUX_RUN,translator=process.env.ANDROID_ART_LINUX_TRANSLATE,clang=process.env.ANDROID_CLANG;
  if(process.platform!=='darwin'||!payload||!runner||!translator||!clang)return t.skip('Requires matched ART payload, Linux tools and Android Clang');
- const {execFileSync}=require('node:child_process'),supplier=resolve({root:payload,profile:{artExecutionVersion:1}});
+ const {execFileSync}=require('node:child_process'),supplier=storageSupplier(payload);
  const root=fixture(t,root=>{
   // AIM publishes read-only cache directories. Retire only this fixture's
   // private cache after its native processes have exited.

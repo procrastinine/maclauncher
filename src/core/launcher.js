@@ -117,8 +117,12 @@ function createLauncher({
       const root = saveIdentity(entry);
       return root && [...activeSaveRoots.keys()].some(active => active === root || active.startsWith(root + path.sep) || root.startsWith(active + path.sep));
     } });
-  const spawnDetachedChecked = (cmd, args, options, needsRosetta, context) =>
-    processes.spawnDetachedChecked(cmd, args, { ...options, ...processOptions }, needsRosetta, context);
+  const spawnDetachedChecked = (cmd, args, options, needsRosetta, context) => {
+    const launch = { ...options, ...processOptions };
+    // CLI output defaults must preserve runtime-owned pipes and numbered descriptors.
+    if (Array.isArray(options?.stdio)) launch.stdio = options.stdio;
+    return processes.spawnDetachedChecked(cmd, args, launch, needsRosetta, context);
+  };
 
   function loadSettings() {
     let document;

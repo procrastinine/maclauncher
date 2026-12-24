@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -11,6 +12,7 @@ int main(int argc,char **argv){
     assert(argc==4);int saved=dup(1),physical[2];assert(saved>=0&&!pipe(physical));
     assert(dup2(physical[1],2)==2);close(physical[1]);
     void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);assert(core);
+    configure_startup(core,argc,argv);
     int(*configure)(const char *)=dlsym(core,"klj_process_ids_configure");assert(configure&&configure(argv[3])>0);
     void(*set_vm)(void *)=dlsym(core,"klj_set_guest_thread_vm");assert(set_vm);set_vm(NULL);
     void *(*lookup)(const char *)=dlsym(core,"kl_shim_lookup");assert(lookup);

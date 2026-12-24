@@ -4,7 +4,7 @@ const Java = require("../java/runtime/java-runtime-manager");
 const Writable = require("../shared/writable-input");
 const ReShade = require("../shared/reshade");
 const { confirmToolInstall } = require("../shared/runtime/tool-install");
-const { prepareApk, retainPrepared } = require("./prepare");
+const LaunchPolicy = require("./launch-policy");
 const Sandbox = require("./sandbox");
 const Storage = require("./storage");
 const ProcessHistory = require("./process-history");
@@ -340,20 +340,20 @@ function serviceLauncher(context, payload, java, presentation, dependencies = {}
 }
 
 async function launch(entry, context, payload, dependencies = {}) {
-  const execution = require("./launch-policy").execution(context);
+  const execution = LaunchPolicy.execution(context);
   if (execution === "art") return (await import("./art/launch.mjs")).launch(entry, context, payload, dependencies);
   const timing = createLaunchTiming(context.logger);
   viewport(context.runtimeSettings);
   let renderer = angleBackend(context, payload);
   const java = await timing.measure("java", () => ensureJava(context, dependencies));
   const platformPayload = await timing.measure("platform-runtime", () =>
-    require("./launch-policy").resolvePlatformRuntime({ context, payload },
+    LaunchPolicy.resolvePlatformRuntime({ context, payload },
       { resolvePlatformRuntime: async () => payload, ...dependencies }));
   const profileReservation = await timing.measure("platform-owners", () =>
     require("./service-processes").reserveProfileOwners({
-      ...require("./launch-policy").serviceOptions({context,payload,platformPayload,java}),signal:context.signal }));
+      ...LaunchPolicy.serviceOptions({context,payload,platformPayload,java}),signal:context.signal }));
   let prepared, release = () => {};
-  const {retireAll, stopProcess, requireRetired} = await import("./art/process-retirement.mjs");
+  const {retireAll, stopProcess, requireRetired, ownApplicationGroup} = await import("./art/process-retirement.mjs");
   let services, installedPreparation, installedRetirement, nativeComposition, child, history, config, retirement;
   const releaseInstalled = () => installedRetirement ??= Promise.resolve().then(async () => (await installedPreparation)?.release?.());
   const requireConsumersRetired = () => {
@@ -371,18 +371,15 @@ async function launch(entry, context, payload, dependencies = {}) {
     return retirement;
   };
   try {
-  prepared = await timing.measure("package", () => (dependencies.prepare || prepareApk)(entry, { userDataDir: context.userDataDir,
-    payload, java, signal: context.signal, onToolProcessSpawn: context.onToolProcessSpawn, retain: true }));
-  release = prepared.root ? await retainPrepared(prepared) : () => {};
+  const launch = { entry, context, payload, java, timing, engine: execution };
+  const packages = await LaunchPolicy.preparePackages(launch, dependencies);
+  ({prepared, release} = packages);
   if (prepared.nativeRoot) await timing.measure("runtime-image", () =>
     (dependencies.prepareRuntimeImage || require("./runtime-image").prepare)({ payload, context,
       nativeAbi: require("./native-abi").fromDirectory(prepared.nativeRoot) }));
   // Installed packages do not depend on the game's display metadata or effects.
   // Start that existing preparation once while those independent inputs resolve.
-  installedPreparation = timing.measure("installed-packages", () =>
-    (dependencies.prepareInstalledServices || require("./service-packages").prepareInstalled)(entry,
-      prepared, context, payload, java));
-  installedPreparation.catch(() => {});
+  installedPreparation = packages.prepareInstalled();
   let graphics = await timing.measure("graphics", () => context.getGameEffectsEnvironment());
   if (graphics.RESHADE_RESOLUTION_MULTIPLIER != null && payload.profile?.producerResolutionVersion !== 1) {
     context.logger?.warn?.("[android] Render resolution control is unavailable; using Auto for this launch.");
@@ -396,13 +393,7 @@ async function launch(entry, context, payload, dependencies = {}) {
     graphics = { ...graphics, ...presentation };
   }
   config = launchConfig(entry, prepared, payload, context.runtimeSettings, graphics);
-  await timing.measure("metadata", () => PackageMetadata.applyLaunchIdentity(config, entry, prepared, payload, java, context));
-  if (payload.profile?.mediaInputsVersion === 1) {
-    await timing.measure("media-inputs", () => require("./media-inputs").configureLaunch(config, entry, context, payload, dependencies.mediaSelection));
-  }
-  const browser = require("./web-links").prepareLaunch(config, context, dependencies);
-  const blockNetwork = require("./launch-policy").networkBlocked(context);
-  if (config.networkAllowed != null) config.networkAllowed = blockNetwork ? 0 : 1;
+  const { browser, blockNetwork } = await LaunchPolicy.configureApplication({ ...launch, config, prepared }, dependencies);
   const hostJar = path.join(payload.root, "android-host.jar");
   if (!fs.lstatSync(hostJar).isFile()) throw new Error("The included Android host is missing.");
   const hostClasspath = [require("./text-input").materialize(prepared.cacheRoot),hostJar];
@@ -423,7 +414,7 @@ async function launch(entry, context, payload, dependencies = {}) {
   if (installed) {
     services = await timing.measure("service-connections", () => (dependencies.prepareServiceConnections || require("./service-processes").prepareConnections)({
       userDataDir:context.userDataDir, installed: {...installed, release: releaseInstalled}, game: prepared, config, signal: context.signal, logger: context.logger,
-      ...require("./launch-policy").serviceOptions({context, payload, platformPayload, java, installed}),
+      ...LaunchPolicy.serviceOptions({context, payload, platformPayload, java, installed}),
       profileReservation,
       ...(nativeComposition?{platformOwners:{composition:nativeComposition}}:{}),
       launchService: serviceLauncher(context, payload, java, presentation, dependencies)
@@ -464,9 +455,11 @@ async function launch(entry, context, payload, dependencies = {}) {
     child = await timing.measure("spawn", () => context.spawnDetachedChecked(isolated.command, [...isolated.prefix, ...isolated.javaArguments,
       ...frameworkJvmOptions, ...applicationJvmOptions(payload), ...ArgumentTransport.jvmOptions(argumentAgent), ...conversionJvmOptions(payload), "-XstartOnFirstThread", ...PackageMetadata.dockArguments(config), "-XX:+ErrorFileToStderr", "-cp", hostClasspath.join(path.delimiter),
       "maclauncher.android.Host", "--config", file], query.options));
+    ownApplicationGroup(child,query.options);
     query.attach(child);
     if (services) {
-      try { await timing.measure("connect", () => services.connect(child,nativeComposition?{presentation:nativeComposition.composition.presenter}:{})); }
+      try { await timing.measure("connect", () => services.connect(child, nativeComposition
+        ? { presentation:nativeComposition.composition.presenter } : { windowServices:true })); }
       catch (error) { if (child.exitCode == null && child.signalCode == null) child.kill(); throw error; }
     }
   } finally { context.getGameEffectsEnvironment = originalEffects; }

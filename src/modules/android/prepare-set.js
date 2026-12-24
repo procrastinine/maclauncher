@@ -31,7 +31,7 @@ async function prepareSet(entry, options) {
   Writable.assertOwnDirectory(userDataDir, cacheRoot);
   return Cache.locked(cacheRoot, async () => {
     signal?.throwIfAborted();
-    const digests=Digests.open(gameRoot),runtime=await Prep.describePayload(payload,signal,digests,execution);
+    const digests=Digests.open(gameRoot, execution),runtime=await Prep.describePayload(payload,signal,digests,execution);
     const hashes = [];
     for (const file of inputs) hashes.push({ file, sha256: await Prep.fileHash(file, signal, digests) });
     const key = digest(JSON.stringify({ schemaVersion: 2, packageSetVersion: 1,

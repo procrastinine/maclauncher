@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import{spawn,execFile}from'node:child_process';
 import{promisify}from'node:util';
 import{createRequire}from'node:module';
-import{startComposition,nativeServiceIdentity}from'./art/composition.mjs';
+import{binderArguments,startComposition,nativeServiceIdentity}from'./art/composition.mjs';
 import{layout,environment,publishPathMap,prepareMountParents,guestHooksArchive}from'./art/layout.mjs';
 import{prepareIsolation}from'./art/isolation.mjs';
 import{compositionCache}from'./art/composition-cache.mjs';
@@ -38,7 +38,8 @@ export async function prepareCompositionSession({context,payload,prepared,storag
  const start=(name,command,args,options,observation={})=>{if(closing)throw Error('Android composition is closing');const child=(dependencies.spawnProcess||spawn)(isolated.command,[...isolated.prefix,command,...args],{...options,cwd:storage.filesRoot,env:{...env,...options.env},detached:true});children.add(child);context.onToolProcessSpawn?.(child,{stopOnLauncherExit:true,ownerName:name,...observation});return child;};
  const close=()=>{closing=true;return retirement??=Promise.resolve().then(()=>retireCompositionSession({authority,children,composition,directory}));};
  try{
-  const log=fs.openSync(path.join(directory,'binder.log'),'w');try{start('binder',c.binder,['--host-module',c.hostLibrary,'--service',binderName],{env,stdio:['ignore',log,log]});}finally{fs.closeSync(log);}
+  const binderArgs=binderArguments(supplier,payload,directory,binderName);
+  const log=fs.openSync(path.join(directory,'binder.log'),'w');try{start('binder',c.binder,binderArgs,{env,stdio:['ignore',log,log]});}finally{fs.closeSync(log);}
   await execute(c.bootstrap,['wait-binder',binderName],{signal:context.signal,timeout:6000});
   const base=layout({supplier,state});
   composition=await startComposition({scope:'graphics',directory,supplier,payload,sharedGraphics,binderName,env,application,kernelRuntime:state,pathMap:base,cache,spawnProcess:start,signal:context.signal,appLabel:config.title,appIcon:config.iconFile,networkAllowed:!blockNetwork,allowAds:config.allowAds===1,viewport:{width:config.width,height:config.height,densityDpi:require('./device-profile.json').display.densityDpi}});

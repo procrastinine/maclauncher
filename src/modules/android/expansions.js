@@ -1,10 +1,11 @@
-const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const { cloneOrCopy } = require("../shared/copy-file");
+const fs=require("node:fs"),path=require("node:path");
+const { copyOriginal } = require("./package-files");
 const {withApk,LIMITS}=require("./apk");
 const Writable=require("../shared/writable-input");
 
+const standardName = /^(?:main|patch)\.\d+\.(.+)\.obb$/i;
 function expansionName(name,packageName,{archive=false}={}){
-  const filename=path.posix.basename(name),standard=/^(?:main|patch)\.\d+\.(.+)\.obb$/i.exec(filename);
+  const filename=path.posix.basename(name),standard=standardName.exec(filename);
   const parent=/(?:^|\/)Android\/obb\/([^/]+)\//.exec(name);
   if(standard&&standard[1]!==packageName||parent&&parent[1]!==packageName){
     if(archive)throw new Error("An Android expansion file belongs to a different package.");
@@ -13,21 +14,6 @@ function expansionName(name,packageName,{archive=false}={}){
   return filename;
 }
 async function optionalStat(file){try{return await fs.promises.lstat(file);}catch(error){if(error.code==="ENOENT")return null;throw error;}}
-async function copyFile(source,target,signal){
-  const input=await fs.promises.open(source,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
-  try{
-    const before=await input.stat();if(!before.isFile())throw new Error("Android expansion files must be regular files.");
-    let bytes=0;const hash=crypto.createHash("sha256");
-    for await(const chunk of input.createReadStream({autoClose:false})){signal?.throwIfAborted();bytes+=chunk.length;if(bytes>before.size||bytes>LIMITS.extractedBytes)throw new Error("An Android expansion file changed during import.");hash.update(chunk);}
-    const sha256=hash.digest("hex");
-    await cloneOrCopy(source,target,{signal,exclusive:true});
-    await fs.promises.chmod(target,0o600);
-    const copy=crypto.createHash("sha256");for await(const chunk of fs.createReadStream(target)){signal?.throwIfAborted();copy.update(chunk);}
-    const after=await input.stat();
-    if(copy.digest("hex")!==sha256||bytes!==before.size||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs)throw new Error("An Android expansion file changed during import.");
-    return {bytes,sha256};
-  }finally{await input.close();}
-}
 
 /** Seed expansion storage once. Application downloads and updates remain owned
  * by the application; runtime replacement never restores old expansion bytes. */
@@ -65,11 +51,24 @@ async function installExpansions(input,packageName,dataRoot,{archive=false,signa
   const stat=await fs.promises.lstat(input),root=stat.isDirectory()?input:path.dirname(input),entries=[];
   for(const directory of [root,path.join(root,"Android","obb",packageName)]){
     const folder=await optionalStat(directory);if(!folder)continue;if(!folder.isDirectory()||folder.isSymbolicLink())throw new Error("Android expansion sources must be regular folders.");
-    for(const entry of await fs.promises.readdir(directory,{withFileTypes:true})){
-      if(!/\.obb$/i.test(entry.name))continue;const file=path.join(directory,entry.name),details=await fs.promises.lstat(file);
+    const contents=await fs.promises.readdir(directory,{withFileTypes:true});
+    let shared;
+    for(const entry of contents){
+      if(!/\.obb$/i.test(entry.name))continue;
+      // An unqualified expansion next to unrelated APKs has no game owner.
+      // Archives, package-specific folders and dedicated sets are unambiguous.
+      if(directory===root && !standardName.test(entry.name)){
+        if(shared===undefined){
+          const packages=contents.filter(item=>/\.(?:apk|apks|xapk|apkm)$/i.test(item.name));
+          const selected=new Set(require("./package-set").directFiles(input).map(file=>path.basename(file)));
+          shared=packages.some(item=>!selected.has(item.name));
+        }
+        if(shared)continue;
+      }
+      const file=path.join(directory,entry.name),details=await fs.promises.lstat(file);
       entries.push({name:entry.name,source:file,bytes:details.size,linked:!details.isFile()||details.isSymbolicLink()});
     }
   }
-  return install(entries,(entry,output)=>copyFile(entry.source,output,signal));
+  return install(entries,(entry,output)=>copyOriginal(entry.source,output,null,signal,{bytes:entry.bytes}));
 }
 module.exports={installExpansions};

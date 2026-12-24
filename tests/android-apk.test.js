@@ -848,7 +848,7 @@ test("Android retries remove abandoned owned extraction directories while preser
 });
 test("APK extraction rejects macOS case collisions and runtime metadata cannot escape its installation", async t => {
   const { root, options } = preparationFixture(t), file = path.join(root, "collision.apk"), dest = path.join(root, "unpacked");
-  fs.mkdirSync(dest); fs.writeFileSync(file, zip([["assets/Names/a", Buffer.from("a")], ["assets/names/b", Buffer.from("b")]]));
+  fs.mkdirSync(dest); fs.writeFileSync(file, zip([["assets/Names/a", Buffer.from("a")], ["assets/names/A", Buffer.from("b")]]));
   await assert.rejects(extractInputs(file, dest), /colliding asset names/); assert.deepEqual(fs.readdirSync(dest), []);
   const outside = path.join(root, "outside.jar"), link = path.join(options.payload.root, "linked.jar");
   fs.writeFileSync(outside, "foreign"); fs.symlinkSync(outside, link);

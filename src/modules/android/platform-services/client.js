@@ -110,11 +110,20 @@ async function retainExisting(options) {
 async function acquire(options) {
   const config=configuration(options),{userDataDir,runtimeRoot,role}=config,{signal,logger}=options;
   const storage = await paths(userDataDir, role,config), helper = path.join(runtimeRoot, "native/android-supervisor-send");
-  let startupError, detail = "", child;
+  let startupError, detail = "", child, restartedSystem = false;
   const deadline = Date.now() + 35000;
   while (Date.now() < deadline) {
     signal?.throwIfAborted();
-    if (startupError) throw startupError;
+    if (startupError) {
+      // An owner can exit during speculative system startup. No guest has
+      // enrolled yet. Give that demand one fresh, fully authenticated start
+      // within the original deadline, under the same profile lock.
+      if (role !== "system" || restartedSystem || !startupError.platformStartupStage) throw startupError;
+      logger?.warn?.("[android] Restarting system service after " + startupError.platformStartupStage);
+      restartedSystem = true;
+      startupError = undefined;
+      detail = "";
+    }
     try {
       const service=await connect(storage, helper, signal, config);
       if(role==="system"&&service.identity?.packageSourceLifetimeVersion!==1)
@@ -134,8 +143,12 @@ async function acquire(options) {
       });
       child.on("error", error => { startupError = error; });
       child.stderr.on("data", bytes => { detail = (detail + bytes).slice(-8192); });
-      child.once("exit", (code, signal) => {
-        if (code !== 0 && code !== 73) startupError = Error("Android platform owner could not start (" + (signal || code) + "): " + detail.trim());
+      child.once("exit", (code, exitSignal) => {
+        if (code === 0 || code === 73) return;
+        const status = exitSignal || code;
+        startupError = Object.assign(Error("Android platform owner could not start (" + status + "): " + detail.trim()), {
+          platformStartupStage: "platform-owner-exit-" + String(status).toLowerCase()
+        });
       });
       child.stdin.on("error", () => {});
       child.stdin.end(JSON.stringify(config));

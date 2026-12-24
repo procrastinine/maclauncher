@@ -14,6 +14,7 @@
 #include "kl_env.h"
 #include "kl_x18.h"
 #include "signal-bridge.h"
+#include "process-ids.h"
 #include "executable-memory/jvm.h"
 #include <stdatomic.h>
 static int native_count,guest_count,guest_signal;
@@ -35,14 +36,15 @@ static void hardware_handler(int sig,siginfo_t *info,void *context){
 }
 static volatile sig_atomic_t software_count;
 static void software_handler(int sig,void *raw,void *context){
-    klj_signal_info *info=raw;assert(sig==31&&info&&context&&info->signal==31&&info->code==0);assert(info->data.sender.pid==getpid());software_count++;
+    klj_signal_info *info=raw;assert(sig==31&&info&&context&&info->signal==31&&info->code==0);assert(info->data.sender.pid==klj_process_published_id());software_count++;
 }
 __attribute__((noinline)) static void faulting_store(void *page){*(volatile unsigned char *)page=1;}
 static int probe_raise(int sig){reraised_signal=sig;return 0;}
 #define raise probe_raise
 #include "signal-unit.c"
 #undef raise
-int main(void){
+int main(int argc,char **argv){
+    assert(argc==2&&klj_process_ids_configure(argv[1])>0);
     assert(SI_USER>0);
     siginfo_t mismatched={.si_signo=SIGABRT,.si_code=BUS_ADRALN};
     assert(!klj_signal_is_hardware_fault(SIGABRT,&mismatched));
@@ -83,8 +85,7 @@ int main(void){
     machine.__ss.__pc=0x567800;kl_sig_x18_tramp(SIGBUS,&info,&context);
     assert(native_count==5);assert(!sigaction(SIGBUS,NULL,&kernel)&&kernel.sa_sigaction==kl_sig_x18_tramp);
     // A native default/ignored disposition must never become guest Crashlytics
-    // reentry. Intercept only raise to retain this test process; sigaction is
-    // the real kernel disposition operation used by the production adapter.
+    // reentry. A synchronous fault returns to its original PC after restoring SIG_DFL.
     native.sa_handler=SIG_IGN;native.sa_flags=0;assert(!sigaction(SIGSEGV,&native,NULL));
     guest.flags=0;guest.handler=guest_handler;assert(!klb_sigaction(11,&guest,NULL));
     machine.__ss.__pc=0x567800;info.si_signo=SIGSEGV;info.si_code=SEGV_ACCERR;
@@ -93,7 +94,7 @@ int main(void){
     native.sa_handler=SIG_DFL;assert(!sigaction(SIGSEGV,&native,NULL));
     assert(!klb_sigaction(11,&guest,NULL));
     kl_sig_x18_tramp(SIGSEGV,&info,&context);
-    assert(guest_count==2&&reraised_signal==SIGSEGV);
+    assert(guest_count==2&&reraised_signal==0);
     assert(!sigaction(SIGSEGV,NULL,&kernel)&&kernel.sa_handler==SIG_DFL);
     // Real Darwin raise() reports positive SI_USER while its PC is in libc.
     // This must reach Linux31, rather than restoring SIGSYS's native default.

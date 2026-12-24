@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -61,6 +62,7 @@ static double milliseconds(void){struct timespec value;assert(!clock_gettime(CLO
 int main(int argc,char **argv){
     if(getenv("ANDROID_GO_FAULT_CONTEXT")){struct sigaction action={0};action.sa_sigaction=fault_context;action.sa_flags=SA_SIGINFO;assert(!sigaction(SIGBUS,&action,NULL));assert(!sigaction(SIGSEGV,&action,NULL));}
     assert(argc==9);void *runtime=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!runtime){puts(dlerror());return 2;}
+    configure_startup(runtime,argc,argv);
     int (*configure)(const char *)=dlsym(runtime,"klj_process_ids_configure");assert(configure&&configure(argv[3])>0);
     void *(*lookup)(const char *)=dlsym(runtime,"kl_shim_lookup");enter=dlsym(runtime,"kl_thread_init");assert(lookup&&enter);
     image_at=dlsym(runtime,"kl_addr_image");pthread_t monitor;assert(!pthread_create(&monitor,NULL,watchdog,NULL));assert(!pthread_detach(monitor));

@@ -1,3 +1,4 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>
@@ -7,6 +8,7 @@ int main(int argc,char **argv) {
     assert(argc==4);
     void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if(!core){fprintf(stderr,"%s\n",dlerror());return 1;}
+    configure_startup(core,argc,argv);
     void (*set_path)(const char *)=dlsym(core,"kl_set_library_path");
     void *(*open_image)(const char *,int)=dlsym(core,"klb_dlopen");
     void *(*symbol)(void *,const char *)=dlsym(core,"klb_dlsym");

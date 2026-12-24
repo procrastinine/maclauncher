@@ -16,9 +16,9 @@ function owner(entry, context) { return runtimeFor(entry, context) === "klepton"
 function withRuntime(entry, context = {}) { return { ...context, runtimeId: runtimeFor(entry, context) }; }
 const providerOwners = new Map(["macapk", "aim"].map(runtimeId => [runtimeId, {
   runtimeId, supports: { ...manifest.supports, saveLocationOverride: false },
-  ensureRuntime: (entry, context) => Providers.ensureRuntime(entry, withRuntime(entry, context)),
-  prepareSaveLocation: (entry, context) => Providers.prepareSaveLocation(entry, withRuntime(entry, context)),
-  resolveSaveLocations: (entry, context) => Providers.resolveSaveLocations(entry, withRuntime(entry, context))
+  ensureRuntime: (entry, context) => Providers.ensureRuntime(entry, { ...context, runtimeId }),
+  prepareSaveLocation: (entry, context) => Providers.prepareSaveLocation(entry, { ...context, runtimeId }),
+  resolveSaveLocations: (entry, context) => Providers.resolveSaveLocations(entry, { ...context, runtimeId })
 }]));
 
 module.exports = {

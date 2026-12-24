@@ -57,10 +57,7 @@ test('native frame timing preserves slow frames without allocating a per-frame q
 });
 test('shared native reporter separates composition and presentation rates across presenter replacement',{skip:process.platform!=='darwin'},t=>{
  const root=directory(t),binary=path.join(root,'observation');
- const native=path.resolve('src/modules/android/native'),objects=['android-log.c','process-ids.c'].map(file=>{
-  const output=path.join(root,file+'.o'),compiled=spawnSync('clang',['-std=c11','-O2','-Wall','-Wextra','-Werror','-I'+native,'-c',path.join(native,file),'-o',output],{encoding:'utf8'});
-  assert.equal(compiled.status,0,compiled.stderr);return output;
- });
+ const native=path.resolve('src/modules/android/native'),objects=require('./helpers/android-graphics').logObjects(native,root);
  let result=spawnSync('clang++',['-std=c++20','-O2','-Wall','-Wextra','-Werror','-I'+native,path.resolve('tests/fixtures/android-native/frame-observation.cpp'),...objects,'-o',binary],{encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);result=spawnSync(binary,[],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
  const emitted=result.stderr.trim().split('\n').map(line=>JSON.parse(line.slice(line.indexOf('[android-frame] ')+16)));

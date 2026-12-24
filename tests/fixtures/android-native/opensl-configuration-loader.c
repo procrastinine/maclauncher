@@ -1,9 +1,11 @@
+#include "startup.h"
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>
 
 int main(int argc,char **argv){
  assert(argc==4);void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!core){fprintf(stderr,"%s\n",dlerror());return 1;}
+ configure_startup(core,argc,argv);
  int(*configure)(const char*)=dlsym(core,"klj_process_ids_configure");assert(configure&&configure(argv[3])>0);
  void(*vm)(void*)=dlsym(core,"klj_set_guest_thread_vm");assert(vm);vm(0);
  void(*enter)(void)=dlsym(core,"kl_thread_init");assert(enter);enter();

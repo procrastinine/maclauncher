@@ -200,6 +200,8 @@ const graphicsLaunchWarnings = new Map();
 // Non-blocking notices from a game's latest Play, such as a Steam start that
 // timed out. They are replaced by the next Play.
 const gameLaunchNotices = new Map();
+// The latest save-location request and any notice it owns, per game path.
+const saveLocationNotices = new Map();
 let graphicsImportsClosing = false;
 const runtimeStateSnapshots = {};
 const { sanitizeRuntimeErrors } = require("../core/runtime-errors.mjs");
@@ -1487,7 +1489,10 @@ function entryChecksFor(entry, settings, inputs) {
   if (entryCheckRequests.get(id) !== key) {
     void queueLibraryWork(entry, settings);
   }
-  return { checks: result?.checks || provisionalEntryChecks(entry, settings), current: false };
+  // Keep useful inventory results during refresh, but a previous runtime's
+  // launch and save checks must not override a newly saved choice.
+  const reuse = result?.checks && (!entry.runtimeId || result.checks.runtimeId === entry.runtimeId);
+  return { checks: reuse ? result.checks : provisionalEntryChecks(entry, settings), current: false };
 }
 // A result for an outdated request is kept only while the game has none.
 function receiveEntryChecks({ id, key, checks } = {}) {
@@ -2199,7 +2204,6 @@ function removeEphemeralEntry(gamePath, { gameId } = {}) {
   try { EphemeralEntries.remove(userDataDir, entry.gameId); }
   catch (error) { logger.warn("[session] The ended session's folder could not be removed:", error.message); }
   gameRecordsCache = gameRecordsCache?.filter(game => game.gameId !== entry.gameId) ?? null;
-  graphicsLaunchWarnings.delete(gamePath);gameLaunchNotices.delete(gamePath);
   saveSettings(settings);
   cachedState = buildState(settings, remaining);
   broadcastState();
@@ -3252,7 +3256,12 @@ function removeGameByPath(games, gamePath, settings) {
   if (settings?.launcher) settings.launcher.library = library;
   const idx = ordered.findIndex(r => r.gamePath === gamePath);
   const removed = idx >= 0 ? ordered[idx] : null;
-  if (idx >= 0) ordered.splice(idx, 1);
+  if (idx >= 0) {
+    ordered.splice(idx, 1);
+    graphicsLaunchWarnings.delete(gamePath);
+    gameLaunchNotices.delete(gamePath);
+    saveLocationNotices.delete(gamePath);
+  }
   const nextGames = assignGameOrder(ordered);
   const nextOrder = nextGames.map(entry => entry?.gameId).filter(Boolean);
   if (settings?.launcher) {
@@ -3999,15 +4008,17 @@ ipcMain.handle("launcher:setGameSteamClientStart", async (_event, gamePath, star
 });
 
 ipcMain.handle("launcher:setGameNetworkAccess", async (_event, gamePath, networkAccess) => {
-  const settings = loadSettings();
-  const games = loadGamesHydrated({ persist: false });
-  const entry = findGameByPath(games, gamePath);
+  const entry = loadGameHydrated(gamePath);
   if (!entry) throw new Error("Game not found in library.");
   await launcherService.runAction(entry, "setGameNetworkAccess", { networkAccess });
   const index = gameRecordsCache?.findIndex(game => game.gameId === entry.gameId) ?? -1;
-  if (index >= 0) gameRecordsCache[index] = { ...gameRecordsCache[index], networkAccess: entry.networkAccess, updatedAt: entry.updatedAt };
-  cachedState = buildState(settings, games);
-  broadcastState();
+  // A runtime selection or another edit can finish during the game action.
+  if (index >= 0) {
+    const current = gameRecordsCache[index];
+    const saved = { ...current, networkAccess: entry.networkAccess, updatedAt: Math.max(current.updatedAt || 0, entry.updatedAt || 0) };
+    gameRecordsCache[index] = saved;
+    updateLibraryGame(saved);
+  }
   return true;
 });
 
@@ -4265,9 +4276,9 @@ function adoptGraphicsStatus(entry) {
   } else graphicsStatus.adopt(entry.gamePath, {revision: stored.revision, plan: stored.plan, ...graphicsSession(entry)});
 }
 // An edited game reaches the library state without rebuilding it.
-function updateGraphicsGame(entry) {
+function updateLibraryGame(entry) {
   const index = cachedState?.recents.findIndex(game => game.gamePath === entry.gamePath) ?? -1;
-  if (index < 0) return;
+  if (index < 0) return rebuildState();
   const recents = cachedState.recents.slice();recents[index] = decorateRecentEntry(entry, loadSettings());
   cachedState = {...cachedState, recents};broadcastState();
 }
@@ -4560,7 +4571,7 @@ function setGameEffects(gamePath, value, request = {}) {
   if (stored.revision !== desiredRevision) void backendService.invalidateGraphicsPreparation(entry).catch(error => logger.warn("Graphics preparation could not be refreshed.", error.message));
   const session = graphicsSession(entry), clientRevision = Number.isSafeInteger(request.clientRevision) ? {clientRevision: request.clientRevision} : {};
   const seq = graphicsStatus.desired(gamePath, {revision: desiredRevision, plan: effects, ...session, extra: clientRevision});
-  updateGraphicsGame(entry);
+  updateLibraryGame(entry);
   // A running game without a live binding takes the plan at its next launch.
   if (!session.running || session.live) publishGraphics(gamePath, seq, desiredRevision, effects);
   return {plan: effects, desiredRevision, ...clientRevision, ...(dropped.length ? {notices: dropped} : {})};
@@ -4636,7 +4647,7 @@ ipcMain.handle("launcher:resetGameEffects", (_event, gamePath) => editGraphics(g
       explain: () => EffectsRuntime.acceptanceReason(cleared, {userDataDir, runningPids: effectOptions.runningPids})});
     void observeGraphicsAcceptance(gamePath, seq, cleared, effectOptions, {documentRevision: published.revision});
   }
-  updateGraphicsGame(entry);
+  updateLibraryGame(entry);
   return true;
 }, {reset: true}));
 ipcMain.handle("launcher:pickGameEffectFile", async (_event, gamePath, kind, expectedOperation) => {
@@ -4823,20 +4834,18 @@ ipcMain.handle("launcher:stopGame", async (_event, gamePath) => {
   return stopGameRuns(gamePath);
 });
 
-// The save-location notice each game's row shows after a failed read.
-const saveLocationNotices = new Map();
 ipcMain.handle("launcher:setGameRuntime", async (_event, gamePath, runtimeId) => {
   const settings = loadSettings();
-  const games = loadGamesHydrated({ persist: false });
-  const entry = findGameByPath(games, gamePath);
+  const entry = loadGameHydrated(gamePath);
   if (!entry) throw new Error("Game not found in library");
 
-  const merged = entry;
-  const moduleId = resolveModuleId(merged);
+  const moduleId = resolveModuleId(entry);
   const mod = Modules.getModule(moduleId);
   const moduleInfo = Modules.getModuleInfo(moduleId);
   const moduleSettings = resolveModuleSettings(settings, moduleId);
-  const normalized = normalizeGameEntry(merged, settings);
+  const normalized = normalizeGameEntry(entry, settings, {
+    checks: provisionalEntryChecks(entry, settings), current: false, libraryIcons: true
+  });
   const resolvedRuntime = resolveRuntimeForEntry(
     runtimeId,
     mod,
@@ -4849,9 +4858,23 @@ ipcMain.handle("launcher:setGameRuntime", async (_event, gamePath, runtimeId) =>
   entry.runtimeId = resolvedRuntime;
 
   entry.updatedAt = Date.now();
-  saveGameRecord(entry);
-  cachedState = buildState(settings, games);
-  broadcastState();
+  const saved = saveGameRecord(entry);
+  const previous = saveLocationNotices.get(entry.gamePath);
+  // A user can switch away and back while the first read is still pending.
+  // Only the most recent request owns this game's save-location notice.
+  const request = { runtimeId: resolvedRuntime, notice: previous?.notice };
+  saveLocationNotices.set(entry.gamePath, request);
+  const replaceNotice = notice => {
+    const shown = gameLaunchNotices.get(entry.gamePath) || [];
+    if (notice ? request.notice === notice && shown.includes(notice) : !request.notice) return false;
+    const rows = shown.filter(row => row !== request.notice);
+    if (notice) rows.push(notice);
+    if (rows.length) gameLaunchNotices.set(entry.gamePath, rows); else gameLaunchNotices.delete(entry.gamePath);
+    request.notice = notice;
+    return true;
+  };
+  if (previous?.runtimeId !== resolvedRuntime) replaceNotice(null);
+  updateLibraryGame(saved);
   // The Runtime menu shows the choice at once. Save locations come from the
   // game's files, so the game's lane reads them afterwards and its
   // entryChanged event updates the row.
@@ -4859,13 +4882,14 @@ ipcMain.handle("launcher:setGameRuntime", async (_event, gamePath, runtimeId) =>
   // later successful read removes it.
   const runtimeLabel = moduleInfo?.runtime?.entries?.[entry.runtimeId]?.label || entry.runtimeId;
   const showSaveLocationNotice = notice => {
-    const previous = saveLocationNotices.get(entry.gamePath), shown = gameLaunchNotices.get(entry.gamePath) || [];
-    if (notice ? previous === notice && shown.includes(notice) : !previous) return;
-    const rows = shown.filter(row => row !== previous);
-    if (notice) { rows.push(notice); saveLocationNotices.set(entry.gamePath, notice); } else saveLocationNotices.delete(entry.gamePath);
-    if (rows.length) gameLaunchNotices.set(entry.gamePath, rows); else gameLaunchNotices.delete(entry.gamePath);
-    cachedState = buildState(loadSettings(), loadGamesHydrated({ persist: false }));
-    broadcastState();
+    if (saveLocationNotices.get(entry.gamePath) !== request) return;
+    const current = loadGameHydrated(gamePath);
+    if (current?.gameId !== entry.gameId || current?.runtimeId !== resolvedRuntime) {
+      saveLocationNotices.delete(entry.gamePath);
+      return;
+    }
+    if (replaceNotice(notice)) updateLibraryGame(current);
+    if (!notice) saveLocationNotices.delete(entry.gamePath);
   };
   void backendService.request(`game:${entry.gameId || gamePath}`, "refreshSaveLocations", entry, settings)
     .then(() => showSaveLocationNotice(null), error => {
@@ -4878,8 +4902,7 @@ ipcMain.handle("launcher:setGameRuntime", async (_event, gamePath, runtimeId) =>
 ipcMain.handle("launcher:setGameRuntimeSettings", async (_event, gamePath, runtimeId, payload) => {
   if (!runtimeId) throw new Error("Missing runtime id");
   const settings = loadSettings();
-  const games = loadGamesHydrated({ persist: false });
-  const entry = findGameByPath(games, gamePath);
+  const entry = loadGameHydrated(gamePath);
   if (!entry) throw new Error("Game not found in library");
   const moduleId = resolveModuleId(entry);
   const moduleInfo = Modules.getModuleInfo(moduleId);
@@ -4900,16 +4923,15 @@ ipcMain.handle("launcher:setGameRuntimeSettings", async (_event, gamePath, runti
     }
   }
   entry.updatedAt = Date.now();
-  saveGameRecord(entry);
+  const saved = saveGameRecord(entry);
   // A module can apply some settings to its running session at once, in the
   // game's lane, where that session runs.
-  if (runningGameSessions.get(entry.gamePath)?.size && typeof Modules.getModule(moduleId)?.runtimeSettingsChanged === "function") {
-    void backendService.request(`game:${entry.gameId || entry.gamePath}`, "runtimeSettingsChanged", entry, runtimeId,
-      resolveRuntimeSettingsForEntry(entry, settings, moduleInfo, runtimeId))
+  if (runningGameSessions.get(saved.gamePath)?.size && typeof Modules.getModule(moduleId)?.runtimeSettingsChanged === "function") {
+    void backendService.request(`game:${saved.gameId || saved.gamePath}`, "runtimeSettingsChanged", saved, runtimeId,
+      resolveRuntimeSettingsForEntry(saved, settings, moduleInfo, runtimeId))
       .catch(error => logger.warn("[runtime] Settings could not be applied to the running session:", error.message));
   }
-  cachedState = buildState(settings, games);
-  broadcastState();
+  updateLibraryGame(saved);
   return true;
 });
 
@@ -4921,7 +4943,7 @@ ipcMain.handle("launcher:openRuntimeSettings", async (_event, payload) => {
   const gamePath = typeof data.gamePath === "string" ? data.gamePath : "";
   if (scope === "game") {
     if (!gamePath) throw new Error("Missing game path");
-    const entry = findGameByPath(loadGamesHydrated({ persist: false }), gamePath);
+    const entry = loadGameHydrated(gamePath);
     if (!entry) throw new Error("Game not found in library");
     // Selection is saved before its refreshed renderer snapshot is broadcast.
     const current = normalizeGameEntry(entry, loadSettings());
@@ -5084,15 +5106,11 @@ ipcMain.handle("launcher:setGameModuleData", async (_event, gamePath, patch) => 
 
 ipcMain.handle("launcher:setGameRuntimeData", async (_event, gamePath, runtimeId, patch) => {
   if (!runtimeId) throw new Error("Missing runtime id");
-  const settings = loadSettings();
-  const games = loadGamesHydrated({ persist: false });
-  const entry = findGameByPath(games, gamePath);
+  const entry = loadGameHydrated(gamePath);
   if (!entry) throw new Error("Game not found in library");
   updateEntryRuntimeData(entry, runtimeId, patch);
   entry.updatedAt = Date.now();
-  saveGameRecord(entry);
-  cachedState = buildState(settings, games);
-  broadcastState();
+  updateLibraryGame(saveGameRecord(entry));
   return true;
 });
 
