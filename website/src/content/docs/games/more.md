@@ -23,7 +23,9 @@ This page covers the remaining game types that MacLauncher plays on a Mac, from 
 
 macOS [dropped support for 32-bit apps](https://support.apple.com/en-us/103076) in Catalina, which stranded a lot of older Mac games. MacLauncher can run them again with the 32-bit Mac runtime, [mac32](https://github.com/Shagulka/mac32), which loads a 32-bit Intel app inside a 64-bit process and bridges its system calls to current macOS. MacLauncher picks it automatically for apps that are only 32-bit, such as the old Mac build of [Portal 2](https://store.steampowered.com/app/620/Portal_2/). Each mac32 release states the macOS version it needs, which MacLauncher reads from the download, and on Apple Silicon it also needs [Rosetta](https://support.apple.com/en-us/102527).
 
-Guides: [macOS Game](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md), [32-bit Mac](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md#32-bit-mac)
+On macOS 14 or later, you can also pick [32Silicon](https://github.com/JacksonDam/32Silicon) in the game's **Runtime** menu. On Apple silicon it translates the game as you play, without Rosetta. MacLauncher opens the original app directly, so there's no need to patch a Steam installation or export a new copy. If you import a standalone 32-bit Intel Mac executable, MacLauncher picks 32Silicon automatically.
+
+More about [macOS Game](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md), [32-bit Mac](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md#32-bit-mac) and [32Silicon](https://github.com/procrastinine/maclauncher/blob/master/docs/game-types/MACOS.md#32silicon).
 
 ## Converting programs with DAISY
 

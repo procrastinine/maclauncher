@@ -82,6 +82,7 @@ test('every registered runtime manager has a linked upstream project in Credits'
     'ljd': 'https://github.com/dol/luajit-decompiler',
     'unluac': 'https://sourceforge.net/projects/unluac/',
     'mac32': 'https://github.com/Shagulka/mac32',
+    '32silicon': 'https://github.com/JacksonDam/32Silicon',
     'sc3tools': 'https://github.com/CommitteeOfZero/sc3tools',
     'sff-tools': 'https://github.com/openkakutou/sff',
     'nxnative': 'https://github.com/seedds/nxnative',

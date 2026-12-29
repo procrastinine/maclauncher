@@ -83,7 +83,8 @@ Most engines run natively on Apple Silicon. The runtimes in the first table cont
 | AnyPS5 converter | Separate Apple Silicon and Intel builds | Native | Not needed |
 | AnyPS5 FEX version: start host and PS5 system libraries | Apple Silicon; FEXCore translates the game's x86-64 code inside the host | Native | Not needed |
 | Prosper | Intel | Rosetta | None |
-| mac32 | Intel host with 32-bit Intel (i386) libraries | Rosetta | [DAISY](../game-types/DAISY.md) can convert compatible apps to arm64 |
+| mac32 | Intel host with 32-bit Intel (i386) libraries | Rosetta | [32Silicon](../game-types/MACOS.md#32silicon) runs the original app directly. [DAISY](../game-types/DAISY.md) can convert compatible apps to arm64. |
+| 32Silicon | Universal host with i386 guest libraries | Native arm64 translator | Not needed |
 | Older Intel RLVM builds, for RealLive games | Intel | Rosetta | MacLauncher Builds RLVM 0.14-MCLv1 is Universal |
 | Older Intel LÖVE builds, including upstream 0.10.2 | Intel | Rosetta | MacLauncher Builds LÖVE 0.10.2-MCLv1 is Universal |
 | Older Ren'Py SDKs whose Mac Python is Intel-only, such as 7.3.5 and 8.0.3 | Intel | Rosetta | Newer SDKs, such as 8.3.4, which is Universal, for games that run on them |

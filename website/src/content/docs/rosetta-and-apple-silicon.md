@@ -39,7 +39,7 @@ The table shows which choices already have a route off Rosetta and which still u
 | AnyPS5 converted games | AnyPS5 FEX runs the game inside an Apple Silicon host with native PS5 system libraries | MCLv14 is available on macOS 26 or later |
 | Prosper (PS5 games) | The published Prosper runtime runs as an Intel Mac program | Rosetta required |
 | HashLink (Haxe games) | The shipped HashLink versions have a JIT compiler that emits Intel code | Rosetta required |
-| mac32 (32-bit Mac apps) | Its Intel host runs Mac code that calls macOS frameworks | Rosetta required |
+| mac32 (32-bit Mac apps) | [32Silicon](/maclauncher/games/more/#32-bit-mac-apps) translates the original app's Intel code to arm64 as it runs | Available on macOS 14 or later |
 | RLVM (RealLive visual novels) | MacLauncher Builds publishes Universal RLVM 0.14 | Available |
 | Intel LÖVE 0.10.2 | MacLauncher Builds publishes the same LÖVE version as a Universal package | Available |
 | Java 8 | Java 21 for Apple Silicon, which MacLauncher already recommends for Java 8 games | Available |

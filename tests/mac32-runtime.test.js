@@ -13,6 +13,7 @@ const Provider = require("../src/modules/mac32/provider");
 const Backcompat = require("../src/modules/mac32/backcompat");
 const Payload = require("../src/modules/mac32/runtime/payload");
 const { createManager } = require("../src/modules/mac32/runtime/manager");
+const Silicon = require("../src/modules/mac32/runtime/32silicon");
 const { stoppedDownloads, assertConsentedDiscovery, assertReceiptOffline } = require("./helpers/catalog-only-runtime.cjs");
 
 function temporary(t) {
@@ -66,6 +67,100 @@ async function refresh(manager, userDataDir, releases) {
   try { return await manager.refreshCatalog({ userDataDir, force: true }); } finally { Harness.network.routes = null; }
 }
 const queries = () => Harness.network.requests.filter(url => url.startsWith(releasesUrl)).length;
+
+test("32Silicon accepts i386 apps and standalone Mac executables, with native host graphics", async t => {
+  const root = temporary(t), entry = appEntry(root), mac = require("../src/modules/generic-app/main");
+  const standalone = path.join(root, "Legacy program");
+  fs.writeFileSync(standalone, binary("i386"), { mode: 0o755 });
+  const program = mac.detectGame({ inputPath: standalone });
+  const provider = hardwareArch => Provider.createProvider({ manager: Silicon, platform: "darwin",
+    host: { platform: "darwin", hardwareArch, macOSVersion: "14.0" } });
+  const silicon = provider("arm64");
+  assert.equal(silicon.supportsEntry(entry), true);
+  assert.equal(silicon.supportsEntry(program), true);
+  assert.equal(mac.resolveDefaultRuntime(program), "32silicon");
+  assert.equal(mac.mergeEntry(null, { ...entry, runtimeId: "32silicon" }).runtimeId, "32silicon");
+  assert.equal(Provider.supportsEntry(program), false);
+  assert.deepEqual(silicon.resolveGraphicsInputs(entry), { architecture: "arm64" });
+  assert.deepEqual(provider("x64").resolveGraphicsInputs(entry), { architecture: "x86_64" });
+  const intelOnly = Provider.createProvider({ host: { platform: "darwin", hardwareArch: "arm64", macOSVersion: "14.0" },
+    manager: { id: "32silicon", resolveSelection: () => ({ install: { needsRosetta: true } }) } });
+  assert.deepEqual(intelOnly.resolveGraphicsInputs(entry, { userDataDir: root }), { architecture: "x86_64" });
+  const defaults = Provider.launchOptions({}, { runtimeId: "32silicon" }, { MAC32_NOPATCH: "1", S32_GAME_FIXES: "0", S32_CHILD_PROGRAM: "/other" });
+  assert.deepEqual(defaults.env, { PATH: "/usr/bin:/bin" });
+  assert.equal(Provider.createProvider({ manager: Silicon, host: { platform: "darwin", macOSVersion: "13.6" } }).supportsEntry(entry), false);
+  for (const cpus of [["ppc"], ["arm64"], ["i386", "x86_64"], ["i386", "arm64"]])
+    assert.equal(silicon.supportsEntry({ ...program, moduleData: { ...program.moduleData, executableArchitectures: cpus } }), false);
+  assert.equal(silicon.supportsEntry({ ...program, gamePath: path.join(root, "other") }), false);
+  fs.writeFileSync(standalone, binary("x86_64"));
+  await assert.rejects(silicon.launchRuntime("32silicon", program, {}), /32-bit Intel/);
+});
+
+test("32Silicon Play asks before discovery, installs the CLI with its libraries, then reopens offline",
+  { skip: process.platform !== "darwin" }, async t => {
+  const { prepareForLaunch } = require("../src/core/runtime-preparation");
+  const { composeRuntimeProviders } = require("../src/modules/shared/runtime/providers");
+  const userDataDir = temporary(t), fixture = appEntry(userDataDir), project = "JacksonDam/32Silicon";
+  const entry = { ...fixture, moduleId: "generic-app", runtimeId: "32silicon", gamePath: fixture.nativeAppPath };
+  entry.runtimeData.mac32.version = "9.9";
+  const archive = Buffer.from("publisher archive");
+  const release = Harness.githubRelease(project, "v1.2.3.4", ["32Silicon-library-sources.tar.xz", "32Silicon.app.zip"]);
+  Object.assign(release.assets[1], { size: archive.length, digest: "sha256:" + crypto.createHash("sha256").update(archive).digest("hex") });
+  const events = [], calls = [], uses = [];
+  const manager = Silicon.createManager({ ...host,
+    downloadToFile: async (url, dest) => {
+      assert.equal(url, release.assets[1].browser_download_url);
+      events.push("download"); fs.writeFileSync(dest, archive);
+    },
+    extractArchive: async (_, root) => {
+      const contents = path.join(root, "Release", "32Silicon.app", "Contents");
+      const runtime = path.join(contents, "Resources", "Runtime");
+      fs.mkdirSync(path.join(contents, "MacOS"), { recursive: true });
+      fs.mkdirSync(path.join(runtime, "i386"), { recursive: true });
+      const cpu = process.arch === "arm64" ? "arm64" : "x86_64";
+      fs.writeFileSync(path.join(contents, "MacOS", "32Silicon"), binary(cpu), { mode: 0o755 });
+      fs.writeFileSync(path.join(runtime, "32silicon"), binary(cpu), { mode: 0o755 });
+      fs.writeFileSync(path.join(runtime, "i386", "libs32.dylib"), binary("i386", 6));
+      fs.writeFileSync(path.join(runtime, "i386", "libs32host.dylib"), binary("arm64", 8));
+    } });
+  const provider = Provider.createProvider({ manager, host: { platform: "darwin", hardwareArch: process.arch, macOSVersion: "26.0" },
+    spawn: async command => { calls.push(command); return new EventEmitter(); } });
+  const mod = composeRuntimeProviders(require("../src/modules/generic-app/main"), [provider]);
+  const registry = { listModuleIds: () => ["mac32"], getModule: () => ({ runtimeManagers: [manager] }) };
+  const context = { userDataDir, runtimeId: entry.runtimeId, settings: {}, runtimeSettings: { appArgs: ["file name"], enableGameFixes: false },
+    gameArguments: ["--example"], useRuntime: identity => uses.push(identity) };
+  const start = Harness.network.requests.length;
+  const prepare = approve => prepareForLaunch({ entry, mod, info: mod.manifest, registry,
+    context: { ...context, confirmRuntimeInstall: async plan => { events.push(plan.managerId); return approve; } },
+    install: (runtime, payload) => runtime.installRuntime({ ...payload, userDataDir }) });
+  assert.equal(await prepare(false), false);
+  assert.equal(Harness.network.requests.length, start);
+  Harness.network.routes = Harness.githubRoutes(project, [release]);
+  try { assert.equal(await prepare(true), true); } finally { Harness.network.routes = null; }
+  assert.deepEqual(events, ["32silicon", "32silicon", "download"]);
+  const count = Harness.network.requests.length;
+  const selected = Silicon.createManager(host).resolveSelection(entry, {}, userDataDir);
+  assert.equal(selected.version, "1.2.3.4");
+  assert.equal(selected.ready, true);
+  assert.equal(await prepare(false), true);
+  assert.equal(Harness.network.requests.length, count);
+  const child = await mod.launchRuntime(entry.runtimeId, entry, context);
+  child.emit("close", 0, null);
+  assert.equal(uses[0].managerId, "32silicon");
+  assert.ok(calls[0].executablePath.endsWith("/Contents/Resources/Runtime/32silicon"));
+  assert.deepEqual(calls[0].args, [entry.gamePath, "file name", "--example"]);
+  assert.equal(calls[0].options.cwd, path.dirname(entry.gamePath));
+  assert.equal(calls[0].options.env.S32_GAME_FIXES, "0");
+  assert.equal(calls[0].options.env.MAC32_NOPATCH, undefined);
+  assert.equal(calls[0].needsRosetta, false);
+  assert.ok(child.completionDiagnostics.logFile.endsWith("/runtimes/32silicon/runtime.log"));
+  assert.equal(fs.existsSync(Provider.runtimeDirectory(entry, context)), false);
+  fs.unlinkSync(path.join(path.dirname(selected.install.executablePath), "i386", "libs32.dylib"));
+  assert.equal(manager.resolveSelection(entry, {}, userDataDir).ready, false);
+  manager.uninstallRuntime({ userDataDir, version: selected.version });
+  assert.equal(fs.existsSync(selected.install.installDir), false);
+  assert.deepEqual(fs.readFileSync(entry.runtimeData.mac32.executablePath), binary("i386"));
+});
 
 test("mac32 support consumes positive 32-bit bundle evidence and rejects native 64-bit apps", t => {
   const root = temporary(t), entry = appEntry(root);

@@ -12,7 +12,7 @@ Under each game type, the line that starts with "Runtimes tabs" names the tabs i
 
 | Game type | Default backend | Backends |
 | --- | --- | --- |
-| [32-bit Mac](#32-bit-mac) | 32-bit Mac | 32-bit Mac |
+| [32-bit Mac](#32-bit-mac) | 32-bit Mac | 32-bit Mac, 32Silicon |
 | [AI5WIN](#ai5win) | AI5-SDL2 | AI5-SDL2, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [AliceSoft](#alicesoft) | System 1–3 | System 1–3, System 3.5–3.9, System 4, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Android](#android) | MacLauncher Android | MacLauncher Android, Mac.apk, AIM |
@@ -37,7 +37,7 @@ Under each game type, the line that starts with "Runtimes tabs" names the tabs i
 | [Java](#java) | Java | Java, DAISY *(provider)* |
 | [KiriKiri](#kirikiri) | KiriKiri SDL2 | KiriKiri SDL2, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [LÖVE](#löve) | LÖVE | LÖVE, Game's macOS app, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
-| [macOS Game](#macos-game) | Native macOS | Native macOS, 32-bit Mac *(provider)*, DAISY *(provider)* |
+| [macOS Game](#macos-game) | Native macOS | Native macOS, 32-bit Mac *(provider)*, 32Silicon *(provider)*, DAISY *(provider)* |
 | [LucasArts (DREAMM)](#lucasarts-dreamm) | DREAMM | DREAMM |
 | [MAGES.](#mages) | Impacto Windows HD | Impacto Windows HD, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
 | [Minori](#minori) | ReMinori | ReMinori, CrossOver *(provider)*, Sikarugir *(provider)*, WineCX *(provider)* |
@@ -70,8 +70,9 @@ Module `mac32`.
 | Backend | Description and requirements |
 | --- | --- |
 | 32-bit Mac (default) | 32-bit Intel macOS applications · macOS version stated by each release · Rosetta on Apple Silicon |
+| 32Silicon | 32-bit Intel Mac apps and executables · macOS 14 or later |
 
-Runtimes tabs: 32-bit Mac.
+The Runtimes window has separate tabs for 32-bit Mac and 32Silicon.
 
 ### 32-bit Mac settings
 
@@ -80,6 +81,13 @@ Runtimes tabs: 32-bit Mac.
 | Application arguments | List |  | One argument per line. |
 | Additional library directory | Text |  | An optional folder containing compatible 32-bit Mac libraries. |
 | Game compatibility patches | On/Off | Off | Allows mac32 to apply its compatibility fixes in game memory. Fixes apply only to matching game-library versions; original files remain unchanged. |
+
+### 32Silicon settings
+
+| Setting | Values | Default | Description |
+| --- | --- | --- | --- |
+| Application arguments | List |  | One argument per line. |
+| Game compatibility fixes | On/Off | On | Allows 32Silicon to apply its built-in fixes for matching games during play. |
 
 | Action group | Actions |
 | --- | --- |
@@ -599,7 +607,7 @@ Inspector details: LÖVE version, AppImage extracted, AppImage extracted at, App
 
 Module `generic-app`.
 
-Backends: Native macOS (default), 32-bit Mac *(provider)*, DAISY *(provider)*.
+The available backends are Native macOS (default) and the 32-bit Mac, 32Silicon and DAISY providers.
 
 Inspector details: App version, Bundle ID, Executable.
 

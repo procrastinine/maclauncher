@@ -86,6 +86,10 @@ Several runtimes and tools are not built from source at all and come from their 
 
 [DAISY](https://github.com/nullmoth/daisy) is distributed under the PolyForm Noncommercial 1.0.0 license. MacLauncher downloads the publisher's Mac application and keeps its bundled converter and tools together. The [DAISY module](../../src/modules/daisy) chooses the input program and output location. It prepares the generated Mac application for Retina, game network settings and the shared graphics processor. [Conversion and storage](../game-types/DAISY.md) describes how game files and audio plug-ins are handled.
 
+### 32Silicon
+
+The [mac32 module](../../src/modules/mac32) downloads the Mac app from [32Silicon releases](https://github.com/JacksonDam/32Silicon/releases). Each version keeps its command-line translator, guest libraries, host code and license files together. MacLauncher starts the translator under `Contents/Resources/Runtime` directly with the [original Mac program](../game-types/MACOS.md#32silicon). The publisher's graphical app, Steam patcher and source archive are separate from this launch path.
+
 ### mac32
 
 Current macOS cannot launch apps built only for 32-bit Intel. [mac32](https://github.com/Shagulka/mac32) runs them by loading the 32-bit app inside a 64-bit Intel host process and translating its system-library calls. MacLauncher downloads the publisher's releases of mac32 and uses them as published, without building mac32 from source.

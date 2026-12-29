@@ -75,7 +75,8 @@ test("DAISY is a managed offline choice until an install or a refresh", t => {
 test("DAISY preserves the Mac runtime order and needs Intel-only input on Apple silicon", t => {
   const folder = temporary(t);
   const game = registry.detectGame(bundle(folder, "Legacy.app", 7));
-  assert.deepEqual(support(game), ["mac32", "daisy"]);
+  assert.deepEqual(support(game), registry.getModuleInfo("generic-app").runtime.unavailableHere?.["32silicon"]
+    ? ["mac32", "daisy"] : ["mac32", "32silicon", "daisy"]);
   assert.equal(Detection.inspectInput(game).format, "Mac");
   const intel = registry.detectGame(bundle(folder, "Intel.app", 0x01000007));
   assert.equal(Detection.inputFor(intel, "arm64").format, "Mac");

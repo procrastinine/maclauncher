@@ -70,6 +70,7 @@ const policies = [
   ['Java', 'java/runtime/java-runtime-manager'],
   ["Xash3D", "xash3d/runtime/manager"],
   ["mac32", "mac32/runtime/manager"],
+  ["32Silicon", "mac32/runtime/32silicon"],
   ["PlayCover", "ios/runtime/manager"],
   ["RPGMakerDecrypter", "shared/runtime/decrypter-manager"],
   ["AnyPS5", "anyps5/runtime/manager"],

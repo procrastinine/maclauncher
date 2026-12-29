@@ -8,16 +8,17 @@ const { composeRuntimeProviders } = require('../src/modules/shared/runtime/provi
 const { createLauncher } = require('../src/core/launcher');
 const { canLaunchEntry, resolveRuntimeSupportForEntry } = require('../src/core/launch-capability');
 
-const external = ['mac32', 'crossover', 'sikarugir', 'prosper'];
+const external = ['mac32', '32silicon', 'crossover', 'sikarugir', 'prosper'];
 for (const [id, expected] of [
   ['crossover', ['crossover', 'sikarugir']], ['mv', ['crossover', 'sikarugir']],
   ['rgss', ['crossover', 'sikarugir']], ['bgi', ['crossover', 'sikarugir']],
   ['catsystem2', ['crossover', 'sikarugir']], ['haxe', ['crossover', 'sikarugir']],
   ['nxnative', []], ['anyps5', ['prosper']],
-  ['android', []], ['generic-app', ['mac32']], ['flash', []], ['java', []], ['video', []]
+  ['android', []], ['generic-app', ['mac32', '32silicon']], ['flash', []], ['java', []], ['video', []]
 ]) test(`${id} advertises backends for its input formats`, () => {
   const manifest = Modules.getModuleInfo(id);
-  assert.deepEqual(manifest.runtime.supported.filter(id => external.includes(id)).sort(), expected.sort());
+  assert.deepEqual(manifest.runtime.supported.filter(id => external.includes(id)).sort(),
+    expected.filter(id => !manifest.runtime.unavailableHere?.[id]).sort());
 });
 
 test('new provider identities use declared input formats without module or backend name cases', () => {

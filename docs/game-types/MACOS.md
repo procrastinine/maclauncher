@@ -1,6 +1,6 @@
 # macOS Game
 
-This game type covers native Mac games that no engine-specific game type claims: application bundles, launcher scripts and standalone Mach-O executables. Play runs the game's own executable or script, except that apps built only for 32-bit Intel, which current macOS cannot launch directly, run through the [32-bit Mac](#32-bit-mac) runtime. The game type's module is `generic-app`.
+The `generic-app` module handles Mac application bundles, launcher scripts and standalone Mach-O executables that no engine-specific game type claims. Current macOS runs 64-bit Mac programs directly. Older 32-bit Intel programs use [32-bit Mac](#32-bit-mac) or [32Silicon](#32silicon).
 
 ## Accepted inputs
 
@@ -42,7 +42,7 @@ Native games imported from an installed Steam library (`steamapps/common`) recei
 
 ## Saves
 
-macOS Game has no save editor or cheats. Both of its runtimes, Native macOS and 32-bit Mac, keep each game's own save locations, and neither provides a save-location override.
+Mac games keep their own save locations. macOS Game has no save-location override, save editor or cheats.
 
 ## Inspector tools
 
@@ -57,7 +57,8 @@ The inspector details show the app version, bundle ID and executable.
 | Runtime | Used for |
 | --- | --- |
 | **Native macOS**, default | Apps, scripts and executables that run on current macOS |
-| **32-bit Mac** | Apps whose executable is i386 only |
+| **32-bit Mac** | Default for i386 app bundles without a 64-bit Mac executable |
+| **32Silicon** | The same app bundles and standalone i386 executables without a 64-bit Mac slice |
 | [DAISY](DAISY.md) | Converts 32-bit Intel apps and, on Apple silicon, Intel-only 64-bit apps into Mac apps for the current processor |
 
 ### Native macOS
@@ -69,6 +70,18 @@ The inspector details show the app version, bundle ID and executable.
 Native apps and executables use the shared **Shaders and filters** and **Scaling and frame generation** controls through a graphics library that is attached at launch. Many published Mac apps, however, have a hardened-runtime or library-validation signature that refuses this library. While the game's graphics need processing, such an app therefore runs from a private copy in the game's data folder. In that copy, the refused programs are the only files actually copied and signed ad hoc. Every other file is a link to the original, and the original app is never changed. Likewise, only the command itself runs from the signed copy: arguments, the working directory and environment values keep their original paths, and links beside the copy keep data that the app finds relative to its bundle within reach. With graphics off, the original app runs.
 
 Files that the game creates inside the copy, and links that it replaces, survive refreshes and keep the copy from being removed automatically. [Private copies of restricted apps](../graphics/INPUTS_AND_ADAPTERS.md#private-copies-of-restricted-apps) describes the copy, when it is made again or removed, and why apps that use the App Sandbox keep their original rendering.
+
+### 32Silicon
+
+[32Silicon](https://github.com/JacksonDam/32Silicon) runs 32-bit Intel Mac programs on macOS 14 or later. On Apple silicon it translates i386 instructions to arm64 without Rosetta and renders OpenGL through Metal. The publisher also supplies an Intel host.
+
+For a 32-bit Mac app bundle, the inspector's **Runtime** menu offers **32Silicon** alongside **32-bit Mac** and [DAISY](DAISY.md). A standalone i386 executable uses 32Silicon automatically. A program with an arm64 or x86_64 slice keeps its native launch path. Scripts and PowerPC-only programs cannot use 32Silicon.
+
+**Runtimes → 32Silicon** lists the publisher's downloads after **Reload versions**. If the selected version is missing, **Play** asks for permission to install it and resumes after installation. Installed versions work offline.
+
+Play starts the [command-line runtime](https://github.com/JacksonDam/32Silicon/blob/main/docs/running.md) with the original program in its containing folder. MacLauncher leaves the app bundle and Steam installation in place. The program uses the usual home directory for saves and preferences. Each game has a separate, size-limited 32Silicon log in its launcher data. **Stop** ends the translator and its process group.
+
+In Runtime Settings, **Application arguments** takes one argument per line, followed at launch by the game's launch arguments. **Game compatibility fixes** enables 32Silicon's built-in fixes for matching games by default. Turning it off sets `S32_GAME_FIXES=0` for that launch.
 
 ### 32-bit Mac
 

@@ -10,6 +10,7 @@ const METALFX = Object.freeze({
 const METAL4 = feature("Metal 4", "26.0", {hardwareArchitectures: Object.freeze(["arm64"])});
 // Runtimes built only for Apple Silicon, such as the Android and iOS app hosts.
 const APPLE_SILICON = Object.freeze({label: "Apple Silicon", platform: "darwin", hardwareArchitectures: Object.freeze(["arm64"])});
+const SILICON32 = feature("32Silicon", "14.0");
 const METALFX_EXTRA_INPUTS = feature("MetalFX distortion and previous-color inputs", "27.0");
 // Frame-generation methods whose macOS floor exceeds the graphics package's,
 // read from their generation contracts. deviceSupport names a support check
@@ -71,5 +72,5 @@ function requirementSupport(requirements = {}, host = {}) {
   return {supported: known ? true : null, reason: null};
 }
 
-module.exports = {APPLE_SILICON, METALFX, METAL4, METALFX_EXTRA_INPUTS, FRAME_GENERATION, NEURAL, FSR4, WINE_BACKENDS, TEMPLATE_RENDERERS,
+module.exports = {APPLE_SILICON, SILICON32, METALFX, METAL4, METALFX_EXTRA_INPUTS, FRAME_GENERATION, NEURAL, FSR4, WINE_BACKENDS, TEMPLATE_RENDERERS,
   WINDOW_GRAPHICS, WINE_TEMPORAL, WINE_MODERN_VULKAN, requirementSupport, versionAtLeast, normalizeArchitecture};

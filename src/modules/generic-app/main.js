@@ -3,23 +3,20 @@ const path = require("node:path");
 const manifest = require("./manifest.json");
 const AppBundle = require("../shared/runtime/app-bundle");
 const { readMachOLoadCommands } = require("../shared/runtime/macho-load-commands");
+const { legacyRuntime } = require("../mac32/input");
 
-function needsMac32(entry) {
-  const architectures = entry?.runtimeData?.mac32?.executableArchitectures || [];
-  return architectures.includes("i386") && !architectures.some(cpu => cpu === "arm64" || cpu === "x86_64");
-}
-
-function resolveDefaultRuntime(entry) { return needsMac32(entry) ? "mac32" : "native"; }
+function resolveDefaultRuntime(entry) { return legacyRuntime(entry) || "native"; }
 
 function mergeEntry(_previous, entry) {
   // Older libraries stored the former native-only default as a game choice.
   // That executable cannot be launched directly on supported macOS releases.
-  return needsMac32(entry) && (!entry.runtimeId || entry.runtimeId === "native")
-    ? { ...entry, runtimeId: "mac32" } : entry;
+  // Leave new imports unset so the shared picker can honor a configured default.
+  const runtimeId = entry.runtimeId === "native" && legacyRuntime(entry);
+  return runtimeId ? { ...entry, runtimeId } : entry;
 }
 
 function filterRuntimeSupport(entry, supported) {
-  return needsMac32(entry) ? supported.filter(runtime => runtime !== "native") : supported;
+  return legacyRuntime(entry) ? supported.filter(runtime => runtime !== "native") : supported;
 }
 
 function resolveNativeLaunchPath(entry, context) {

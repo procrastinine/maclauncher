@@ -27,7 +27,7 @@ test('runtime menu and Runtimes navigation consume matching manifest project nam
   for (const [moduleId, runtimeId, managerId] of [
     ['java', 'java', 'java'], ['nxnative', 'nxnative', 'nxnative'], ['anyps5', 'anyps5', 'anyps5'], ['easyrpg', 'easyrpg', 'easyrpg'],
     ['siglus', 'siglus', 'siglus'], ['siglus', 'rlvm', 'rlvm'], ['video', 'mpv', 'mpv'],
-    ['mac32', 'mac32', 'mac32'], ['nitroplus', 'npengine', 'npengine']
+    ['mac32', 'mac32', 'mac32'], ['mac32', '32silicon', '32silicon'], ['nitroplus', 'npengine', 'npengine']
   ]) {
     const manifest = registry.getModuleInfo(moduleId), ui = registry.getRuntimeManagerUi(managerId);
     const groups = groupRuntimeManagers([{ id: managerId, label: 'Old cached manager name', ui }]);

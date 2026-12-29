@@ -6,14 +6,22 @@
   "runtime": {
     "default": "mac32",
     "supported": [
-      "mac32"
+      "mac32",
+      "32silicon"
     ],
     "manager": {
-      "mac32": "mac32"
+      "mac32": "mac32",
+      "32silicon": "32silicon"
     },
     "managerUi": {
       "mac32": {
         "tabLabel": "32-bit Mac", "sectionLabel": "32-bit Mac",
+        "order": 9998,
+        "management": "managed",
+        "category": "compatibility"
+      },
+      "32silicon": {
+        "tabLabel": "32Silicon", "sectionLabel": "32Silicon",
         "order": 9999,
         "management": "managed",
         "category": "compatibility"
@@ -23,7 +31,7 @@
       "mac32": {
         "input": {"binaryFormats":["macho-i386"]},
         "label": "32-bit Mac",
-        "uiOrder": 9999,
+        "uiOrder": 9998,
         "graphicsHost": "window",
         "graphicsArchitecture": "x86_64",
         "description": "32-bit Intel macOS applications",
@@ -55,6 +63,35 @@
           ]
         },
         "requirements": "macOS version stated by each release · Rosetta on Apple Silicon"
+      },
+      "32silicon": {
+        "input": {"binaryFormats":["macho-i386"]},
+        "label": "32Silicon",
+        "uiOrder": 9999,
+        "graphicsHost": "window",
+        "description": "Runs 32-bit Intel Mac apps and executables directly. On Apple silicon, 32Silicon translates Intel code to arm64 without Rosetta.",
+        "requirements": "macOS 14 or later",
+        "hostFeature": "SILICON32",
+        "settings": {
+          "defaults": {
+            "appArgs": [],
+            "enableGameFixes": true
+          },
+          "fields": [
+            {
+              "key": "appArgs",
+              "type": "list",
+              "label": "Application arguments",
+              "description": "One argument per line."
+            },
+            {
+              "key": "enableGameFixes",
+              "type": "boolean",
+              "label": "Game compatibility fixes",
+              "description": "Allows 32Silicon to apply its built-in fixes for matching games during play."
+            }
+          ]
+        }
       }
     }
   },
@@ -69,6 +106,10 @@
     "defaultRuntime": "mac32"
   },
   "acknowledgments": [
+    {
+      "label": "32Silicon by Jackson Dam (MIT)",
+      "url": "https://github.com/JacksonDam/32Silicon"
+    },
     {
       "label": "mac32 (GPL-3.0-or-later)",
       "url": "https://github.com/Shagulka/mac32"

@@ -1,7 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const AppBundle = require("../shared/runtime/app-bundle");
-const MachO = require("../shared/runtime/macho-load-commands");
+const { inside, supportsEntry, inspectEntry } = require("./input");
+const Host = require("../shared/runtime/host-capabilities");
+const { unavailableReason } = require("../shared/runtime/host-settings");
 const NativeFocus = require("../shared/runtime/native-focus");
 const Sandbox = require("../shared/runtime/macos-sandbox");
 const GameData = require("../shared/game-data");
@@ -9,70 +10,47 @@ const Writable = require("../shared/writable-input");
 const { boundedLog } = require("../shared/runtime/bounded-log");
 const manifest = require("./manifest.json");
 
-function inside(root, target) {
-  const relative = path.relative(root, target);
-  return relative !== "" && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
-}
-function supportsEntry(entry) {
-  const evidence = entry?.runtimeData?.mac32;
-  if (evidence?.detectionComplete !== true || !path.isAbsolute(evidence.appPath || "") || !/\.app$/i.test(evidence.appPath) ||
-    !path.isAbsolute(evidence.executablePath || "") || !inside(path.join(evidence.appPath, "Contents", "MacOS"), evidence.executablePath) ||
-    !Array.isArray(evidence.executableArchitectures) || !evidence.executableArchitectures.includes("i386") ||
-    evidence.executableArchitectures.some(arch => ["arm64", "x86_64"].includes(arch))) return false;
-  try {
-    return fs.statSync(evidence.executablePath).isFile() &&
-      inside(fs.realpathSync(evidence.appPath), fs.realpathSync(evidence.executablePath));
-  } catch { return false; }
-}
-function inspectEntry(entry) {
-  if (!supportsEntry(entry)) throw new Error("mac32 requires a 32-bit Intel Mac app bundle without a 64-bit Mac executable.");
-  const evidence = entry.runtimeData.mac32;
-  const bundle = AppBundle.inspectApplicationBundle(evidence.appPath);
-  if (!bundle || path.resolve(bundle.executablePath) !== path.resolve(evidence.executablePath))
-    throw new Error("The Mac app executable changed. Import the app again before launching.");
-  const info = MachO.readMachOLoadCommands(evidence.executablePath);
-  if (!info.architectures.includes("i386") || info.architectures.some(arch => ["arm64", "x86_64"].includes(arch)) ||
-    info.slices.find(slice => slice.architecture === "i386")?.fileType !== 2)
-    throw new Error("mac32 requires a 32-bit Intel Mac app bundle without a 64-bit Mac executable.");
-  return evidence;
-}
-function runtimeDirectory(entry, context) {
+function runtimeDirectory(entry, context, id = "mac32") {
   if (!path.isAbsolute(context.userDataDir || "") || !/^[\w-]+$/.test(entry.gameId || ""))
-    throw new Error("mac32 requires a saved app and launcher data directory.");
-  return GameData.resolveGameRuntimeDir(context.userDataDir, entry.gameId, "mac32");
+    throw new Error("A saved Mac game and launcher data directory are required.");
+  return GameData.resolveGameRuntimeDir(context.userDataDir, entry.gameId, id);
 }
 function resolveSaveLocations() {
   // The guest app selects its own locations through the normal macOS APIs.
   return { primaryDirectory: null, directories: [] };
 }
-function prepareDirectories(entry, context) {
-  const directory = runtimeDirectory(entry, context);
-  const source = fs.realpathSync(entry.runtimeData.mac32.appPath);
+function prepareDirectories(entry, context, id = "mac32", program = entry.runtimeData.mac32.appPath) {
+  const directory = runtimeDirectory(entry, context, id);
+  const source = fs.realpathSync(program);
   const prospective = path.join(fs.realpathSync(context.userDataDir), path.relative(context.userDataDir, directory));
   if (source === prospective || inside(source, prospective)) throw new Error("Mac app data must be separate from the original app bundle.");
   Writable.assertOwnDirectory(context.userDataDir, directory);
   // The configured launcher data parent can itself be an alias.
   if (inside(source, fs.realpathSync(directory))) throw new Error("Mac app data must be separate from the original app bundle.");
   // Upstream's app launcher uses the app's parent for adjacent game data.
-  return { directory, cwd: path.dirname(entry.runtimeData.mac32.appPath) };
+  return { directory, cwd: path.dirname(program) };
 }
-function launchOptions(settings, _directories, environment = process.env) {
+function launchOptions(settings, { runtimeId = "mac32" } = {}, environment = process.env) {
   const appArgs = settings?.appArgs ?? [];
   if (!Array.isArray(appArgs) || appArgs.some(arg => typeof arg !== "string" || arg.includes("\0")))
     throw new Error("Application arguments must be a list of strings without NUL bytes.");
+  const env = Sandbox.environment(environment);
+  for (const key of ["HOME", "CFFIXED_USER_HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"])
+    if (typeof environment[key] === "string") env[key] = environment[key];
+  if (runtimeId === "32silicon") {
+    if (settings?.enableGameFixes === false) env.S32_GAME_FIXES = "0";
+    return { prefix: [], appArgs, env };
+  }
   const libraryDirectory = settings?.libraryDirectory || "";
   if (typeof libraryDirectory !== "string" || libraryDirectory.includes("\0") || libraryDirectory &&
     (!path.isAbsolute(libraryDirectory) || !fs.statSync(libraryDirectory).isDirectory()))
     throw new Error("The additional library directory must be an existing absolute folder.");
-  const env = Sandbox.environment(environment);
-  for (const key of ["HOME", "CFFIXED_USER_HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"])
-    if (typeof environment[key] === "string") env[key] = environment[key];
   // Upstream checks the variable's presence, including an empty or zero value.
   if (settings?.enableGamePatches === true) delete env.MAC32_NOPATCH;
   else env.MAC32_NOPATCH = "1";
   return { prefix: libraryDirectory ? ["-L", libraryDirectory] : [], appArgs, env };
 }
-function captureRuntimeOutput(directory, logger) {
+function captureRuntimeOutput(directory, logger, id = "mac32") {
   const file = path.join(directory, "runtime.log");
   fs.rmSync(file + ".previous", { force: true });
   const log = boundedLog(file, { limit: 512 * 1024, headLimit: 64 * 1024 });
@@ -81,7 +59,7 @@ function captureRuntimeOutput(directory, logger) {
   const closeLog = () => {
     if (logClosed) return;
     logClosed = true;
-    try { log.close(); } catch (error) { logger?.warn?.("[mac32] Cannot close runtime log: " + error.message); }
+    try { log.close(); } catch (error) { logger?.warn?.(`[${id}] Cannot close runtime log: ${error.message}`); }
   };
   const retain = (tail, bytes) => bytes.length >= 8192 ? Buffer.from(bytes.subarray(bytes.length - 8192))
     : Buffer.concat([tail.subarray(Math.max(0, tail.length + bytes.length - 8192)), bytes]);
@@ -92,7 +70,7 @@ function captureRuntimeOutput(directory, logger) {
     else stdoutTail = retain(stdoutTail, bytes);
     if (logClosed) return;
     try { log.write(bytes); }
-    catch (error) { logger?.warn?.("[mac32] Cannot write runtime log: " + error.message); closeLog(); }
+    catch (error) { logger?.warn?.(`[${id}] Cannot write runtime log: ${error.message}`); closeLog(); }
   };
   const stdout = chunk => write(chunk, false), stderr = chunk => write(chunk, true);
   const streamError = error => stderr("\nRuntime output could not be read: " + error.message + "\n");
@@ -128,38 +106,55 @@ function captureRuntimeOutput(directory, logger) {
     close: () => finish(child?.exitCode, child?.signalCode)
   };
 }
-function createProvider({ manager, platform = process.platform, spawn = NativeFocus.spawnForegroundNativeGame } = {}) {
-  const runtimeManager = () => manager || require("./runtime/manager");
-  return { runtimeId: "mac32", managerId: "mac32", runtime: manifest.runtime.entries.mac32, supportsEntry,
+async function ensureMac32(manager, entry, context) {
+  inspectEntry(entry);
+  const selected = manager.resolveSelection(entry, context.settings, context.userDataDir);
+  if (selected.unsupportedHost) throw new Error(selected.reason);
+  if (selected.ready) {
+    context.recordRuntimeUse?.({ managerId: "mac32", version: selected.version, sectionId: "default", sourcePath: selected.install.installDir });
+    return null;
+  }
+  const state = manager.getState({ userDataDir: context.userDataDir, settings: context.settings?.runtimes?.mac32 });
+  const requirement = state.catalog.versionRequirements?.[selected.version];
+  const pin = manager.core.catalog.find(pin => pin.version === selected.version);
+  if (requirement?.installReason || !selected.discoveryRequired && (!pin?.asset || pin.deprecated))
+    throw new Error(requirement?.installReason || selected.reason || "The selected mac32 version is unavailable.");
+  return { managerId: "mac32", version: selected.version, ...(selected.discoveryRequired ? { discoveryRequired: true } : {}), requiresDownload: true, installOptions: {} };
+}
+
+function createProvider({ manager = require("./runtime/manager"), platform = process.platform,
+  host = Host.getHostCapabilities(), spawn = NativeFocus.spawnForegroundNativeGame } = {}) {
+  const id = manager.id || "mac32", runtime = manifest.runtime.entries[id];
+  const unavailable = host.platform === "darwin" && unavailableReason(runtime.hostFeature, host);
+  const supports = entry => !unavailable && supportsEntry(entry, id);
+  return { runtimeId: id, managerId: id, runtime, supportsEntry: supports,
     supports: { cheats: false, cheatsPatcher: false, saveEditing: false, saveLocation: false, saveLocationOverride: false },
     resolveSaveLocations,
-    canLaunchRuntime: (runtimeId, entry) => runtimeId === "mac32" && platform === "darwin" && supportsEntry(entry),
-    ensureRuntime: async (entry, context) => {
-      inspectEntry(entry);
-      const selected = runtimeManager().resolveSelection(entry, context.settings, context.userDataDir);
-      if (selected.unsupportedHost) throw new Error(selected.reason);
-      if (selected.ready) {
-        context.recordRuntimeUse?.({ managerId: "mac32", version: selected.version, sectionId: "default", sourcePath: selected.install.installDir });
-        return null;
+    canLaunchRuntime: (runtimeId, entry) => runtimeId === id && platform === "darwin" && supports(entry),
+    ...(id === "mac32" ? { ensureRuntime: (entry, context) => ensureMac32(manager, entry, context) } : {
+      // The universal translator switches to arm64 even from an Intel launcher.
+      resolveGraphicsInputs(entry, context = {}) {
+        const install = context.userDataDir && manager.resolveSelection(entry, context.settings, context.userDataDir,
+          { verification: "status" }).install;
+        return { architecture: host.hardwareArch === "arm64" && !install?.needsRosetta ? "arm64" : "x86_64" };
       }
-      const state = runtimeManager().getState({ userDataDir: context.userDataDir, settings: context.settings?.runtimes?.mac32 });
-      const requirement = state.catalog.versionRequirements?.[selected.version];
-      const pin = runtimeManager().core.catalog.find(pin => pin.version === selected.version);
-      if (requirement?.installReason || !selected.discoveryRequired && (!pin?.asset || pin.deprecated))
-        throw new Error(requirement?.installReason || selected.reason || "The selected mac32 version is unavailable.");
-      return { managerId: "mac32", version: selected.version, ...(selected.discoveryRequired ? { discoveryRequired: true } : {}), requiresDownload: true, installOptions: {} };
-    },
+    }),
     launchRuntime: async (runtimeId, entry, context) => {
-      if (runtimeId !== "mac32") return null;
-      if (platform !== "darwin") throw new Error("mac32 requires macOS.");
-      const evidence = inspectEntry(entry);
-      const selected = runtimeManager().resolveSelection(entry, context.settings, context.userDataDir);
+      if (runtimeId !== id) return null;
+      if (platform !== "darwin") throw new Error(runtime.label + " requires macOS.");
+      if (unavailable) throw new Error(unavailable);
+      const evidence = inspectEntry(entry, id);
+      const selected = manager.resolveSelection(entry, context.settings, context.userDataDir);
       if (!selected.ready) throw new Error(selected.reason);
-      await context.useRuntime?.({ managerId: "mac32", version: selected.version, sectionId: "default", sourcePath: selected.install.installDir });
+      await context.useRuntime?.({ managerId: id, version: selected.version, sectionId: "default", sourcePath: selected.install.installDir });
       await context.flushRuntimeUses?.();
       context.signal?.throwIfAborted();
-      const directories = prepareDirectories(entry, context), options = launchOptions(context.runtimeSettings, directories);
-      const output = captureRuntimeOutput(directories.directory, context.logger);
+      const program = evidence.appPath || evidence.executablePath;
+      // The upstream CLI recognizes the bundle suffix case-sensitively.
+      const target = id === "32silicon" && !program.endsWith(".app") ? evidence.executablePath : program;
+      const directories = prepareDirectories(entry, context, id, program);
+      const options = launchOptions(context.runtimeSettings, { runtimeId: id });
+      const output = captureRuntimeOutput(directories.directory, context.logger, id);
       const previous = context.onProcessSpawn;
       // Attach before the shared process owner awaits leases or sends its first
       // descriptor, so a fast failure already carries pending diagnostics.
@@ -167,7 +162,7 @@ function createProvider({ manager, platform = process.platform, spawn = NativeFo
       context.onProcessSpawn = onSpawn;
       try {
         const child = await spawn({ context, executablePath: selected.install.executablePath,
-          args: [...options.prefix, evidence.appPath, ...options.appArgs, ...(context.gameArguments || [])],
+          args: [...options.prefix, target, ...options.appArgs, ...(context.gameArguments || [])],
           options: { cwd: directories.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"] }, needsRosetta: selected.install.needsRosetta });
         output.attach(child);
         return child;

@@ -173,6 +173,18 @@ test('every game and runtime retains Create shortcut beside Play for launchable 
   assert.equal(imported.moduleId, 'generic-app');
   assert.equal(imported.runtimeId, 'mac32');
   assert.deepEqual(imported.runtimeData.mac32.executableArchitectures, ['i386']);
+  const macInfo = Modules.getModuleInfo('generic-app');
+  if (process.platform === 'darwin' && !macInfo.runtime.unavailableHere?.['32silicon']) {
+    const settings = { modules: { 'generic-app': { defaultRuntime: '32silicon' } } };
+    const selected = await launcher.resolveEntry(appPath, { settings });
+    assert.equal(selected.runtimeId, '32silicon');
+    assert.equal((await launcher.resolveEntry(appPath, { persist: false })).runtimeId, '32silicon');
+    const support = launcher.resolveEntryChecks(selected, settings).runtimeSupport;
+    assert.deepEqual(support, ['mac32', '32silicon', 'daisy']);
+    const markup = renderDetails(createLibraryFixture(), { ...selected, moduleRuntimeSupport: support }, { moduleInfo: macInfo });
+    assert.match(markup, /<option value="32silicon" selected="">32Silicon<\/option>/);
+    assert.doesNotMatch(markup, /<option value="native">/);
+  }
   const context = { userDataDir, settings: {} };
   assert.equal(canLaunchEntry({ mod: Modules.getModule(imported.moduleId), info: Modules.getModuleInfo(imported.moduleId),
     entry: imported, runtimeId: imported.runtimeId, context }), process.platform === 'darwin');

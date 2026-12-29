@@ -238,6 +238,7 @@ const SHARED_RUNTIMES: Record<string, Article[]> = {
   sikarugir: [choice("When to use Sikarugir", "sikarugir"), page("Sikarugir (WINE)", "windows/crossover-and-sikarugir/#sikarugir")],
   native: [desktop("When a game ships its own Mac build", "when-a-game-ships-its-own-mac-build")],
   mac32: [more("32-bit Mac apps", "32-bit-mac-apps")],
+  "32silicon": [more("32-bit Mac apps", "32-bit-mac-apps")],
   klepton: [choice("MacLauncher Android", "maclauncher-android")],
   macapk: [choice("Mac.apk", "macapk")],
   aim: [choice("AIM", "aim")]

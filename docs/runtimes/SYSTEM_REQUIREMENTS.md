@@ -14,6 +14,8 @@ The game itself adds requirements through its format and its binary interface (A
 
 A few runtimes are tied to one kind of processor. [Android](../game-types/ANDROID.md), [iOS](../game-types/IOS.md) and [Switch](../game-types/SWITCH.md) games run ARM game code and so require Apple Silicon. HashLink's just-in-time compiler (JIT), by contrast, produces Intel code. The mac32 runtime runs 32-bit Intel applications, and AnyPS5's converter versions run converted Intel game code through Rosetta on Apple Silicon, while its FEX version, which requires Apple Silicon, runs the game's Intel code with FEX inside an Apple Silicon host. These requirements apply to those runtimes alone and leave the rest of the library unaffected. [Processor compatibility](PROCESSOR_COMPATIBILITY.md) lists the processor code of every component.
 
+[32Silicon](../game-types/MACOS.md#32silicon) runs 32-bit Intel Mac programs on macOS 14 or later. Its Apple silicon host runs without Rosetta.
+
 [DAISY](../game-types/DAISY.md) conversion requires macOS 13 or later and Apple's command line developer tools. It builds for the processor of the current Mac.
 
 ## Graphics
