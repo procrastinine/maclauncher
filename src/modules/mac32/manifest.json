@@ -22,6 +22,7 @@
       },
       "32silicon": {
         "tabLabel": "32Silicon", "sectionLabel": "32Silicon",
+        "hostFeature": "SILICON32",
         "order": 9999,
         "management": "managed",
         "category": "compatibility"

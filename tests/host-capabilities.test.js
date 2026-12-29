@@ -75,7 +75,7 @@ test("runtime build choices list only the CPUs this Mac can run", () => {
   assert.deepEqual(appleSilicon.sections[0].catalog, state.sections[0].catalog);
 });
 
-test("Apple-Silicon-only runtimes leave an Intel Mac's game types with their requirement", () => {
+test("unavailable runtimes retain their CPU or macOS requirement on an Intel Mac", () => {
   const { withHostSettings, unavailableReason } = require("../src/modules/shared/runtime/host-settings");
   const registry = require("../src/modules/registry");
   const intel = { platform: "darwin", hardwareArch: "x64", macOSVersion: "13.6" };
@@ -86,12 +86,28 @@ test("Apple-Silicon-only runtimes leave an Intel Mac's game types with their req
     for (const id of mod.runtime.supported) {
       const reason = unavailableReason(mod.runtime.entries?.[id]?.hostFeature, intel);
       assert.equal(listed.runtime.supported.includes(id), !reason, `${mod.id}: ${id}`);
-      if (reason) assert.equal(listed.runtime.unavailableHere[id], "Requires a Mac with Apple Silicon.");
+      if (reason) assert.equal(listed.runtime.unavailableHere[id], id === "32silicon"
+        ? "Requires macOS 14.0 or later." : "Requires a Mac with Apple Silicon.");
     }
     assert.deepEqual(withHostSettings(mod, host()).runtime.supported, mod.runtime.supported, `${mod.id} keeps every runtime on Apple Silicon`);
   }
   for (const id of ["android", "macapk", "android-aim", "playcover"])
     assert.ok(unavailableReason(registry.getRuntimeManagerUi(id)?.hostFeature, intel), `${id} is not offered on Intel`);
+});
+
+test("32Silicon appears in both Runtime and Runtimes starting with macOS 14 on either CPU", () => {
+  const { withHostSettings, unavailableReason } = require("../src/modules/shared/runtime/host-settings");
+  const registry = require("../src/modules/registry");
+  const feature = registry.getRuntimeManagerUi("32silicon").hostFeature;
+  const mac = registry.listModules().find(mod => mod.id === "generic-app");
+  for (const hardwareArch of ["x64", "arm64"]) {
+    const older = host({ hardwareArch, launcherArch: hardwareArch, macOSVersion: "13.6" });
+    const supported = { ...older, macOSVersion: "14.0" };
+    assert.equal(unavailableReason(feature, older), "Requires macOS 14.0 or later.");
+    assert.equal(withHostSettings(mac, older).runtime.unavailableHere["32silicon"], "Requires macOS 14.0 or later.");
+    assert.equal(unavailableReason(feature, supported), null);
+    assert.ok(withHostSettings(mac, supported).runtime.supported.includes("32silicon"));
+  }
 });
 
 test("repeated host reads stat the Rosetta runtime once, again after a second while it is absent, and again after MacLauncher installs it", t => {
